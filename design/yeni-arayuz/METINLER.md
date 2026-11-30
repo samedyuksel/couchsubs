@@ -916,3 +916,99 @@ Eşleşme kodu (TV'de görünen kod) mevcut `SubtitlePairing` biletinde zaten va
   (dosya yok). TV eşleşme kodu sihirbazda kartta gösterilir ("TV'de Bu Kodu Görüyorum"), ana pencerede onay penceresi.
 - TV uygulaması 0.9.77 (main'deki 0.9.76 = TV alındısı ve yeniden bağlanma, #1017; yeni-arayuz ikisini birlikte taşır, Windows da bu numarayı kullanır): `backgroundColor`, `textHex`, `nameOnly`, `hdmiInput` alanlarını uygular (OBS katmanı ve ikinci
   ekran sayfası da renkleri).
+
+## 26 · Ayarlar (sadeleştirilmiş, 30 Kas 2026)
+
+Beş bölüm, dört platformda aynı ad ve sıra: Çeviri · Altyazı · Okuma · Cihazlar · Uygulama; Uygulama içinden Gelişmiş
+(`SettingsGroup`, core/Sources/CouchSubsCore/Pipeline/SettingsChoices.swift). Her seçimin altında ne yaptığını söyleyen bir
+satır. Eski bölümlere giden bağlantılar `SettingsGroup.of(legacySection:)` ile yeni yere gider. İlk açılışta bir kez
+"Ayarlar yenilendi" notu (`settingsLayoutNoticeSeen`; yeni kurulumda kurulum bitince görülmüş sayılır).
+
+| EN | TR |
+|---|---|
+| Reading | Okuma |
+| App | Uygulama |
+| Engine, Speed, Packs | Motor, Hız, Paketler |
+| Where, Look | Yer, Görünüm |
+| Area, On-Screen Text | Alan, Ekran Yazıları |
+| Console, TV, OBS | Konsol, TV, OBS |
+| Theme, Privacy, Help | Tema, Gizlilik, Yardım |
+| Technical Settings | Teknik Ayarlar |
+| Settings have a new layout | Ayarlar yenilendi |
+| Everything is now in five sections: Translation, Subtitles, Reading, Devices and App. Technical settings are under App › Advanced. | Her şey artık beş bölümde: Çeviri, Altyazı, Okuma, Cihazlar ve Uygulama. Teknik ayarlar Uygulama › Gelişmiş'te. |
+| Got It | Anladım |
+| Translation Engine | Çeviri Motoru |
+| Free | Ücretsiz |
+| The free engine works without a key; Gemini and DeepL translate better with your own key. | Ücretsiz motor anahtarsız çalışır; Gemini ve DeepL kendi anahtarınızla daha iyi çevirir. |
+| Other Engine | Diğer Motor |
+| OpenAI, Claude or a model running on this computer. | OpenAI, Claude ya da bu bilgisayarda çalışan bir model. |
+| OpenAI or Claude with your own key. | Kendi anahtarınızla OpenAI ya da Claude. |
+| Custom (Your Earlier Setting) | Özel (Eski Ayarınız) |
+| The wait times were changed by hand in Advanced. Pick one above to use a ready setting. | Bekleme süreleri Gelişmiş'te elle değiştirilmiş. Hazır bir ayar için yukarıdan birini seçin. |
+| Translated into Turkish. | Türkçeye çevrilir. |
+| Pack Only | Yalnız Paket |
+| Every line is translated live. | Her satır canlı çevrilir. |
+| Known games use their ready translation; other lines are translated live. | Bilinen oyunlarda hazır çeviri kullanılır; öteki satırlar canlı çevrilir. |
+| Packs | Paketler |
+| Downloaded games and their translations. | İndirilen oyunlar ve çevirileri. |
+| Voices and characters. | Sesler ve karakterler. |
+| Show Subtitles On | Altyazıyı Göster |
+| This Computer | Bu Bilgisayar |
+| This Phone | Bu Telefon |
+| Stream Only (OBS) | Yalnız Yayın (OBS) |
+| Subtitles are shown in a window on this computer's screen. | Altyazı bu bilgisayarın ekranında bir pencerede gösterilir. |
+| Subtitles are shown on the TV and on this computer's screen. | Altyazı TV'de ve bu bilgisayarın ekranında gösterilir. |
+| Look | Görünüm |
+| Background Darkness | Zemin Koyuluğu |
+| Low | Az |
+| Full | Tam |
+| Applies the same on the TV, phone and computer screen. | TV'de, telefonda ve bilgisayar ekranında aynı uygulanır. |
+| The color of the box behind the text. | Yazının arkasındaki kutunun rengi. |
+| How much of the game shows through the box. | Kutunun arkasından oyunun ne kadar göründüğü. |
+| The color of the translated text. | Çevrilen yazının rengi. |
+| Thicker letters are easier to read from afar. | Kalın harfler uzaktan daha kolay okunur. |
+| Show the Name | Adı Göster |
+| The speaking character's name is written before the line. | Konuşan karakterin adı satırın başına yazılır. |
+| Name Color | Ad Rengi |
+| Turkish Placement | Türkçenin Yeri |
+| On the TV and in OBS: where the Turkish line sits next to the English subtitle. | TV'de ve OBS'te Türkçe satırın İngilizce altyazıya göre yeri. |
+| Subtitle Window | Altyazı Penceresi |
+| Move the Window | Pencereyi Taşı |
+| Drag the subtitles to where you want them on the screen. | Altyazıyı ekranda istediğiniz yere sürükleyin. |
+| Shows a sample line wherever the subtitles go. | Altyazının gittiği her yerde örnek bir satır gösterir. |
+| Reading Area | Okuma Alanı |
+| The part of the picture where the game shows its subtitles. | Oyunun altyazıyı gösterdiği görüntü bölümü. |
+| On-Screen Text | Ekran Yazıları |
+| Objectives and Tips | Görev ve İpuçları |
+| Only the subtitles are translated. | Yalnız altyazılar çevrilir. |
+| Objective and help boxes on the screen are translated too. | Ekrandaki görev ve yardım kutuları da çevrilir. |
+| Menus and every other text on the screen are translated too. | Menüler ve ekrandaki öteki bütün yazılar da çevrilir. |
+| Your earlier choice of text types is kept. Pick one above to change it. | Eski yazı türü seçiminiz korunuyor. Değiştirmek için yukarıdan birini seçin. |
+| Doesn't work while the reading area is Full Screen; pick Bottom above to turn it on. | Okuma alanı Tam Ekran'ken çalışmaz; açmak için yukarıdan Alt'ı seçin. |
+| GTA 6 Phone | GTA 6 Telefonu |
+| Draw in Place | Yerinde Çiz |
+| Phone messages are not translated. | Telefon mesajları çevrilmez. |
+| The chat is shown next to the phone: the other person on the left, you on the right. | Sohbet telefonun yanında gösterilir: karşı taraf solda, siz sağda. |
+| Each message is translated over its own bubble. | Her mesaj kendi balonunun üstünde çevrilir. |
+| The original text is erased and the Turkish is drawn on the phone in the game window. Works when the picture is read from a window on this Mac. | Özgün yazı silinir, Türkçesi oyun penceresindeki telefonun üstüne çizilir. Görüntü bu Mac'teki bir pencereden okunurken çalışır. |
+| Other parts of the screen you want translated. | Ekranda çevrilmesini istediğiniz başka bölümler. |
+| Areas saved separately for each game. | Her oyun için ayrı kaydedilen alanlar. |
+| Keys for translating the screen or a free area. | Ekranı ya da serbest bir alanı çevirme tuşları. |
+| The PS5 or Xbox the picture comes from. | Görüntünün geldiği PS5 ya da Xbox. |
+| Picture Source | Görüntü Kaynağı |
+| Where this computer reads the game picture from. | Bilgisayarın oyun görüntüsünü okuduğu yer. |
+| Stream (OBS) | Yayın (OBS) |
+| Add the subtitles to your stream as a browser source. | Altyazıyı tarayıcı kaynağı olarak yayınınıza ekleyin. |
+| Show on Another Device | Başka Cihazda Göster |
+| Scan the QR code to open the subtitles on a tablet or phone. | QR kodu okutup altyazıyı tablet ya da telefonda açın. |
+| Theme | Tema |
+| System | Sistem |
+| The colors of the app's screens. | Uygulama ekranlarının renkleri. |
+| Privacy | Gizlilik |
+| Data and Privacy | Veri ve Gizlilik |
+| Set Up Again | Yeniden Kur |
+| Go through the setup steps again; your settings are kept. | Kurulum adımlarından yeniden geçin; ayarlarınız korunur. |
+| Wait times, reading and technical settings. | Bekleme süreleri, okuma ve teknik ayarlar. |
+| Restore Advanced Defaults | Gelişmiş Ayarları Varsayılana Döndür |
+| Only the settings on this page go back to their defaults. | Yalnız bu sayfadaki ayarlar varsayılana döner. |
+| Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text. | Ekran yazılarını otomatik çevirme kapatıldı; Ayarlar › Okuma › Ekran Yazıları'ndan açabilirsiniz. |
