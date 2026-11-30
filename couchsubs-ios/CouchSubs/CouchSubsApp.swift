@@ -338,16 +338,15 @@ struct RootView: View {
             guard let names = ProcessInfo.processInfo.environment["COUCHSUBS_ROUTE"] else { return }
             // Ana ekran yerleşsin; yığın ilk çizimde değişirse gezinme boş kalıyor.
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            let routes: [String: Route] = ["settings": .settings, "profile": .profile, "packs": .packs, "target": .target,
+            var routes: [String: Route] = ["settings": .settings, "profile": .profile, "packs": .packs, "target": .target,
                                            "ps5": .ps5, "psn": .psn, "about": .about, "history": .history,
-                                           "platform": .platform, "tvInstall": .tvInstall,
-                                           "basics": .settingsPage(.basics), "appearance": .settingsPage(.appearance),
-                                           "advanced": .settingsPage(.advanced), "area": .settingsPage(.area),
-                                           "dubbing": .settingsPage(.dubbing), "outputs": .settingsPage(.outputs),
-                                           "console": .settingsPage(.console)]
+                                           "platform": .platform, "tvInstall": .tvInstall]
+            // Yeni bölümler (translation, subtitles, reading, devices, app, advanced, …) adlarıyla; eski bölüm adları
+            // (basics, appearance, area, outputs, console) yeni yerlerini açar.
+            for section in PhoneSettingsSection.allCases { routes[section.rawValue] = .settingsPage(section) }
             let tabs: [String: PhoneTab] = ["tab:home": .home, "tab:history": .history, "tab:settings": .settings]
             if let first = names.split(separator: ",").first, let chosen = tabs[String(first)] { tab = chosen }
-            path = names.split(separator: ",").compactMap { routes[String($0)] }
+            path = names.split(separator: ",").compactMap { routes[String($0)] ?? PhoneSettingsSection.route(legacy: String($0)) }
         }
         #endif
         // TV'nin eşleştirme isteği: onay penceresi en üstteki ekranda açılır (tam ekran altyazı ya da bir sayfa açıkken de)
@@ -366,12 +365,12 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        // Ayarlar › Temel › Görünüm: Açık, Koyu (varsayılan, Mac ile aynı) ya da Sisteme Uy; anahtarlar her yerde yeni dilde.
+        // Ayarlar › Uygulama › Tema: Açık, Koyu (varsayılan, Mac ile aynı) ya da Sisteme Uy; anahtarlar her yerde yeni dilde.
         .preferredColorScheme(model.settings.appearance.colorScheme)
         // Tek hareket kapısı: çeviri sürerken, hareketi azaltta, Geçiş Animasyonları kapalıyken ya da uygulama arka
         // plandayken sürekli animasyonlar durur (yalnız kısa geri bildirimler kalır).
         .dsMotionGate(translating: model.isRunning)
-        // Ayarlar › Temel › Geçiş Animasyonları kapalıyken yeni dildeki bileşenler yalnız kısa solma kullanır.
+        // Ayarlar › Uygulama › Gelişmiş › Geçiş Animasyonları kapalıyken yeni dildeki bileşenler yalnız kısa solma kullanır.
         .environment(\.dsMotionOff, !model.settings.transitionAnimations)
         .tint(Mobile.Palette.accent)
         .toggleStyle(DSToggleStyle())

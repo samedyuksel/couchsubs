@@ -43,7 +43,8 @@ struct AppShell: View {
             switch tab.wrappedValue {
             case .home: HomeView()
             case .history: HistoryPage()
-            case .settings: SettingsPage(section: Binding(get: { model.settingsSection }, set: { model.settingsSection = $0 }))
+            case .settings: SettingsPage(section: Binding(get: { model.settingsSection }, set: { model.settingsSection = $0 }),
+                                         page: Binding(get: { model.settingsSubpage }, set: { model.settingsSubpage = $0 }))
             }
         }
         .transition(.opacity)
@@ -221,7 +222,7 @@ private struct LogCopyButton: View {
 /// Günlüğü Kopyala'nın yanındaki "Günlüğü Gönder" (Windows ShellWindow'daki LogSend ile aynı akış): basınca altında onay
 /// (ne gönderildiği, Gönder / Vazgeç), sonra maskelenmiş günlük (LogArchive.text) gzip'lenip CouchSubs sunucusuna gider
 /// (CouchSubsCore `LogUpload`); dönen kod (CS-7F3K9Q) Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
-private struct LogSendButton: View {
+struct LogSendButton: View {
     private enum Phase: Equatable { case idle, confirm, sending, done(LogUpload.Outcome) }
 
     @State private var hovering = false

@@ -78,7 +78,7 @@ extension AppModel {
     /// Görüntü seçilen pencereden okunurken durumun metni (Windows'taki `CaptureWindowStatusText`).
     static func captureWindowStatusText(_ state: SessionState, running: Bool, target: WindowCaptureTarget?) -> String {
         guard let target, target.isComplete else {
-            return String(localized: "Choose an OBS or game window in Settings › Picture source.")
+            return String(localized: "Choose an OBS or game window in Settings › Devices › Picture Source.")
         }
         if case .streaming = state { return String(localized: "Reading the selected window") }
         guard running else { return String(format: String(localized: "Ready to read %@ when translation starts."), target.title) }

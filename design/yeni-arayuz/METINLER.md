@@ -1012,3 +1012,55 @@ satır. Eski bölümlere giden bağlantılar `SettingsGroup.of(legacySection:)` 
 | Restore Advanced Defaults | Gelişmiş Ayarları Varsayılana Döndür |
 | Only the settings on this page go back to their defaults. | Yalnız bu sayfadaki ayarlar varsayılana döner. |
 | Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text. | Ekran yazılarını otomatik çevirme kapatıldı; Ayarlar › Okuma › Ekran Yazıları'ndan açabilirsiniz. |
+
+### 26.iphone
+
+iPhone ve Android Ayarlar'ının ek metinleri (Android aynısını kullanır).
+
+| EN | TR |
+|---|---|
+| Extra Areas | Ek Alanlar |
+| Game Profiles | Oyun Profilleri |
+| Set Up Again? | Yeniden Kurulsun mu? |
+| The PSN account, console and TV pairings are removed from this phone and setup starts again. Your settings are kept. | PSN hesabı, konsol ve TV eşleşmeleri bu telefondan silinir, kurulum baştan başlar. Ayarlarınız korunur. |
+| Pack Settings | Paket Ayarları |
+| Packs on or off, Pack Only and the game question are in Settings › Translation. | Paketleri açıp kapatma, Yalnız Paket ve oyun sorusu Ayarlar › Çeviri'de. |
+| Menu text stays where it is and the Turkish is written next to it. | Menü yazısı yerinde kalır, Türkçesi yanına yazılır. |
+| The old OBS and other-device addresses stop working; add the new address again. | Eski OBS ve başka cihaz adresleri çalışmaz olur; yeni adresi yeniden ekleyin. |
+| The TV input the console is plugged into; the TV app opens it. | Konsolun takılı olduğu TV girişi; TV uygulaması bu girişi açar. |
+| The choice is remembered. You can change it later in Settings › Devices. | Seçim hatırlanır. Daha sonra Ayarlar › Cihazlar'dan değiştirebilirsiniz. |
+
+### 26.windows
+
+| EN | TR |
+|---|---|
+| The Turkish line covers the English subtitle. | Türkçe satır İngilizce altyazının üstünü örter. |
+| The Turkish line sits just above the English subtitle. | Türkçe satır İngilizce altyazının hemen üstünde durur. |
+| The Turkish line sits just below the English subtitle. | Türkçe satır İngilizce altyazının hemen altında durur. |
+| The Turkish line always stays at the height you choose. | Türkçe satır hep seçtiğiniz yükseklikte durur. |
+| Sends this session's log so a problem can be looked into; you get a code to share. | Bir sorunun incelenebilmesi için bu oturumun günlüğünü gönderir; paylaşacağınız bir kod alırsınız. |
+| Answers to common questions on the CouchSubs site. | Sık sorulan soruların cevapları CouchSubs sitesinde. |
+| How CouchSubs uses your data. | CouchSubs'ın verilerinizi nasıl kullandığı. |
+| Menus keep their English text and the Turkish is written next to it. | Menüler İngilizce kalır, Türkçesi yanına yazılır. |
+| Resizing the reading area moves both edges, so it stays centered. | Okuma alanı boyutlanırken iki kenar birlikte oynar, alan ortada kalır. |
+| Free area result | Serbest Alanın Sonucu |
+| Where the translation of a free area you select is shown. | Seçtiğiniz serbest alanın çevirisinin gösterildiği yer. |
+| Makes new OBS and second-screen addresses; the old addresses stop working. | OBS ve başka cihaz adreslerini yeniler; eski adresler çalışmaz. |
+| CouchSubs measures how the app is used without linking it to you; no subtitle text, picture or account data is sent. You can turn this off in Settings › App › Privacy. | CouchSubs, uygulamanın nasıl kullanıldığını kimliğinize bağlamadan ölçer; altyazı metni, görüntü ya da hesap bilgisi gönderilmez. Ayarlar › Uygulama › Gizlilik'ten kapatabilirsiniz. |
+| Choose an OBS or game window in Settings › Devices › Picture Source. | Ayarlar › Cihazlar › Görüntü Kaynağı bölümünden bir OBS veya oyun penceresi seçin. |
+| The Remote Play app isn't installed on this PC. Download it in Settings › Devices › Picture Source. | Remote Play uygulaması bu bilgisayarda kurulu değil. Ayarlar › Cihazlar › Görüntü Kaynağı'ndan indirin. |
+| CouchSubs can read only the OBS projector or game window you select in Settings › Devices › Picture Source. No second PSN account or additional capture app is needed. | CouchSubs, Ayarlar › Cihazlar › Görüntü Kaynağı bölümünde seçtiğiniz OBS projektörünü veya oyun penceresini okuyabilir. İkinci PSN hesabı ya da ek yakalama uygulaması gerekmez. |
+| The choice is remembered. You can change it later in Settings › Devices. | Seçim hatırlanır. Daha sonra Ayarlar › Cihazlar'dan değiştirebilirsiniz. |
+| If the TV cannot connect: Windows Firewall may be blocking CouchSubs. Allow it in Settings › App › Advanced › Windows Firewall, and set this network to Private in Windows. | TV bağlanamıyorsa: Windows Güvenlik Duvarı CouchSubs'ı engelliyor olabilir. Ayarlar › Uygulama › Gelişmiş › Windows Güvenlik Duvarı'ndan izin verin ve bu ağı Windows'ta "Özel" yapın. |
+| Doesn't work while the reading area is Full Screen; pick Bottom above to turn it on. | Okuma alanı Tam Ekran'ken çalışmaz; açmak için yukarıdan Alt'ı seçin. |
+
+### 26.mac
+
+Mac'e özgü yol metinleri (Windows'taki "this PC" karşılıkları 26.windows'ta).
+
+| EN | TR |
+|---|---|
+| On This Computer | Bu Bilgisayarda |
+| The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source. | Remote Play uygulaması bu Mac'te kurulu değil. Ayarlar › Cihazlar › Görüntü Kaynağı'ndan indirin. |
+| Your Microsoft sign-in expired. Sign in again in Settings › Devices › Console. | Microsoft girişinin süresi doldu. Ayarlar › Cihazlar › Konsol'dan yeniden giriş yapın. |
+| No shortcut is set for this. You can set one in Settings › Reading › Keyboard Shortcuts. | Bunun için kısayol atanmamış. Ayarlar › Okuma › Klavye Kısayolları'ndan atayabilirsiniz. |

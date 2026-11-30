@@ -78,7 +78,7 @@ final class PerdeTests: XCTestCase {
             let home = AnyView(NavigationStack { HomeScreen(path: .constant([])) }
                 .environmentObject(model).environmentObject(app))
             try await snapshot(home, size: phone, style: style).write(to: folder.appendingPathComponent("iphone-ana-\(theme).png"))
-            let settings = AnyView(NavigationStack { SettingsPageScreen(section: .basics, path: .constant([])) }
+            let settings = AnyView(NavigationStack { SettingsPageScreen(section: .translation, path: .constant([])) }
                 .environmentObject(model).environmentObject(app))
             try await snapshot(settings, size: phone, style: style).write(to: folder.appendingPathComponent("iphone-ayarlar-\(theme).png"))
         }
@@ -113,7 +113,7 @@ final class PerdeTests: XCTestCase {
         let screens: [(String, AnyView)] = [
             ("ana", shell(.home) { HomeScreen(path: .constant([])) }),
             ("ayarlar", shell(.settings) { SettingsScreen(path: .constant([])) }),
-            ("altyazi-gorunumu", shell(.settings) { SettingsPageScreen(section: .appearance, path: .constant([])) }),
+            ("altyazi", shell(.settings) { SettingsPageScreen(section: .subtitles, path: .constant([])) }),
             ("paketler", shell(.settings) { PacksScreen() }),
             ("gecmis", shell(.history) { HistoryScreen() }),
             ("tv-kurulum", AnyView(NavigationStack { TVInstallScreen() }.environmentObject(model).environmentObject(app))),

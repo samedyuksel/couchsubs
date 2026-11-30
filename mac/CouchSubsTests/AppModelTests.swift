@@ -377,7 +377,7 @@ final class AppModelTests: XCTestCase {
         model.advance()
         model.useRemotePlayWindow()
         XCTAssertTrue(model.remotePlayMissing)
-        XCTAssertEqual(model.ps5StatusText, String(localized: "The Remote Play app isn't installed on this Mac. Download it in Settings › Picture source."))
+        XCTAssertEqual(model.ps5StatusText, String(localized: "The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source."))
         services.remotePlayInstalledResult = true
         XCTAssertFalse(model.remotePlayMissing)
         XCTAssertEqual(model.ps5StatusText, String(localized: "Reads the Remote Play window on this Mac when you start translating."))

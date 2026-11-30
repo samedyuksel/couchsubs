@@ -398,7 +398,7 @@ private struct ConsoleChoiceStep: View {
             }
         }
         if model.showsUsageNotice {
-            Text("CouchSubs measures how the app is used without linking it to you; no subtitle text, picture or account data is sent. You can turn this off in Settings › Game packs › Usage data.")
+            Text("CouchSubs measures how the app is used without linking it to you; no subtitle text, picture or account data is sent. You can turn this off in Settings › App › Privacy.")
                 .dsMuted().padding(.top, DS.space("l"))
         }
     }
@@ -901,7 +901,7 @@ private struct HDMIStep: View {
                             .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
                     }
                 }
-                Text("The choice is remembered. You can change it later in Settings › Consoles.").dsMuted()
+                Text("The choice is remembered. You can change it later in Settings › Devices.").dsMuted()
             }
             .frame(width: 340)
         }

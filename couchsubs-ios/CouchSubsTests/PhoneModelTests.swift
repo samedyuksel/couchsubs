@@ -546,8 +546,10 @@ final class TVRelocationTests: XCTestCase {
         defaults = scratchDefaults("TVRelocationTests")
     }
 
+    private func makeModel() -> PhoneModel { PhoneModel(services: services, store: EphemeralStore(), defaults: defaults) }
+
     private func pairedModel() async throws -> PhoneModel {
-        let model = PhoneModel(services: services, store: EphemeralStore(), defaults: defaults)
+        let model = makeModel()
         try await model.pair(LGTV(name: "LG TV", host: old, brand: .lg))
         return model
     }
@@ -635,6 +637,7 @@ final class TVRelocationTests: XCTestCase {
     func testEnteredConsoleAddressMovesTheRegisteredPS5() async throws {
         let model = makeModel()
         XCTAssertFalse(model.enterConsoleAddress("192.168.1.44"), "kayıtlı PS5 yokken adres yazılmaz")
+        try await model.completePSNLogin(redirect: URL(string: "https://remoteplay.dl.playstation.net/remoteplay/redirect?code=x")!)
         try await model.register(host: "192.168.1.20", pin: "12345678")
         XCTAssertFalse(model.enterConsoleAddress("192.168.1.300"))
         XCTAssertEqual(model.console?.host, "192.168.1.20")

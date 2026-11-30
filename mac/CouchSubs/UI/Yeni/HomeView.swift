@@ -351,7 +351,7 @@ private struct StatusTiles: View {
                        highlighted: choice.xboxNeedsGame) { choice.ask() }
             HomeTile(key: "Translation", value: engineName, detail: languages,
                        tone: model.translatorStatus == .ready ? .good : .warning, icon: .symbol("sparkles", .sky)) {
-                model.openSettings(.advanced)
+                model.openSettings(.translation)
             }
         }
     }
@@ -360,32 +360,32 @@ private struct StatusTiles: View {
         let tone = model.demoMode ? StatusTone.good : AppModel.ps5Tone(model.sessionState, running: model.isRunning)
         if model.demoMode {
             HomeTile(key: "Demo Mode", value: String(localized: "Sample pictures"), detail: nil, tone: tone,
-                       icon: .symbol("play.rectangle", .amber)) { model.openSettings(.console) }
+                       icon: .symbol("play.rectangle", .amber)) { model.openSettings(.devices) }
         } else if model.readsCaptureWindow {
             HomeTile(key: "Window", value: model.settings.captureWindow?.title ?? model.pictureSourceName,
-                       detail: shortState, tone: tone, icon: .symbol("macwindow", .gray)) { model.openSettings(.console) }
+                       detail: shortState, tone: tone, icon: .symbol("macwindow", .gray)) { model.openSettings(.devices) }
         } else if model.isXbox {
             HomeTile(key: "Xbox · Beta", value: model.xboxConsole?.name ?? "Xbox", detail: shortState, tone: tone,
                        icon: .symbol("gamecontroller", .olive)) {
-                if model.needsXboxLink { model.linkXbox() } else { model.openSettings(.console) }
+                if model.needsXboxLink { model.linkXbox() } else { model.openSettings(.devices) }
             }
         } else if model.settings.frameSource == .remotePlayWindow {
             HomeTile(key: "PS5", value: String(localized: "Remote Play Window on This Mac"), detail: shortState, tone: tone,
-                       icon: .symbol("gamecontroller", .gray)) { model.openSettings(.console) }
+                       icon: .symbol("gamecontroller", .gray)) { model.openSettings(.devices) }
         } else {
             HomeTile(key: "PS5", value: model.console.map { $0.name.isEmpty ? "PS5" : $0.name } ?? String(localized: "Not Set Up"),
-                       detail: shortState, tone: tone, icon: .symbol("gamecontroller", .gray)) { model.openSettings(.console) }
+                       detail: shortState, tone: tone, icon: .symbol("gamecontroller", .gray)) { model.openSettings(.devices) }
         }
     }
 
     @ViewBuilder private var tvTile: some View {
         if !model.settings.output.showsOnTV {
-            HomeTile(key: "Computer Screen", value: model.settings.output == .obs ? String(localized: "OBS Only (Streaming)") : String(localized: "This Mac"),
-                       detail: nil, tone: .good, icon: .symbol("laptopcomputer", .teal)) { model.openSettings(.outputs) }
+            HomeTile(key: "Computer Screen", value: model.settings.output == .obs ? String(localized: "OBS Only (Streaming)") : String(localized: "This Computer"),
+                       detail: nil, tone: .good, icon: .symbol("laptopcomputer", .teal)) { model.openSettings(.subtitles) }
         } else if let tv = model.tv, model.hasTV {
             HomeTile(key: "TV", value: tv.name, detail: tvDetail, tone: model.tvAppOutdated != nil ? .warning
                        : AppModel.tvTone(clients: model.tvClients, running: model.isRunning), icon: .symbol("tv", .amber)) {
-                model.openSettings(.outputs)
+                model.openSettings(.devices)
             }
         } else {
             HomeTile(key: "TV", value: String(localized: "Not Set Up"), detail: nil, tone: .idle, icon: .symbol("tv", .gray)) { model.step = .tv }

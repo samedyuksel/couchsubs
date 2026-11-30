@@ -704,7 +704,11 @@ final class AppModel: ObservableObject {
     @Published var step: Step {
         didSet {
             // Sihirbaz bitince ana ekran TV'siz de açılsın.
-            if step == .done, oldValue != .done { store.save(true, for: StoreKey.setupComplete) }
+            if step == .done, oldValue != .done {
+                store.save(true, for: StoreKey.setupComplete)
+                // Yeni kurulum: Ayarlar zaten yeni düzende görülüyor, "Ayarlar yenilendi" notu gösterilmez.
+                if !settings.settingsLayoutNoticeSeen { settings.settingsLayoutNoticeSeen = true }
+            }
             guard step != oldValue else { return }
             usage.record(.screen(step.screenName))
             if step == .done, !demoMode { usage.record(.onboardingDone(target: settings.output.rawValue, console: usageConsole)) }
@@ -938,8 +942,9 @@ final class AppModel: ObservableObject {
     @Published var showSettings = false {
         didSet { if showSettings, !oldValue { usage.record(.screen("settings")) } }
     }
-    /// Ayarlar açılınca gösterilen bölüm (ana ekrandaki "Çeviri" satırı Çeviri'yi açar); sayfa kapanınca başa döner.
-    @Published var settingsSection: SettingsSection = .basics
+    /// Ayarlar açılınca gösterilen bölüm (ana ekrandaki "Çeviri" karosu Çeviri'yi açar) ve varsa içindeki alt sayfa.
+    @Published var settingsSection: SettingsGroup = .translation
+    @Published var settingsSubpage: SettingsSubpage?
 
     /// Yeni arayüz ilk kez açıldı (bir kez): konuşan rengi yeni dildeki gibi yalnız adı boyar. Görünüm ayarına dokunulmaz:
     /// Perde tasarım dili koyu temalıdır ve varsayılan da koyudur (tasarim.json › defaultTheme); kullanıcının seçtiği
@@ -951,10 +956,17 @@ final class AppModel: ObservableObject {
         settings.style.nameOnly = true
     }
 
-    /// Ayarları verilen bölümle açar.
-    func openSettings(_ section: SettingsSection) {
+    /// Ayarları verilen bölümle (ve isteğe bağlı alt sayfayla) açar.
+    func openSettings(_ section: SettingsGroup, page: SettingsSubpage? = nil) {
         settingsSection = section
+        settingsSubpage = page
         showSettings = true
+    }
+
+    /// Eski bölüm kimliğiyle açar (Temel, Altyazı Alanı, Çıkış Ekranları…): yeni yere `SettingsDestination` götürür.
+    func openSettings(legacySection id: String) {
+        guard let destination = SettingsDestination.of(legacySection: id) else { return openSettings(.translation) }
+        openSettings(destination.group, page: destination.page)
     }
 
     let services: AppServices
@@ -3948,7 +3960,7 @@ final class AppModel: ObservableObject {
     /// Görüntü bu Mac'teki Remote Play penceresinden okunurken durumun metni.
     static func windowStatusText(_ state: SessionState, running: Bool, installed: Bool = true) -> String {
         if case .streaming = state { return String(localized: "Reading the Remote Play window") }
-        if !installed { return String(localized: "The Remote Play app isn't installed on this Mac. Download it in Settings › Picture source.") }
+        if !installed { return String(localized: "The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source.") }
         switch state {
         case .streaming: return String(localized: "Reading the Remote Play window")
         case .connecting: return String(localized: "Waiting for the Remote Play window. Open PS Remote Play or chiaki-ng on this Mac.")

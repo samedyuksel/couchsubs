@@ -14,7 +14,8 @@ enum Route: Hashable {
     case platform
     /// TV uygulamasını bu telefondan kurmak; `tvUpdate` ana ekrandaki güncellemeyi kendiliğinden başlatır.
     case tvInstall, tvUpdate
-    /// Ayarlar'ın bölümleri (Mac'teki Ayarlar menüsüyle aynı sıra).
+    /// Ayarlar'ın bölümleri ve alt sayfaları (Mac'teki Ayarlar menüsüyle aynı sıra; eski bölüm kimlikleri
+    /// `PhoneSettingsSection.route(legacy:)` ile yeni yere).
     case settingsPage(PhoneSettingsSection)
 }
 
@@ -168,7 +169,7 @@ struct HomeScreen: View {
                     .tourTarget(.packs)
                 // Çeviri motoru ve son oturum durum değil bilgi: iki satırlı tek bilgi karosu (TASARIM.md › Telefon ana ekranı).
                 Tile(spacing: 0) {
-                    Button { path.append(.settings) } label: { MobileInfoRow(title: "Translation", value: engineName) }
+                    Button { path.append(.settingsPage(.translation)) } label: { MobileInfoRow(title: "Translation", value: engineName) }
                     RowDivider()
                     Button { path.append(.history) } label: { MobileInfoRow(title: "Last session", value: lastSession) }
                 }
@@ -340,7 +341,7 @@ struct RunningScreen: View {
                 // Görüntü bir dakikadır geliyor ama hiç altyazı satırı okunmadı (GitHub #503, #566, #572; SubtitleOffTip).
                 // Otomatik ekran yazısı beta.63'te açık geliyordu; bir kez kapatıldı, kullanıcıya söylenir.
                 if model.showsAutoScreenTextNotice {
-                    MobileNote(text: String(localized: "Automatic on-screen text translation was turned off; you can turn it on in Settings › Advanced › On-screen text."),
+                    MobileNote(text: String(localized: "Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text."),
                                tone: Mobile.Palette.secondary)
                 }
                 // Telefon çevirisi kapalıyken GTA 6'nın telefon listesi altyazı yolunda atıldı (#1202): oturumda bir kez.

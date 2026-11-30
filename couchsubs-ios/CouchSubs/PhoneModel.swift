@@ -18,7 +18,13 @@ final class PhoneModel: ObservableObject {
     }
 
     @Published var step: Step {
-        didSet { if step == .done, oldValue != .done { store.save(true, for: StoreKey.setupComplete) } }
+        didSet {
+            if step == .done, oldValue != .done {
+                store.save(true, for: StoreKey.setupComplete)
+                // Yeni kurulumda Ayarlar zaten yeni düzende: "Ayarlar yenilendi" notu gösterilmez.
+                if !settings.settingsLayoutNoticeSeen { settings.settingsLayoutNoticeSeen = true }
+            }
+        }
     }
     @Published var accountId: Data?
     /// Okunan konsol: PlayStation (varsayılan) ya da Xbox (Beta). `platformChosen` false ise kurulumda sorulur.
