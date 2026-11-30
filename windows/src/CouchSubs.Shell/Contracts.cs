@@ -258,7 +258,7 @@ public enum RemotePlayApp { Automatic, Sony, Chiaki }
 /// <summary>
 /// "Ekran yazılarını otomatik çevir" bir kerelik göçü (Mac/iPhone AutoScreenTextMigration, Android aynı kural):
 /// işareti olmayan ayar dosyasında ayar kapatılır ve işaret konur. Ayar açıksa (beta.63 varsayılanı) kullanıcıya bir
-/// kez "kapatıldı; Ayarlar › Gelişmiş › Ekran yazıları'ndan açabilirsiniz" bilgisi gösterilir.
+/// kez "kapatıldı; Ayarlar › Okuma › Ekran Yazıları'ndan açabilirsiniz" bilgisi gösterilir.
 /// </summary>
 public static class AutoScreenTextMigration
 {

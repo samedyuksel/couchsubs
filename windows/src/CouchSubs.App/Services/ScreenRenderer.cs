@@ -97,15 +97,15 @@ public static class ScreenRenderer
                 controller.AskGame();
                 return Detach(window);
             }, Width, Height, Path.Combine(folder, $"pencere-oyun-sor-{suffix}.png"));
-            foreach (var (index, name) in SettingsPages)
-                Save(() => Detach(Shell(Demo(OnboardingStep.Done), ShellTab.Settings, index)), Width, Height, Path.Combine(folder, $"pencere-ayarlar-{name}-{suffix}.png"));
+            foreach (var (page, name) in SettingsPages)
+                Save(() => Detach(Shell(Demo(OnboardingStep.Done), ShellTab.Settings, page)), Width, Height, Path.Combine(folder, $"pencere-ayarlar-{name}-{suffix}.png"));
             Save(() => new SettingsView(Demo(OnboardingStep.Done)), Width, Height, Path.Combine(folder, $"ayarlar-{suffix}.png"));
             // Ayarların diğer sayfaları (Mac ayarlar-*.png ile aynı adlar).
-            foreach (var (index, name) in SettingsPages.Skip(1))
+            foreach (var (destination, name) in SettingsPages.Skip(1))
                 Save(() =>
                 {
                     var page = new SettingsView(Demo(OnboardingStep.Done));
-                    page.ShowPage(index);
+                    page.ShowPage(destination);
                     return page;
                 }, Width, Height, Path.Combine(folder, $"ayarlar-{name}-{suffix}.png"));
             Save(() => Detach(new AboutWindow()), 460, 640, Path.Combine(folder, $"hakkinda-{suffix}.png"));
@@ -113,15 +113,20 @@ public static class ScreenRenderer
         app.Shutdown();
     }
 
-    /// <summary>Ayarlar'ın sayfaları (sıra numarası ve Mac ayarlar-*.png adı).</summary>
-    private static readonly (int Index, string Name)[] SettingsPages =
-        [(0, "basics"), (1, "appearance"), (2, "advanced"), (3, "area"), (4, "packs"), (5, "dubbing"), (6, "outputs"), (7, "shortcuts"), (8, "console")];
+    /// <summary>Ayarlar'ın sayfaları (beş bölüm ve alt sayfalar; Mac ayarlar-*.png ile aynı adlar).</summary>
+    private static readonly (SettingsDestination Page, string Name)[] SettingsPages =
+    [
+        (SettingsDestination.Translation, "translation"), (SettingsDestination.Subtitles, "subtitles"), (SettingsDestination.Reading, "reading"),
+        (SettingsDestination.Devices, "devices"), (SettingsDestination.App, "app"), (SettingsDestination.Advanced, "advanced"),
+        (SettingsDestination.Packs, "packs"), (SettingsDestination.Dubbing, "dubbing"), (SettingsDestination.ExtraAreas, "extra-areas"),
+        (SettingsDestination.GameProfiles, "game-profiles"), (SettingsDestination.Shortcuts, "shortcuts"),
+    ];
 
-    /// <summary>Bir ekran görüntüsünde çizilen PNG sayısı (iki tema): sürekli tümleştirme bu sayıyı bekler.</summary>
-    public const int ExpectedCount = 86;
+    /// <summary>Bir ekran görüntüsünde çizilen PNG sayısı (iki tema): sürekli tümleştirme en az bu sayıyı bekler.</summary>
+    public const int ExpectedCount = 94;
 
     /// <summary>Uygulama penceresi, istenen sekme (ve Ayarlar sayfası) açık.</summary>
-    private static ShellWindow Shell(AppController controller, ShellTab tab, int? settingsPage = null)
+    private static ShellWindow Shell(AppController controller, ShellTab tab, SettingsDestination? settingsPage = null)
     {
         var window = new ShellWindow(controller);
         window.ShowForRender(tab, settingsPage);

@@ -413,7 +413,15 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "ekran görüntüsü aracı zamanında bitmedi" }
           if (Test-Path screens/errors.txt) { Get-Content screens/errors.txt; throw "ekranlardan biri hata verdi" }
           $count = (Get-ChildItem screens -Filter *.png).Count
-          if ($count -lt 86) { throw "beklenen 86 ekran görüntüsü (ScreenRenderer.ExpectedCount), bulunan: $count" }
+          if ($count -lt 94) { throw "beklenen 94 ekran görüntüsü (ScreenRenderer.ExpectedCount), bulunan: $count" }
+
+      # Ekranların önce/sonra karşılaştırması için (ör. Ayarlar değişiklikleri) görüntüler indirilebilir.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: couchsubs-windows-screens
+          path: screens/*.png
+          retention-days: 14
 
       # Perde: boşta işlemci (hedef ≤ %2). Sanal makinede ekran kartı yok (WPF yazılımla çizer), değer gerçek bilgisayardakinden
       # yüksek çıkar; bilgi amaçlıdır, adımı düşürmez. Aynı komut bir Windows bilgisayarda gerçek değeri verir.

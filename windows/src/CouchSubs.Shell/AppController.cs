@@ -488,6 +488,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             ClearFirewallPrompt();
             // Sihirbaz bitince ana ekran TV'siz de açılsın.
             if (value == OnboardingStep.Done) store.Save(StoreKeys.SetupComplete, true);
+            // Kurulumu yeni bitiren kullanıcı Ayarlar'ı zaten yeni düzende tanır: "Ayarlar yenilendi" notu yalnız eski
+            // kullanıcılara (güncellemeden sonraki ilk açılışta) bir kez görünür.
+            if (value == OnboardingStep.Done && !settings.SettingsLayoutNoticeSeen) Settings = settings with { SettingsLayoutNoticeSeen = true };
             services.Usage?.Record(UsageStats.Event.Screen(ScreenName(value)));
             if (value == OnboardingStep.Done && !demoMode)
                 services.Usage?.Record(UsageStats.Event.OnboardingDone(UsageTarget, UsageConsole));
@@ -874,7 +877,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// </summary>
     public bool ShowsSubtitleOffTip { get => showsSubtitleOffTip; private set => Set(ref showsSubtitleOffTip, value); }
     /// <summary>
-    /// Otomatik ekran yazısı göçle kapatıldı (beta.63'te açıktı): bu oturumda bir kez "kapatıldı; Ayarlar › Gelişmiş › Ekran yazıları'ndan açabilirsiniz"
+    /// Otomatik ekran yazısı göçle kapatıldı (beta.63'te açıktı): bu oturumda bir kez "kapatıldı; Ayarlar › Okuma › Ekran Yazıları'ndan açabilirsiniz"
     /// bilgisi görünür. Kullanıcı ayarı değiştirince kalkar.
     /// </summary>
     public bool ShowsAutoScreenTextNotice { get => showsAutoScreenTextNotice; private set => Set(ref showsAutoScreenTextNotice, value); }
@@ -3162,7 +3165,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public static string CaptureWindowStatusText(SessionState state, bool running, Localizer text, WindowCaptureTarget? target)
     {
         if (target is not { ProcessName.Length: > 0, Title.Length: > 0 })
-            return text["Choose an OBS or game window in Settings › Picture source."];
+            return text["Choose an OBS or game window in Settings › Devices › Picture Source."];
         if (state.Phase == SessionPhase.Streaming) return text["Reading the selected window"];
         if (!running) return text.Format("Ready to read %@ when translation starts.", target.Title);
         return state.Reason?.Detail is { Length: > 0 } detail
@@ -3174,7 +3177,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         const string waiting = "Waiting for the Remote Play window. Open PS Remote Play or chiaki-ng on this PC.";
         if (state.Phase != SessionPhase.Streaming && !installed)
-            return text["The Remote Play app isn't installed on this PC. Download it in Settings › Picture source."];
+            return text["The Remote Play app isn't installed on this PC. Download it in Settings › Devices › Picture Source."];
         switch (state.Phase)
         {
             case SessionPhase.Streaming: return text["Reading the Remote Play window"];

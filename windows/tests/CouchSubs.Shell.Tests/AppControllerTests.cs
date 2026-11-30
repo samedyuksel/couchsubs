@@ -1408,7 +1408,7 @@ public class AppControllerRunTests
         var services = new FakeServices { RemotePlayIsInstalled = false };
         var controller = AppControllerTests.Make(services, settings: settings);
         Assert.True(controller.RemotePlayMissing);
-        Assert.Equal("The Remote Play app isn't installed on this PC. Download it in Settings › Picture source.", controller.Ps5StatusText);
+        Assert.Equal("The Remote Play app isn't installed on this PC. Download it in Settings › Devices › Picture Source.", controller.Ps5StatusText);
         services.RemotePlayIsInstalled = true;
         Assert.False(controller.RemotePlayMissing);
         Assert.Equal("Reads the Remote Play window on this PC when you start translating.", controller.Ps5StatusText);

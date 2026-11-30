@@ -71,7 +71,7 @@ public partial class WelcomeStep : UserControl
         var text = Localizer.Current;
         if (WindowChosen)
         {
-            Requirements.Text = text["CouchSubs can read only the OBS projector or game window you select in Settings › Picture source. No second PSN account or additional capture app is needed."];
+            Requirements.Text = text["CouchSubs can read only the OBS projector or game window you select in Settings › Devices › Picture Source. No second PSN account or additional capture app is needed."];
             return;
         }
         if (Controller.IsXbox)

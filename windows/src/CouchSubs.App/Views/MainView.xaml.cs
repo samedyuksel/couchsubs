@@ -275,29 +275,29 @@ public partial class MainView : UserControl
 
     private void OnSettings(object sender, RoutedEventArgs e) => SettingsView.Open(Window.GetWindow(this), controller);
 
-    // Durum karoları ilgili ayara gider (Mac HomeTile): konsol → Konsol ve Kaynak, TV → Ayarlar (TV kurulmadıysa TV adımı),
+    // Durum karoları ilgili ayara gider (Mac HomeTile): konsol → Cihazlar, TV → Cihazlar (TV kurulmadıysa TV adımı),
     // oyun → "Hangi Oyun?", çeviri → Çeviri.
     private void OnConsoleTile(object sender, RoutedEventArgs e)
     {
         if (controller.NeedsXboxLink) controller.LinkXbox();
-        else SettingsView.Open(Window.GetWindow(this), controller, SettingsSection.PictureSource);
+        else SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Devices);
     }
 
     private void OnTvTile(object sender, RoutedEventArgs e)
     {
         if (controller.ShowsOnTv && !controller.HasTv) controller.Step = OnboardingStep.Tv;
-        else SettingsView.Open(Window.GetWindow(this), controller, SettingsSection.Appearance);
+        else SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Devices);
     }
 
     private void OnGameTile(object sender, RoutedEventArgs e) => controller.AskGame();
 
-    private void OnEngineTile(object sender, RoutedEventArgs e) => SettingsView.Open(Window.GetWindow(this), controller, SettingsSection.Translation);
+    private void OnEngineTile(object sender, RoutedEventArgs e) => SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Translation);
 
     private void OnTranslationSettings(object sender, RoutedEventArgs e) =>
-        SettingsView.Open(Window.GetWindow(this), controller, SettingsSection.Translation);
+        SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Translation);
 
     private void OnPictureSourceSettings(object sender, RoutedEventArgs e) =>
-        SettingsView.Open(Window.GetWindow(this), controller, SettingsSection.PictureSource);
+        SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Devices);
 
     /// <summary>Kabuk bu ana ekranı bırakınca (kurulum yeniden açıldı) denetleyiciden ayrılır.</summary>
     public void Detach()
@@ -440,7 +440,7 @@ public partial class MainView : UserControl
             case HomeProblemKind.PictureStopped:
                 AddFix(text["Reconnect Now"], null, primary: true, () => controller.Reconnect());
                 AddFix(text["Open the Connection Test"], null, primary: false,
-                    () => SettingsView.Open(Window.GetWindow(this), controller, SettingsSection.PictureSource));
+                    () => SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Devices));
                 break;
             case HomeProblemKind.MenuOpen:
                 var on = controller.Settings is { AutoScreenText: true, ScreenTextMenus: true };
@@ -448,7 +448,7 @@ public partial class MainView : UserControl
                     () => controller.Settings = controller.Settings with { AutoScreenText = true, ScreenTextMenus = true });
                 break;
             default:
-                AddFix(text["Draw the Area Manually"], null, primary: false, () => SettingsView.Open(Window.GetWindow(this), controller));
+                AddFix(text["Draw the Area Manually"], null, primary: false, () => SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Reading));
                 break;
         }
     }

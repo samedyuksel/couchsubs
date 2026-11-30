@@ -206,7 +206,7 @@ public partial class ShellWindow : Window
     }
 
     /// <summary>Yalnız ekran görüntüsü aracı (--render-screens): pencere gösterilmeden sekme ve Ayarlar sayfası seçilir.</summary>
-    internal void ShowForRender(ShellTab chosen, int? settingsPage = null)
+    internal void ShowForRender(ShellTab chosen, SettingsDestination? settingsPage = null)
     {
         if (!showingMain) return;
         SelectTab(chosen, null);
@@ -214,7 +214,7 @@ public partial class ShellWindow : Window
     }
 
     /// <summary>Başka bir yerden sekme açar (ana ekrandaki "Ayarlar › Çeviri" satırı, menüler, kısayollar).</summary>
-    public static void Navigate(ShellTab tab, SettingsSection? section = null)
+    public static void Navigate(ShellTab tab, SettingsDestination? section = null)
     {
         if (current is not { } window) return;
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
@@ -233,7 +233,7 @@ public partial class ShellWindow : Window
     /// Sekmeyi açar. Ana ekran bir kez kurulur ve saklanır (canlı altyazı, oyun durumu kaybolmasın); Geçmiş ve Ayarlar her
     /// açılışta yeniden kurulur (eskiden pencere her açıldığında olduğu gibi güncel ayarlarla).
     /// </summary>
-    private void SelectTab(ShellTab chosen, SettingsSection? section)
+    private void SelectTab(ShellTab chosen, SettingsDestination? section)
     {
         switching = true;
         (chosen switch { ShellTab.History => HistoryTab, ShellTab.Settings => SettingsTab, _ => HomeTab }).IsChecked = true;
@@ -360,6 +360,12 @@ public partial class ShellWindow : Window
 
     /// <summary>"Günlüğü Gönder" (Mac LogSendButton): önce altında onay (ne gönderildiği, Gönder / Vazgeç).</summary>
     private void OnSendLog(object sender, RoutedEventArgs e) => ShowLogSend(confirm: true);
+
+    /// <summary>Ayarlar › Uygulama › Günlüğü Gönder: üst çubuktaki aynı akış (onay, gönderim, kod).</summary>
+    public static void SendLog()
+    {
+        if (current is { } window && window.LogSend.IsEnabled) window.ShowLogSend(confirm: true);
+    }
 
     private void OnSendLogCancel(object sender, RoutedEventArgs e) => LogSendPopup.IsOpen = false;
 
