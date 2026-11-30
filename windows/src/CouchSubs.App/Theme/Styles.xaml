@@ -721,7 +721,8 @@
                     <ContentPresenter.Resources>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                             <Setter Property="TextAlignment" Value="Center" />
-                            <Setter Property="TextWrapping" Value="NoWrap" />
+                            <!-- Eşit genişlikli bölmeye sığmayan uzun ad ("Görev ve İpuçları", "Balonların Üstünde") kesilmez, iki satıra iner. -->
+                            <Setter Property="TextWrapping" Value="Wrap" />
                             <Setter Property="FontSize" Value="14" />
                         </Style>
                     </ContentPresenter.Resources>
