@@ -677,7 +677,7 @@ private struct AdvancedPage: View {
         VStack(alignment: .leading, spacing: Mobile.Space.hair) {
             Button("Restore Advanced Defaults") { model.settings = model.settings.restoringAdvancedDefaults() }
                 .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
-            Text("Only the settings on this page go back to their defaults.").dsMuted()
+            Text("The wait times and reading settings go back to their defaults; everything else stays as it is.").dsMuted()
         }
     }
 }

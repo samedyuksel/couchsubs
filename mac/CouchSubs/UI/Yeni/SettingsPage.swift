@@ -942,7 +942,7 @@ private struct AdvancedSettings: View {
                 }
             }
             DSCard(scrolls: false) {
-                DSUnit(hint: "Only the settings on this page go back to their defaults.") {
+                DSUnit(hint: "The wait times and reading settings go back to their defaults; everything else stays as it is.") {
                     Button("Restore Advanced Defaults") { model.settings = model.settings.restoringAdvancedDefaults() }
                         .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
                 }

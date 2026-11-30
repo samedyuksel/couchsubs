@@ -1010,7 +1010,7 @@ satır. Eski bölümlere giden bağlantılar `SettingsGroup.of(legacySection:)` 
 | Go through the setup steps again; your settings are kept. | Kurulum adımlarından yeniden geçin; ayarlarınız korunur. |
 | Wait times, reading and technical settings. | Bekleme süreleri, okuma ve teknik ayarlar. |
 | Restore Advanced Defaults | Gelişmiş Ayarları Varsayılana Döndür |
-| Only the settings on this page go back to their defaults. | Yalnız bu sayfadaki ayarlar varsayılana döner. |
+| The wait times and reading settings go back to their defaults; everything else stays as it is. | Bekleme süreleri ve okuma ayarları varsayılana döner; öteki ayarlar olduğu gibi kalır. |
 | Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text. | Ekran yazılarını otomatik çevirme kapatıldı; Ayarlar › Okuma › Ekran Yazıları'ndan açabilirsiniz. |
 
 ### 26.iphone

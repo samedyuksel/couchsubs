@@ -907,7 +907,7 @@
                 </Grid>
                     <!-- Tek varsayılana dön (SettingsChoices.RestoringAdvancedDefaults): yalnız bu sayfadaki ortak teknik ayarlar. -->
                     <c:Card>
-                        <c:Unit Hint="{t:T 'Only the settings on this page go back to their defaults.'}">
+                        <c:Unit Hint="{t:T 'The wait times and reading settings go back to their defaults; everything else stays as it is.'}">
                             <Button Content="{t:T 'Restore Advanced Defaults'}" HorizontalAlignment="Left" Click="OnAdvancedDefaults" />
                         </c:Unit>
                     </c:Card>
