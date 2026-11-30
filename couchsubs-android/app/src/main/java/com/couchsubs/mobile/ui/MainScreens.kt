@@ -559,7 +559,7 @@ private fun TourOverlay(step: TourStep, target: Rect?, xbox: Boolean, onSkip: ()
 
 /** Oyun paketleri (ücretsiz): anahtarla toptan, karoya dokunarak paket başına açılıp kapatılır. */
 @Composable
-fun PacksScreen(onBack: () -> Unit, packInUse: String?) {
+fun PacksScreen(onBack: () -> Unit, packInUse: String?, onSettings: () -> Unit = {}) {
     val context = LocalContext.current
     val settings = Services.settings
     val version by Services.packsVersion.collectAsState()
@@ -613,10 +613,15 @@ fun PacksScreen(onBack: () -> Unit, packInUse: String?) {
                     enabled = !busy) { updateNow() }
             }) {
                 Text(stringResource(R.string.packs_auto), style = Tokens.Type.body, color = Tokens.Color.secondary)
-                Tile(Modifier.fillMaxWidth()) {
-                    SwitchRow(stringResource(R.string.settings_packs), stringResource(R.string.packs_switch_note), packsOn) {
-                        packsOn = it; settings.packsEnabled = it
-                    }
+                // Paketleri açıp kapatma, Yalnız Paket ve oyun sorusu Ayarlar › Çeviri'de (iPhone ile aynı; eskiden burada da
+                // "Oyun paketlerini kullan" anahtarı vardı).
+                Tile(Modifier.fillMaxWidth(), spacing = 0.dp) {
+                    SettingsLinkRow(stringResource(R.string.ss_pack_settings), stringResource(R.string.ss_pack_settings_note),
+                        detail = stringResource(when (settings.gamePacksChoice) {
+                            com.couchsubs.mobile.core.GamePacksChoice.OFF -> R.string.ss_off
+                            com.couchsubs.mobile.core.GamePacksChoice.ON -> R.string.ss_on
+                            com.couchsubs.mobile.core.GamePacksChoice.PACK_ONLY -> R.string.ss_pack_only
+                        }), onClick = onSettings)
                 }
                 // Güncelleme hatası sessizce yutulmaz (iPhone'daki gibi): ulaşılamazsa telefondaki paketlerin kullanıldığı yazar.
                 when (status) {
@@ -782,4 +787,16 @@ internal fun onlineIssueReason(issue: com.couchsubs.mobile.translation.OnlineKey
     com.couchsubs.mobile.translation.OnlineKeyState.UNREACHABLE -> R.string.online_issue_unreachable
     com.couchsubs.mobile.translation.OnlineKeyState.BUSY -> R.string.online_issue_busy
     else -> null
+}
+
+/** Altyazı hedefinin adı: TV'nin adı, "Bu telefon" ya da ikisi birden (iPhone ile aynı). */
+@Composable
+fun targetName(settings: com.couchsubs.mobile.settings.AppSettings): String {
+    val tv = settings.tvName ?: stringResource(R.string.main_target_tv)
+    return when (settings.target) {
+        SubtitleTarget.TV -> tv
+        SubtitleTarget.PHONE -> stringResource(R.string.main_target_phone)
+        SubtitleTarget.BOTH -> stringResource(R.string.main_target_both, tv)
+        SubtitleTarget.OBS -> stringResource(R.string.target_obs)
+    }
 }

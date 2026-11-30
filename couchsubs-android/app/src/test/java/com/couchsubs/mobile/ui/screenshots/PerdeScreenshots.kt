@@ -28,7 +28,8 @@ import com.couchsubs.mobile.ui.PacksScreen
 import com.couchsubs.mobile.ui.PhoneTab
 import com.couchsubs.mobile.ui.SettingsPage
 import com.couchsubs.mobile.ui.SettingsScreen
-import com.couchsubs.mobile.ui.SettingsSection
+import com.couchsubs.mobile.ui.SettingsActions
+import com.couchsubs.mobile.ui.SettingsPageId
 import com.couchsubs.mobile.ui.SuccessOverlay
 import com.couchsubs.mobile.ui.TabBarState
 import com.couchsubs.mobile.ui.Tokens
@@ -125,22 +126,34 @@ class PerdeScreenshots {
     }
 
     @Test fun ayarlar() = shoot("ayarlar", PhoneTab.SETTINGS) {
-        SettingsScreen(onBack = null, onPacks = {}, onTarget = {}, onPairing = {})
+        SettingsScreen(onBack = null, actions = SettingsActions())
     }
 
-    @Test fun temel() = shoot("ayarlar-temel", PhoneTab.SETTINGS) {
-        SettingsPage(SettingsSection.BASICS, onBack = {}, onOpen = {}, onPacks = {}, onTarget = {}, onPairing = {}, onTvInstall = {},
-            onPlatform = {}, onDemo = {})
+    @Test fun ceviri() = shoot("ayarlar-ceviri", PhoneTab.SETTINGS) { page(SettingsPageId.TRANSLATION) }
+
+    @Test fun altyazi() = shoot("ayarlar-altyazi", PhoneTab.SETTINGS) { page(SettingsPageId.SUBTITLES) }
+
+    @Test fun okuma() = shoot("ayarlar-okuma", PhoneTab.SETTINGS) { page(SettingsPageId.READING) }
+
+    @Test fun cihazlar() = shoot("ayarlar-cihazlar", PhoneTab.SETTINGS) { page(SettingsPageId.DEVICES) }
+
+    @Test fun uygulama() = shoot("ayarlar-uygulama", PhoneTab.SETTINGS) { page(SettingsPageId.APP) }
+
+    @Test fun gelismis() = shoot("ayarlar-gelismis", PhoneTab.SETTINGS) { page(SettingsPageId.ADVANCED) }
+
+    /** Ayarlar sayfalarının tam boyu (uzun ekran, koyu): önce/sonra karşılaştırması için tek görüntü. */
+    @Test fun ayarlarTamBoy() {
+        tall("tam-kok") { SettingsScreen(onBack = null, actions = SettingsActions()) }
+        for (item in SettingsPageId.entries) tall("tam-${item.name.lowercase()}") { page(item) }
+        tall("tam-paketler") { PacksScreen(onBack = {}, packInUse = null) }
     }
 
-    @Test fun altyaziGorunumu() = shoot("altyazi-gorunumu", PhoneTab.SETTINGS) {
-        SettingsPage(SettingsSection.APPEARANCE, onBack = {}, onOpen = {}, onPacks = {}, onTarget = {}, onPairing = {}, onTvInstall = {},
-            onPlatform = {}, onDemo = {})
-    }
+    @Composable private fun page(item: SettingsPageId) = SettingsPage(item, onBack = {}, onOpen = {}, actions = SettingsActions())
 
-    @Test fun gelismis() = shoot("ayarlar-gelismis", PhoneTab.SETTINGS) {
-        SettingsPage(SettingsSection.ADVANCED, onBack = {}, onOpen = {}, onPacks = {}, onTarget = {}, onPairing = {}, onTvInstall = {},
-            onPlatform = {}, onDemo = {})
+    private fun tall(name: String, content: @Composable () -> Unit) {
+        RuntimeEnvironment.setQualifiers("+tr-w430dp-h2600dp-xxhdpi")
+        RuntimeEnvironment.setFontScale(1f)
+        render(name, "uzun", true, PhoneTab.SETTINGS, false, content)
     }
 
     @Test fun gecmis() {

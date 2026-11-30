@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Ayarlar sekmesi (Perde): hesap kartları, ayar bölümleri ve telefona özgü ayarlar (eski Profil; hesap yok).
+// Ayarlar sekmesi (Perde): hesap kartları ve beş ayar bölümü (eski Profil satırları bölümlere dağıldı; hesap yok).
 package com.couchsubs.mobile.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -75,65 +75,38 @@ import com.couchsubs.mobile.tv.TvDiscovery
 
 
 /**
- * Ayarlar sekmesi (Perde; iPhone SettingsScreen ile aynı yapı): en üstte hesap kartları, Mac'in yeni arayüzündeki
- * bölümler aynı ad, alt yazı ve sırayla (renkli simge kareleri; Klavye Kısayolları telefonda yok), ardından eski Profil
- * sayfasının içeriği (cihazlar, PSN hesabı, bildirimler, arka planda sürdürme, gizlilik, yardım, hakkında). Sekme kökünde
- * büyük başlık; başka bir sayfadan açılınca ([onBack]) geri düğmesi. Bölüme dokununca o bölümün sayfası açılır (bkz.
- * SettingsPages.kt); geri tuşu bölüm listesine döner.
+ * Ayarlar sekmesi (Perde; iPhone SettingsScreen ile aynı yapı): en üstte hesap kartları, beş bölüm (Çeviri · Altyazı · Okuma ·
+ * Cihazlar · Uygulama; Mac, Windows ve iPhone ile aynı ad, alt yazı ve sıra), altında künye. Eski Profil satırları (cihazlar,
+ * altyazı hedefi, PSN, PS5) kalktı: hepsi Cihazlar ve Altyazı'da. Sekme kökünde büyük başlık; başka bir sayfadan açılınca
+ * ([onBack]) geri düğmesi. [initialPage] verilirse (ana ekrandaki kısayollar, eski bağlantılar) o sayfa açılır; adı eski bölüm
+ * adı da olabilir ([SettingsPageId.named]). Geri tuşu üst sayfaya, oradan bölüm listesine döner.
  */
 @Composable
-fun SettingsScreen(onBack: (() -> Unit)?, onPacks: () -> Unit, onTarget: () -> Unit, onPairing: () -> Unit, onTvInstall: () -> Unit = {},
-                   onPlatform: () -> Unit = {}, onDemo: () -> Unit = {}, onPsn: () -> Unit = onPairing) {
-    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val open = section?.let { name -> SettingsSection.entries.firstOrNull { it.name == name } }
+fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, initialPage: String? = null) {
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsPageId.named(initialPage)?.name) }
+    val open = SettingsPageId.named(page)
     if (open != null) {
-        androidx.activity.compose.BackHandler { section = null }
-        SettingsPage(open, onBack = { section = null }, onOpen = { section = it.name }, onPacks = onPacks, onTarget = onTarget,
-            onPairing = onPairing, onTvInstall = onTvInstall, onPlatform = onPlatform, onDemo = onDemo)
+        val up = { page = open.parent?.name }
+        androidx.activity.compose.BackHandler(onBack = up)
+        SettingsPage(open, onBack = up, onOpen = { page = it.name }, actions = actions)
         return
     }
-    val context = LocalContext.current
     val settings = Services.settings
-    var showAbout by remember { mutableStateOf(false) }
-    var tvs by remember { mutableStateOf<List<FoundTv>?>(null) }
-    var notifyDisconnect by remember { mutableStateOf(settings.notifyDisconnect) }
-    var notifyPacks by remember { mutableStateOf(settings.notifyNewPacks) }
-    var backgroundPip by remember { mutableStateOf(settings.backgroundPip) }
-    LaunchedEffect(Unit) { tvs = withContext(Dispatchers.IO) { runCatching { TvDiscovery.search() }.getOrDefault(emptyList()) } }
+    // "Ayarlar yenilendi": yeni düzenden sonraki ilk açılışta bir kez (kurulumu yeni bitirenlerde görülmüş sayılır).
+    var notice by remember { mutableStateOf(!settings.settingsLayoutNoticeSeen) }
     ScreenScaffold(top = { TopBar(stringResource(R.string.settings), onBack = onBack) }) {
-        AccountCards(onPsn = onPsn, onConsole = onPairing)
-        RowList(SettingsSection.entries.map { item ->
-            { SectionRow(item.icon, item.tint(), stringResource(item.title), stringResource(item.hint)) { section = item.name } }
-        })
-        // Telefona özgü ayarlar (eski Profil sayfası).
-        Text(stringResource(R.string.profile), style = Tokens.Type.cardTitle, color = Tokens.Color.text,
-            modifier = Modifier.padding(top = Tokens.Space.inline).semantics { heading() })
-        RowList(listOf(
-            { RowItem(stringResource(R.string.profile_tvs), when (val found = tvs) {
-                null -> "${targetName(settings)} · ${stringResource(R.string.target_searching)}"
-                else -> listOf(targetName(settings)).plus(if (found.isEmpty()) listOf(stringResource(R.string.target_tvs_none))
-                    else found.map { "${it.name} (${brandName(it.brand)})" }).joinToString(" · ")
-            }, onClick = onTarget) },
-            { RowItem(stringResource(R.string.profile_psn),
-                stringResource(if (settings.accountId != null) R.string.profile_psn_linked_short else R.string.profile_psn_missing), onClick = onPsn) },
-            { RowItem("PS5", settings.console?.name?.let { "$it · " + stringResource(R.string.main_paired) } ?: stringResource(R.string.profile_not_paired),
-                onClick = onPairing) },
-        ))
-        // Bildirimler ve arka planda sürdürme telefona özgü (Mac'te karşılığı yok: masaüstü uygulaması arka planda zaten sürer).
-        Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
-            SwitchRow(stringResource(if (settings.xbox) R.string.notify_disconnect_xbox else R.string.notify_disconnect), checked = notifyDisconnect) { notifyDisconnect = it; settings.notifyDisconnect = it }
-            // iPhone ile aynı ad ve açıklama (orada Resim içinde resim penceresi çeviriyi ayakta tutar).
-            SwitchRow(stringResource(R.string.settings_background_pip), stringResource(R.string.settings_background_pip_short), backgroundPip) {
-                backgroundPip = it; settings.backgroundPip = it
+        if (notice) Tile(Modifier.fillMaxWidth(), style = TileStyle.ACTIVE) {
+            Text(stringResource(R.string.ss_notice_title), style = Tokens.Type.headline, color = Tokens.Color.text)
+            Text(stringResource(R.string.ss_notice_body), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+            SecondaryButton(stringResource(R.string.ss_notice_ok)) {
+                settings.settingsLayoutNoticeSeen = true
+                notice = false
             }
-            SwitchRow(stringResource(R.string.notify_packs), checked = notifyPacks) { notifyPacks = it; settings.notifyNewPacks = it }
         }
-        RowList(listOf(
-            { RowItem(stringResource(R.string.profile_privacy), onClick = { open(context, context.getString(R.string.url_privacy)) }) },
-            { RowItem(stringResource(R.string.profile_help), onClick = { open(context, context.getString(R.string.url_help)) }) },
-            { RowItem(stringResource(R.string.settings_about), BuildConfig.VERSION_NAME, onClick = { showAbout = true }) },
-        ))
-        if (showAbout) AboutDialog { showAbout = false }
+        AccountCards(onPsn = actions.onPsn, onConsole = actions.onPairing)
+        RowList(SettingsPageId.MAIN.map { item ->
+            { SectionRow(item.icon, item.tint(), stringResource(item.title), stringResource(item.hint)) { page = item.name } }
+        })
         // Künye (iPhone ile aynı): logo, uygulama adı, sürüm ve telif (Enmera adına), hesapsız ve ücretsiz.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap),
             modifier = Modifier.padding(top = Tokens.Space.inline)) {
@@ -240,7 +213,7 @@ internal fun PsnSignOutRow() {
 
 /** Hakkında (iPhone AboutScreen ile aynı): sürüm, lisans, Remote Play teşekkürü ve kaynak kodu bağlantısı. */
 @Composable
-private fun AboutDialog(onDismiss: () -> Unit) {
+internal fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var sendingLog by remember { mutableStateOf(false) }
     if (sendingLog) LogSendDialog { sendingLog = false }
@@ -274,7 +247,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
  * Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
  */
 @Composable
-private fun LogSendDialog(onDismiss: () -> Unit) {
+internal fun LogSendDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
@@ -370,7 +343,6 @@ internal fun deepLUsageText(usage: KeyCheck.DeepLUsage): String = when {
     else -> stringResource(R.string.deepl_unreachable)
 }
 
-/** Altyazı hedefinin adı: TV'nin adı, "Bu telefon" ya da ikisi birden (iPhone ile aynı). */
 /** Bekleme süresi kaydırıcısı: 0–1 sn, 0,1 sn adım; değer milisaniye olarak verilir. */
 @Composable
 internal fun WaitSlider(title: String, note: String, ms: Int, onChange: (Int) -> Unit) {
@@ -380,13 +352,3 @@ internal fun WaitSlider(title: String, note: String, ms: Int, onChange: (Int) ->
         { onChange(Math.round(it * 10) * 100) }, valueRange = 0f..max / 1000f, steps = max / 100 - 1, note = note)
 }
 
-@Composable
-fun targetName(settings: AppSettings): String {
-    val tv = settings.tvName ?: stringResource(R.string.main_target_tv)
-    return when (settings.target) {
-        SubtitleTarget.TV -> tv
-        SubtitleTarget.PHONE -> stringResource(R.string.main_target_phone)
-        SubtitleTarget.BOTH -> stringResource(R.string.main_target_both, tv)
-        SubtitleTarget.OBS -> stringResource(R.string.target_obs)
-    }
-}
