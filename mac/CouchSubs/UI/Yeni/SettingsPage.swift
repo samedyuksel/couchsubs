@@ -120,6 +120,8 @@ struct SettingsPage: View {
 
     var body: some View {
         // Yan menü ve bölüm içeriği pencere boyu iki ayrı kaydırma; ikisi de üst ve alt cam çubuğun arkasından kayar.
+        // Çubuklara yaklaşan içerik ince bir şeritte solar: kart çubuğun kenarında kesilmiş değil, altına kayıyor
+        // görünür (#1617; cam çubuklar neredeyse opak).
         HStack(alignment: .top, spacing: DS.space("l")) {
             ScrollView(.vertical) {
                 SettingsNav(section: $section, page: $page)
@@ -127,6 +129,7 @@ struct SettingsPage: View {
                     .padding(.bottom, chrome.bottom + DS.space("l"))
             }
             .scrollIndicators(.never)
+            .mask(SettingsScrollFade(chrome: chrome))
             .frame(width: DS.size("settingsNav"))
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: DS.space("m")) {
@@ -162,11 +165,15 @@ struct SettingsPage: View {
                         }
                     }
                 }
+                // Tek sütun, genişliği sınırlı (macOS Sistem Ayarları gibi): ilgili ayarlar alt alta, okuma sırası
+                // yukarıdan aşağı; iki bağımsız sütunun bıraktığı boşluk ve zikzak yok (#1617).
+                .frame(maxWidth: DS.size("settingsColumn"), alignment: .topLeading)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(.top, chrome.top + DS.space("l"))
                 .padding(.bottom, chrome.bottom + DS.space("l"))
             }
             .scrollIndicators(.automatic)
+            .mask(SettingsScrollFade(chrome: chrome))
             .id("\(section)-\(page?.rawValue ?? "")")
             .transition(.opacity.combined(with: .offset(y: 8)))
         }
@@ -373,7 +380,8 @@ private extension SubpageRow {
     }
 }
 
-/// Eski kartlardan kurulan sayfalar için tek sütun (sayfanın kaydırmasıyla kayar).
+/// Ayar sayfalarının tek sütunu: kartlar okuma sırasıyla alt alta, aralarında 24 (sayfanın kaydırmasıyla kayar). Eskiden
+/// iki bağımsız sütun vardı; kısa sütunun altı boş kalıyor, ilgili ayarlar iki yana dağılıyordu (#1617).
 struct SettingsScroll<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -383,16 +391,21 @@ struct SettingsScroll<Content: View>: View {
     }
 }
 
-/// İki eşit sütun; sayfanın kaydırmasıyla birlikte kayar (cam çubukların arkasından).
-private struct TwoColumns<Left: View, Right: View>: View {
-    @ViewBuilder var left: Left
-    @ViewBuilder var right: Right
+/// Kaydırma alanının maskesi: cam çubukların arkasında içerik görünmez (çubuklar %93 opak, arkadaki yarım kart kesik
+/// sanılıyordu, #1617); çubuğun kenarından itibaren `l` (24) boyunca içerik saydamdan tama solar.
+struct SettingsScrollFade: View {
+    let chrome: EdgeInsets
 
     var body: some View {
-        HStack(alignment: .top, spacing: DS.space("l")) {
-            VStack(spacing: DS.space("l")) { left }.frame(maxWidth: .infinity, alignment: .top)
-            VStack(spacing: DS.space("l")) { right }.frame(maxWidth: .infinity, alignment: .top)
+        let fade = DS.space("l")
+        VStack(spacing: 0) {
+            Color.clear.frame(height: chrome.top)
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade)
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: chrome.bottom > 0 ? fade : 0)
+            Color.clear.frame(height: chrome.bottom)
         }
+        .ignoresSafeArea()
     }
 }
 
@@ -418,7 +431,7 @@ private struct TranslationSettings: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        TwoColumns {
+        SettingsScroll {
             DSCard(scrolls: false) {
                 DSCardHeader("Translation Engine")
                 let engine = model.settings.translationEngine
@@ -440,7 +453,6 @@ private struct TranslationSettings: View {
                 }
                 engineDetails
             }
-        } right: {
             DSCard(scrolls: false) {
                 let pace = Binding<TranslationPace?>(get: { model.settings.translationPace }, set: { model.settings.translationPace = $0 })
                 DSUnit(title: "Speed", hint: pace.wrappedValue?.explanation ?? "The wait times were changed by hand in Advanced. Pick one above to use a ready setting.") {
@@ -535,11 +547,11 @@ private struct SubtitleSettings: View {
                     DSCopyField(text: "http://localhost:\(model.serverPort)/obs?k=\(model.subtitleAccessKey)")
                 }
             }
-            TwoColumns {
+            SettingsScroll {
+                // Görünümün hemen altında Türkçenin yeri ve karakter adı: renk, koyuluk ve yer birlikte okunur (#1617).
                 LookCard()
-            } right: {
-                NameCard()
                 if model.settings.output.usesPlacement { PlacementCard() }
+                NameCard()
                 if model.settings.output.showsOnComputer {
                     DSCard(scrolls: false) {
                         DSCardHeader("Subtitle Window")
@@ -652,7 +664,7 @@ private struct ReadingSettings: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        TwoColumns {
+        SettingsScroll {
             DSCard(scrolls: false) {
                 DSCardHeader("Reading Area") {
                     Button("Refresh Picture") { model.requestSnapshot() }
@@ -670,7 +682,6 @@ private struct ReadingSettings: View {
                     Text("While Full Screen is selected the whole screen is read, so extra areas aren't read; choosing another area reads them again.").dsMuted()
                 }
             }
-        } right: {
             ScreenTextCard()
             GamePhoneCard()
             DSCard(spacing: DS.space("xs"), scrolls: false) {
@@ -755,9 +766,8 @@ private struct ShortcutSettings: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        TwoColumns {
+        SettingsScroll {
             ShortcutsCard()
-        } right: {
             DSCard(scrolls: false) {
                 DSCardHeader("Translate the screen")
                 HintText(text: LocalizedStringKey(HotkeyText.sentence(model.settings, .screen,
@@ -780,7 +790,7 @@ private struct DeviceSettings: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        TwoColumns {
+        SettingsScroll {
             ConsoleSettingsCard()
             if model.isXbox, !model.readsXboxWindow {
                 DSCard(scrolls: false) { XboxSoundCard() }
@@ -800,7 +810,6 @@ private struct DeviceSettings: View {
                     LoginPasscodeCard()
                 }
             }
-        } right: {
             TVSettingsCard()
             if model.asksTVInput {
                 // Kurulumda seçilen TV girişi; değişince TV uygulaması o girişi açar (style.hdmiInput).
@@ -828,7 +837,7 @@ private struct AppSettingsPage: View {
     @State private var confirmReset = false
 
     var body: some View {
-        TwoColumns {
+        SettingsScroll {
             DSCard(scrolls: false) {
                 DSCardHeader("Theme")
                 DSUnit(hint: "The colors of the app's screens.") {
@@ -848,7 +857,6 @@ private struct AppSettingsPage: View {
                 SubpageRow(title: "Data and Privacy", hint: "How CouchSubs uses your data.") { openURL(Self.privacyPage) }
             }
             DemoModeCard()
-        } right: {
             DSCard(spacing: DS.space("xs"), scrolls: false) {
                 SubpageRow(title: "Help", hint: "Answers to common questions on the CouchSubs site.") { openURL(Self.helpPage) }
                 SubpageRow(title: "About CouchSubs") { model.showAbout = true }
@@ -880,7 +888,7 @@ private struct AdvancedSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.space("l")) {
-            TwoColumns {
+            SettingsScroll {
                 DSCard(scrolls: false) {
                     DSCardHeader("Subtitle reading")
                     VStack(alignment: .leading, spacing: DS.unitGap) {
@@ -906,7 +914,6 @@ private struct AdvancedSettings: View {
                                 isOn: $model.settings.setTextApart)
                     ResultTargetPicker(target: $model.settings.freeAreaTarget, hint: "Where the translation of a free area you select is shown.")
                 }
-            } right: {
                 if model.settings.translationEngine.aiProvider != nil || model.settings.translationEngine == .gemini {
                     DSCard(scrolls: false) {
                         DSCardHeader("Translation")

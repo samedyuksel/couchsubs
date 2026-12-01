@@ -368,18 +368,40 @@ struct OBSCard: View {
     private var obsAddress: String { "http://localhost:\(model.serverPort)/obs?k=\(model.subtitleAccessKey)" }
 
     var body: some View {
+        // Üç paragraf ve iki adres art arda okunmuyordu (#1617): kısa numaralı adımlar, adres ikinci adımın altında; ağ
+        // adresi (başka bilgisayar ya da localhost'u kabul etmeyen program) kendi biriminde.
         Card(title: "Stream (OBS)") {
             HintText(text: "Add the subtitles to your stream as a browser source.")
-            HintText(text: "Streaming with a capture card? In OBS add a Browser source with this address (width 1920, height 1080). The Turkish subtitles appear over the game on your screen and on the stream.")
-            AddressRow(address: obsAddress)
-            HintText(text: "If OBS runs on another computer, use this Mac's network address instead of localhost. The overlay only shows subtitles while the translation is running.")
+            VStack(alignment: .leading, spacing: DS.space("s")) {
+                OBSStep(number: 1, text: "In OBS add a Browser source.")
+                OBSStep(number: 2, text: "Paste this address into it and set the width to 1920 and the height to 1080.")
+                AddressRow(address: obsAddress)
+                OBSStep(number: 3, text: "Start the translation: the Turkish subtitles appear over the game on your screen and on the stream.")
+            }
             if let networkAddress {
-                HintText(text: "Your streaming app does not accept localhost (TikTok LIVE Studio, for example)? Use this address with the computer's network address:")
-                AddressRow(address: networkAddress)
+                DSUnit(title: "Other Address",
+                       hint: "If OBS runs on another computer or your streaming app does not accept localhost (TikTok LIVE Studio, for example), use this address with the computer's network address.") {
+                    AddressRow(address: networkAddress)
+                }
+            } else {
+                HintText(text: "If OBS runs on another computer, use this Mac's network address instead of localhost. The overlay only shows subtitles while the translation is running.")
             }
             if model.legacyTVWarning { HintText(text: "The TV app is old. Update it.") }
         }
         StreamWindowCard()
+    }
+
+    /// Numaralı adım: 32'lik numara yuvarlağı ve kısa cümle (Windows NumberedRow).
+    private struct OBSStep: View {
+        let number: Int
+        let text: LocalizedStringKey
+
+        var body: some View {
+            HStack(alignment: .firstTextBaseline, spacing: DS.space("s")) {
+                DSStepNumber(number: number)
+                Text(text).font(.dsBody).foregroundStyle(Color.dsText).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// Aynı adres bu Mac'in ağ adresiyle; localhost'u kabul etmeyen yayın programları için.

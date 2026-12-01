@@ -66,8 +66,7 @@ public partial class SettingsView : UserControl
         ObsAddress.Text = controller.ObsAddress;
         LegacyTvWarning.Visibility = controller.LegacyTvWarning ? Visibility.Visible : Visibility.Collapsed;
         // Localhost'u kabul etmeyen yayın programları (TikTok LIVE Studio) için aynı adres bilgisayarın ağ adresiyle.
-        if (controller.NetworkObsAddress is { } networkObs) NetworkObsAddress.Text = networkObs;
-        else NetworkObsPanel.Visibility = Visibility.Collapsed;
+        ShowNetworkObs();
         var streamBackground = controller.StreamBackground.ToString();
         StreamBackgroundChoice.SelectedItem = StreamBackgroundChoice.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == streamBackground);
         ShowArea(0);
@@ -395,7 +394,7 @@ public partial class SettingsView : UserControl
         if (e.PropertyName is nameof(AppController.ObsAddress) or nameof(AppController.NetworkObsAddress) or nameof(AppController.LegacyTvWarning))
         {
             ObsAddress.Text = controller.ObsAddress;
-            NetworkObsAddress.Text = controller.NetworkObsAddress ?? "";
+            ShowNetworkObs();
             LegacyTvWarning.Visibility = controller.LegacyTvWarning ? Visibility.Visible : Visibility.Collapsed;
         }
         if (e.PropertyName is nameof(AppController.Settings) or nameof(AppController.ShowsOnTv) or nameof(AppController.ShowsOnComputer))
@@ -1523,6 +1522,18 @@ public partial class SettingsView : UserControl
     /// Okuma alanı ve ek alanlar aynı çerçeve düzenleyicisini kullanır: Okuma'da kart yalnız altyazı alanını gösterir, Okuma ›
     /// Ek Alanlar'da aynı kart alan sekmeleri ve "Ek alan ekle" ile oraya taşınır.
     /// </summary>
+    /// <summary>
+    /// Yayın kartının "Diğer Adres" birimi (başka bilgisayardaki OBS ya da localhost'u kabul etmeyen program, örn.
+    /// TikTok LIVE Studio): ağ adresi bilinmiyorsa birim gizlenir, yerine localhost yerine ağ adresini kullanma notu çıkar.
+    /// </summary>
+    private void ShowNetworkObs()
+    {
+        var network = controller.NetworkObsAddress;
+        NetworkObsAddress.Text = network ?? "";
+        NetworkObsPanel.Visibility = network is null ? Visibility.Collapsed : Visibility.Visible;
+        NoNetworkObsHint.Visibility = network is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void PlaceAreaCard()
     {
         var extras = CurrentPage == SettingsDestination.ExtraAreas;

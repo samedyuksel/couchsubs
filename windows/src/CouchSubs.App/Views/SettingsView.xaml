@@ -53,12 +53,7 @@
         <TabControl x:Name="Sections" Grid.Column="2" Style="{StaticResource SettingsPageTabs}" SelectionChanged="OnSection">
             <!-- ───── 1 · Çeviri ───── -->
             <TabItem x:Name="TranslationPage">
-                <Grid Margin="{t:Sp '0,0,0,l'}" c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{t:Sp l}" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <c:SpacedStack Gap="l" Margin="{t:Sp '0,0,0,l'}">
                     <!-- Çeviri motoru: Ücretsiz · Gemini · DeepL · Diğer (OpenAI, Claude, DeepSeek, Yerel model); anahtar ve model alanları
                          seçilen motora göre. Motor düğmeleri GroupName'siz, kendi panellerinde gruplanır: WPF aynı GroupName'li
                          düğmeleri görünmeyen sekmelerde birbirine bağlar (#1298). -->
@@ -149,7 +144,7 @@
                             </c:SpacedStack>
                         </c:SpacedStack>
                     </c:Card>
-                    <c:SpacedStack Grid.Column="2" Gap="l">
+                    <c:SpacedStack Gap="l">
                         <c:Card>
                             <c:SpacedStack>
                                 <!-- Hız: Hızlı / Dengeli / Doğru (kötü okunan satırların bekleme süreleri). Gelişmiş'teki kaydırıcılar elle
@@ -209,7 +204,7 @@
                             </c:SpacedStack>
                         </c:Card>
                     </c:SpacedStack>
-                </Grid>
+                </c:SpacedStack>
             </TabItem>
 
             <!-- ───── 2 · Altyazı ───── -->
@@ -220,12 +215,7 @@
                     <local:SubtitleOutputCard x:Name="OutputCard" Detailed="True" />
                     <!-- Görünüm: önizleme, yazı boyutu, zemin rengi ve koyuluğu, yazı rengi, kalın yazı; karakter adı (AppearanceEditor). -->
                     <ContentControl x:Name="AppearanceHost" Focusable="False" />
-                    <Grid c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="{t:Sp l}" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <c:SpacedStack Gap="l">
                         <!-- Türkçenin yeri (TV ve OBS): Örtsün / Üstünde / Altında / Sabit; Sabit'te yükseklik. -->
                         <c:Card x:Name="PlacementCard" Title="{t:T 'Turkish Placement'}" VerticalAlignment="Top">
                             <c:SpacedStack>
@@ -257,7 +247,7 @@
                             </c:SpacedStack>
                         </c:Card>
                         <!-- Altyazı penceresi (bilgisayar ekranı): pencereyi taşı, tıklamalar alttaki pencereye geçsin. -->
-                        <c:Card x:Name="SubtitleWindowCard" Grid.Column="2" Title="{t:T 'Subtitle Window'}" VerticalAlignment="Top">
+                        <c:Card x:Name="SubtitleWindowCard" Title="{t:T 'Subtitle Window'}" VerticalAlignment="Top">
                             <c:SpacedStack>
                                 <c:Unit Hint="{t:T 'Drag the subtitles to where you want them on the screen.'}">
                                     <Button x:Name="MoveWindowButton" HorizontalAlignment="Left" Content="{t:T 'Move the Window'}" Click="OnAdjustOverlay" />
@@ -265,18 +255,13 @@
                                 <c:SwitchRow x:Name="ClickThrough" Content="{t:T 'Clicks pass through'}" Checked="OnClickThrough" Unchecked="OnClickThrough" Divider="False" />
                             </c:SpacedStack>
                         </c:Card>
-                    </Grid>
+                    </c:SpacedStack>
                 </c:SpacedStack>
             </TabItem>
 
             <!-- ───── 3 · Okuma ───── -->
             <TabItem x:Name="ReadingPage">
-                <Grid Margin="{t:Sp '0,0,0,l'}" c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{t:Sp l}" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <c:SpacedStack Gap="l" Margin="{t:Sp '0,0,0,l'}">
                     <!-- Okuma alanı kartı; Ek Alanlar sayfası açılınca aynı kart oraya taşınır (alan sekmeleriyle). -->
                     <Border x:Name="ReadingAreaHost" VerticalAlignment="Top">
                     <c:Card x:Name="AreaCard" Title="{t:T 'Reading Area'}">
@@ -369,7 +354,7 @@
                         </c:SpacedStack>
                     </c:Card>
                     </Border>
-                    <c:SpacedStack Grid.Column="2" Gap="l">
+                    <c:SpacedStack Gap="l">
                         <!-- Ekran yazıları: Kapalı / Görev ve İpuçları / Hepsi; eski tür seçimi bunlara uymuyorsa seçilemeyen
                              "Özel (Eski Ayarınız)" görünür (SettingsChoices.ScreenTextChoiceOf). -->
                         <c:Card Title="{t:T 'On-Screen Text'}">
@@ -424,17 +409,12 @@
                             </StackPanel>
                         </c:Card>
                     </c:SpacedStack>
-                </Grid>
+                </c:SpacedStack>
             </TabItem>
 
             <!-- ───── 4 · Cihazlar ───── -->
             <TabItem x:Name="DevicesPage">
-                <Grid Margin="{t:Sp '0,0,0,l'}" c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{t:Sp l}" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <c:SpacedStack Gap="l" Margin="{t:Sp '0,0,0,l'}">
                     <c:SpacedStack Gap="l">
                         <!-- Konsol (Mac ConsoleSettingsCard): PS5 ↔ Xbox seçici; Xbox'ta Microsoft hesap kartı (Mac DSAccountCard). -->
                         <c:Card x:Name="ConsoleCard" Title="{t:T 'Console'}">
@@ -485,6 +465,72 @@
                                 </c:SpacedStack>
                             </c:SpacedStack>
                         </c:Card>
+                        <!-- Görüntü kaynağı: PS5'te PS5 / Remote Play penceresi / OBS veya oyun penceresi; Xbox'ta Xbox (bu uygulama
+                             bağlanır) / OBS veya oyun penceresi (#853). -->
+                        <c:Card x:Name="PictureSourceCard" Title="{t:T 'Picture Source'}">
+                            <c:SpacedStack>
+                                <StackPanel>
+                                    <ComboBox x:Name="FrameSourceChoice" SelectionChanged="OnFrameSource">
+                                        <ComboBoxItem x:Name="XboxSourceItem" Content="{t:T 'Xbox (this app connects)'}" Tag="Xbox" />
+                                        <ComboBoxItem x:Name="Ps5SourceItem" Content="{t:T 'The PS5 (second account)'}" Tag="Ps5" />
+                                        <ComboBoxItem x:Name="RemotePlaySourceItem" Content="{t:T 'Remote Play window on this PC'}" Tag="RemotePlayWindow" />
+                                        <ComboBoxItem Content="{t:T 'OBS projector or game window'}" Tag="CaptureWindow" />
+                                    </ComboBox>
+                                    <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" Text="{t:T 'Where this computer reads the game picture from.'}" />
+                                </StackPanel>
+                                <TextBlock x:Name="XboxWindowHint" Style="{StaticResource HintText}"
+                                           Text="{t:T 'If you play in the Xbox app, on play.xbox.com or with a capture card in OBS, choose this window; CouchSubs doesn\'t connect to the Xbox separately (the Xbox allows only one connection at a time).'}" />
+                                <c:Unit x:Name="RemotePlayAppPanel" Title="{t:T 'Remote Play app'}">
+                                    <ComboBox x:Name="RemotePlayAppChoice" SelectionChanged="OnRemotePlayApp">
+                                        <ComboBoxItem Content="{t:T 'Whichever is open'}" Tag="Automatic" />
+                                        <ComboBoxItem Content="{t:T 'PS Remote Play (Sony)'}" Tag="Sony" />
+                                        <ComboBoxItem Content="{t:T 'chiaki-ng'}" Tag="Chiaki" />
+                                    </ComboBox>
+                                </c:Unit>
+                                <TextBlock x:Name="WindowSourceHint" Style="{StaticResource HintText}"
+                                           Text="{t:T 'Play in PS Remote Play or chiaki-ng on this PC; CouchSubs reads only that window, so no second account is needed. Show the subtitles on the computer screen.'}" />
+                                <StackPanel x:Name="CaptureWindowPanel" Visibility="Collapsed">
+                                    <TextBlock Text="{t:T 'Open an OBS projector or game window, then select it below. Only that window is read: CouchSubs never switches to the whole desktop when it closes.'}"
+                                               Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,s'}" />
+                                    <DockPanel Margin="{t:Sp '0,0,0,s'}">
+                                        <Button Content="{t:T 'Refresh Windows'}" DockPanel.Dock="Right" Style="{StaticResource CompactButton}" VerticalAlignment="Center"
+                                                Click="OnRefreshCaptureWindows" />
+                                        <TextBlock Text="{t:T 'OBS projector or game window'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <StackPanel x:Name="CaptureWindowCards" />
+                                    <ComboBox x:Name="CaptureWindowChoice" Visibility="Collapsed" SelectionChanged="OnCaptureWindowChanged" />
+                                    <TextBlock x:Name="CaptureWindowEmpty" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}"
+                                               Text="{t:T 'No suitable windows found. Open OBS or the game first, then refresh.'}" />
+                                    <!-- OBS'in Program/Önizleme projektörü CouchSubs'ın OBS katmanını da içerir (OwnSubtitles). -->
+                                    <c:Callout x:Name="SourceProjectorHint" Margin="{t:Sp '0,s,0,0'}" Visibility="Collapsed"
+                                               Text="{t:T 'If you use the CouchSubs OBS overlay, select the Source Projector of your capture card source as the video source: in OBS, right-click the source › Open Source Projector › New window. The Program and Preview projectors also contain CouchSubs\' own subtitles.'}" />
+                                </StackPanel>
+                                <!-- Kurulu olanlar "Kurulu", olmayanlar resmi indirme sayfasına giden düğmeyle (ikisi de denenebilir). -->
+                                <Grid x:Name="SonyInstallRow">
+                                    <TextBlock Text="{t:T 'PS Remote Play (Sony)'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SonyInstalledText" Style="{StaticResource HintText}" Text="{t:T 'Installed'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <Button x:Name="SonyDownloadButton" Content="{t:T 'Download PS Remote Play'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right" Click="OnDownloadSony" />
+                                </Grid>
+                                <Grid x:Name="ChiakiInstallRow">
+                                    <TextBlock Text="{t:T 'chiaki-ng'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ChiakiInstalledText" Style="{StaticResource HintText}" Text="{t:T 'Installed'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <Button x:Name="ChiakiDownloadButton" Content="{t:T 'Download chiaki-ng'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right" Click="OnDownloadChiaki" />
+                                </Grid>
+                                <TextBlock x:Name="Ps5SourceHint" Style="{StaticResource HintText}"
+                                           Text="{t:T 'CouchSubs connects to the PS5 with the second account. Sony\'s PS Remote Play can\'t be used at the same time.'}" />
+                                <!-- PS5 seçili ama ikinci hesap ya da PS5 eşleşmesi yok: sihirbazı ikinci hesap adımından açar. -->
+                                <c:Callout x:Name="Ps5LinkPanel" Text="{t:T 'The PS5 is not linked yet. Sign in with the second account and pair the PS5.'}">
+                                    <Button Content="{t:T 'Link account'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left" Margin="{t:Sp '0,s,0,0'}" Click="OnLinkPs5" />
+                                </c:Callout>
+                            </c:SpacedStack>
+                        </c:Card>
+                        <c:Card x:Name="XboxPictureSourceCard" Title="Xbox" Visibility="Collapsed">
+                            <c:SwitchRow x:Name="XboxAudioOnComputer" Content="{t:T 'Play Xbox sound on this computer'}"
+                                         Description="{t:T 'While Xbox Remote Play is running, the Xbox mutes the TV and sends game sound only to this computer (an Xbox limitation). If you turn this off, the game has no sound. To hear it from the TV or speakers, set the sound output of this computer to them.'}"
+                                         Checked="OnXboxAudioOnComputer" Unchecked="OnXboxAudioOnComputer" Divider="False" />
+                        </c:Card>
+                    </c:SpacedStack>
+                    <c:SpacedStack Gap="l">
                         <c:Card x:Name="PasscodeTab" Title="{t:T 'PS5 Login Passcode'}">
                             <c:SpacedStack>
                                 <TextBlock Style="{StaticResource HintText}"
@@ -570,88 +616,24 @@
                                 </UniformGrid>
                             </Border>
                         </c:Card>
-                    </c:SpacedStack>
-                    <c:SpacedStack Grid.Column="2" Gap="l">
-                        <!-- Görüntü kaynağı: PS5'te PS5 / Remote Play penceresi / OBS veya oyun penceresi; Xbox'ta Xbox (bu uygulama
-                             bağlanır) / OBS veya oyun penceresi (#853). -->
-                        <c:Card x:Name="PictureSourceCard" Title="{t:T 'Picture Source'}">
-                            <c:SpacedStack>
-                                <StackPanel>
-                                    <ComboBox x:Name="FrameSourceChoice" SelectionChanged="OnFrameSource">
-                                        <ComboBoxItem x:Name="XboxSourceItem" Content="{t:T 'Xbox (this app connects)'}" Tag="Xbox" />
-                                        <ComboBoxItem x:Name="Ps5SourceItem" Content="{t:T 'The PS5 (second account)'}" Tag="Ps5" />
-                                        <ComboBoxItem x:Name="RemotePlaySourceItem" Content="{t:T 'Remote Play window on this PC'}" Tag="RemotePlayWindow" />
-                                        <ComboBoxItem Content="{t:T 'OBS projector or game window'}" Tag="CaptureWindow" />
-                                    </ComboBox>
-                                    <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" Text="{t:T 'Where this computer reads the game picture from.'}" />
-                                </StackPanel>
-                                <TextBlock x:Name="XboxWindowHint" Style="{StaticResource HintText}"
-                                           Text="{t:T 'If you play in the Xbox app, on play.xbox.com or with a capture card in OBS, choose this window; CouchSubs doesn\'t connect to the Xbox separately (the Xbox allows only one connection at a time).'}" />
-                                <c:Unit x:Name="RemotePlayAppPanel" Title="{t:T 'Remote Play app'}">
-                                    <ComboBox x:Name="RemotePlayAppChoice" SelectionChanged="OnRemotePlayApp">
-                                        <ComboBoxItem Content="{t:T 'Whichever is open'}" Tag="Automatic" />
-                                        <ComboBoxItem Content="{t:T 'PS Remote Play (Sony)'}" Tag="Sony" />
-                                        <ComboBoxItem Content="{t:T 'chiaki-ng'}" Tag="Chiaki" />
-                                    </ComboBox>
-                                </c:Unit>
-                                <TextBlock x:Name="WindowSourceHint" Style="{StaticResource HintText}"
-                                           Text="{t:T 'Play in PS Remote Play or chiaki-ng on this PC; CouchSubs reads only that window, so no second account is needed. Show the subtitles on the computer screen.'}" />
-                                <StackPanel x:Name="CaptureWindowPanel" Visibility="Collapsed">
-                                    <TextBlock Text="{t:T 'Open an OBS projector or game window, then select it below. Only that window is read: CouchSubs never switches to the whole desktop when it closes.'}"
-                                               Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,s'}" />
-                                    <DockPanel Margin="{t:Sp '0,0,0,s'}">
-                                        <Button Content="{t:T 'Refresh Windows'}" DockPanel.Dock="Right" Style="{StaticResource CompactButton}" VerticalAlignment="Center"
-                                                Click="OnRefreshCaptureWindows" />
-                                        <TextBlock Text="{t:T 'OBS projector or game window'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
-                                    </DockPanel>
-                                    <StackPanel x:Name="CaptureWindowCards" />
-                                    <ComboBox x:Name="CaptureWindowChoice" Visibility="Collapsed" SelectionChanged="OnCaptureWindowChanged" />
-                                    <TextBlock x:Name="CaptureWindowEmpty" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}"
-                                               Text="{t:T 'No suitable windows found. Open OBS or the game first, then refresh.'}" />
-                                    <!-- OBS'in Program/Önizleme projektörü CouchSubs'ın OBS katmanını da içerir (OwnSubtitles). -->
-                                    <c:Callout x:Name="SourceProjectorHint" Margin="{t:Sp '0,s,0,0'}" Visibility="Collapsed"
-                                               Text="{t:T 'If you use the CouchSubs OBS overlay, select the Source Projector of your capture card source as the video source: in OBS, right-click the source › Open Source Projector › New window. The Program and Preview projectors also contain CouchSubs\' own subtitles.'}" />
-                                </StackPanel>
-                                <!-- Kurulu olanlar "Kurulu", olmayanlar resmi indirme sayfasına giden düğmeyle (ikisi de denenebilir). -->
-                                <Grid x:Name="SonyInstallRow">
-                                    <TextBlock Text="{t:T 'PS Remote Play (Sony)'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="SonyInstalledText" Style="{StaticResource HintText}" Text="{t:T 'Installed'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                    <Button x:Name="SonyDownloadButton" Content="{t:T 'Download PS Remote Play'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right" Click="OnDownloadSony" />
-                                </Grid>
-                                <Grid x:Name="ChiakiInstallRow">
-                                    <TextBlock Text="{t:T 'chiaki-ng'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="ChiakiInstalledText" Style="{StaticResource HintText}" Text="{t:T 'Installed'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                    <Button x:Name="ChiakiDownloadButton" Content="{t:T 'Download chiaki-ng'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right" Click="OnDownloadChiaki" />
-                                </Grid>
-                                <TextBlock x:Name="Ps5SourceHint" Style="{StaticResource HintText}"
-                                           Text="{t:T 'CouchSubs connects to the PS5 with the second account. Sony\'s PS Remote Play can\'t be used at the same time.'}" />
-                                <!-- PS5 seçili ama ikinci hesap ya da PS5 eşleşmesi yok: sihirbazı ikinci hesap adımından açar. -->
-                                <c:Callout x:Name="Ps5LinkPanel" Text="{t:T 'The PS5 is not linked yet. Sign in with the second account and pair the PS5.'}">
-                                    <Button Content="{t:T 'Link account'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left" Margin="{t:Sp '0,s,0,0'}" Click="OnLinkPs5" />
-                                </c:Callout>
-                            </c:SpacedStack>
-                        </c:Card>
-                        <c:Card x:Name="XboxPictureSourceCard" Title="Xbox" Visibility="Collapsed">
-                            <c:SwitchRow x:Name="XboxAudioOnComputer" Content="{t:T 'Play Xbox sound on this computer'}"
-                                         Description="{t:T 'While Xbox Remote Play is running, the Xbox mutes the TV and sends game sound only to this computer (an Xbox limitation). If you turn this off, the game has no sound. To hear it from the TV or speakers, set the sound output of this computer to them.'}"
-                                         Checked="OnXboxAudioOnComputer" Unchecked="OnXboxAudioOnComputer" Divider="False" />
-                        </c:Card>
                         <!-- Yayın (OBS): tarayıcı kaynağı adresleri ve şeffaflık tanımayan yayın programları için düz zeminli pencere. -->
                         <c:Card Title="{t:T 'Stream (OBS)'}">
                             <c:SpacedStack>
                                 <TextBlock Style="{StaticResource HintText}" Text="{t:T 'Add the subtitles to your stream as a browser source.'}" />
-                                <c:Unit Hint="{t:T 'If OBS runs on another computer, use the network address of this PC instead of localhost. The overlay only shows subtitles while the translation is running.'}">
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,s'}"
-                                                   Text="{t:T 'Streaming with a capture card? In OBS add a Browser source with this address (width 1920, height 1080). The Turkish subtitles appear over the game on your screen and on the stream.'}" />
-                                        <c:CopyField x:Name="ObsAddress" />
-                                    </StackPanel>
-                                </c:Unit>
-                                <StackPanel x:Name="NetworkObsPanel">
-                                    <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,s'}"
-                                               Text="{t:T 'Your streaming app does not accept localhost (TikTok LIVE Studio, for example)? Use this address with the computer\'s network address:'}" />
+                                <!-- Üç paragraf ve iki adres art arda okunmuyordu (#1617; Mac OBSCard ile aynı): kısa numaralı adımlar,
+                                     adres ikinci adımın altında; ağ adresi kendi biriminde. -->
+                                <c:SpacedStack Gap="s">
+                                    <c:NumberedRow Number="1" Margin="0" Text="{t:T 'In OBS add a Browser source.'}" />
+                                    <c:NumberedRow Number="2" Margin="0" Text="{t:T 'Paste this address into it and set the width to 1920 and the height to 1080.'}" />
+                                    <c:CopyField x:Name="ObsAddress" />
+                                    <c:NumberedRow Number="3" Margin="0" Text="{t:T 'Start the translation: the Turkish subtitles appear over the game on your screen and on the stream.'}" />
+                                </c:SpacedStack>
+                                <c:Unit x:Name="NetworkObsPanel" Title="{t:T 'Other Address'}"
+                                        Hint="{t:T 'If OBS runs on another computer or your streaming app does not accept localhost (TikTok LIVE Studio, for example), use this address with the computer\'s network address.'}">
                                     <c:CopyField x:Name="NetworkObsAddress" />
-                                </StackPanel>
+                                </c:Unit>
+                                <TextBlock x:Name="NoNetworkObsHint" Style="{StaticResource HintText}" Visibility="Collapsed"
+                                           Text="{t:T 'If OBS runs on another computer, use the network address of this PC instead of localhost. The overlay only shows subtitles while the translation is running.'}" />
                                 <c:Unit Title="{t:T 'Stream window'}"
                                         Hint="{t:T 'For streaming apps without a transparent browser source (TikTok LIVE Studio, Streamlabs and others): open the stream window, add it with Window capture (the window is called CouchSubs Stream) and remove its background with a Chroma key filter.'}">
                                     <ComboBox x:Name="StreamBackgroundChoice" SelectionChanged="OnStreamBackground">
@@ -672,17 +654,12 @@
                             </c:SpacedStack>
                         </c:Card>
                     </c:SpacedStack>
-                </Grid>
+                </c:SpacedStack>
             </TabItem>
 
             <!-- ───── 5 · Uygulama ───── -->
             <TabItem x:Name="AppPage">
-                <Grid Margin="{t:Sp '0,0,0,l'}" c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{t:Sp l}" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <c:SpacedStack Gap="l" Margin="{t:Sp '0,0,0,l'}">
                     <c:SpacedStack Gap="l">
                         <c:Card Title="{t:T 'Theme'}">
                             <StackPanel>
@@ -717,7 +694,7 @@
                         <!-- Deneme modu: konsol olmadan örnek görüntülerle çeviri (Mac'teki DemoModeCard). -->
                         <local:DemoModeCard />
                     </c:SpacedStack>
-                    <c:SpacedStack Grid.Column="2" Gap="l">
+                    <c:SpacedStack Gap="l">
                         <c:Card>
                             <StackPanel>
                                 <Button Style="{StaticResource InfoRowButton}" Tag="https://couchsubs.enmeraapps.com/sss.html" Click="OnOpenLink">
@@ -752,18 +729,13 @@
                             </c:Unit>
                         </c:Card>
                     </c:SpacedStack>
-                </Grid>
+                </c:SpacedStack>
             </TabItem>
 
             <!-- ───── Uygulama › Gelişmiş ───── -->
             <TabItem x:Name="AdvancedPage">
                 <c:SpacedStack Gap="l" Margin="{t:Sp '0,0,0,l'}">
-                <Grid c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{t:Sp l}" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <c:SpacedStack Gap="l">
                     <c:SpacedStack Gap="l">
                         <!-- Çeviri: bekleme süreleri (Çeviri › Hız'ın ayrıntısı), ek talimat, ücretli Gemini, ücretsiz çevirinin aygıtı. -->
                         <c:Card Title="{t:T 'Translation'}">
@@ -830,7 +802,7 @@
                         </c:Card>
                         <local:FirewallSettingsCard x:Name="FirewallSettings" />
                     </c:SpacedStack>
-                    <c:SpacedStack Grid.Column="2" Gap="l">
+                    <c:SpacedStack Gap="l">
                         <!-- Okuma: yazı tanıma, sık okuma, ekran yazılarının ayrı görünüşü ve menülerde yanına yazma, ortada tut, serbest alan sonucu. -->
                         <c:Card Title="{t:T 'Reading'}">
                             <c:SpacedStack>
@@ -909,7 +881,7 @@
                             </c:SpacedStack>
                         </c:Card>
                     </c:SpacedStack>
-                </Grid>
+                </c:SpacedStack>
                     <!-- Tek varsayılana dön (SettingsChoices.RestoringAdvancedDefaults): yalnız bu sayfadaki ortak teknik ayarlar. -->
                     <c:Card>
                         <c:Unit Hint="{t:T 'The wait times and reading settings go back to their defaults; everything else stays as it is.'}">
@@ -961,12 +933,7 @@
 
             <!-- ───── Okuma › Oyun Profilleri ───── -->
             <TabItem x:Name="GameProfilesPage">
-                <Grid Margin="{t:Sp '0,0,0,l'}" c:Responsive.StackBelow="{x:Static c:Responsive.TwoColumnMin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="{t:Sp l}" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <c:SpacedStack Gap="l" Margin="{t:Sp '0,0,0,l'}">
                     <!-- Oyuna göre alanlar: alanlar oynanan oyuna kaydedilir, o oyun yeniden oynanınca kendiliğinden gelir -->
                     <c:Card Title="{t:T 'Areas for this game'}" VerticalAlignment="Top">
                         <c:SpacedStack>
@@ -981,7 +948,7 @@
                         </c:SpacedStack>
                     </c:Card>
                     <!-- Oyun profilleri: her oyunun kendi alanları; listede olmayan oyun adı yazılarak eklenir -->
-                    <c:Card Grid.Column="2" Title="{t:T 'Game profiles'}" VerticalAlignment="Top">
+                    <c:Card Title="{t:T 'Game profiles'}" VerticalAlignment="Top">
                         <c:SpacedStack>
                             <!-- Metin kodda verilir (kesme işareti biçimlendirme ifadesine sığmıyor). -->
                             <TextBlock x:Name="GameProfilesHint" Style="{StaticResource HintText}" />
@@ -1000,7 +967,7 @@
                                     HorizontalAlignment="Left" Click="OnNewGameProfile" />
                         </c:SpacedStack>
                     </c:Card>
-                </Grid>
+                </c:SpacedStack>
             </TabItem>
 
             <!-- ───── Okuma › Klavye Kısayolları ───── -->
