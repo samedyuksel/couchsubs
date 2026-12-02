@@ -354,11 +354,23 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
 
     fun finished(): Unit = synchronized(lock) { busy = false }
 
+    /** Soluk görüntünün açılması ([DimTone], #1385); yalnız [sample]'da ([sampleLock] altında) kullanılır. */
+    private val tone = DimTone.limited()
+    private val sampleLock = Any()
+    /** Örnek noktaları (her karede yeniden kullanılır): önce histogram çıkarılır, sonra karolar ölçülür. */
+    private val points = ByteArray(COLUMNS * POINTS * ROWS * POINTS)
+    private val histogram = IntArray(256)
+
+    /** Görüntü soluk, ekran yazısı aranırken parlaklık açılıyor ([DimTone]; durum satırı için). */
+    @Volatile var dim = false
+        private set
+
     /**
      * Karenin karo izleri. [luma] (x, y) noktasının parlaklığını (0–255) verir; kare iş parçacığında çağrılır ve yalnız
-     * 32×18×144 nokta okur (çözücünün arabelleği bundan sonra saklanmaz).
+     * 32×18×576 nokta okur (çözücünün arabelleği bundan sonra saklanmaz). Görüntü soluksa ([DimTone]) noktalar açılarak
+     * ölçülür.
      */
-    fun sample(width: Int, height: Int, luma: (Int, Int) -> Int): Sample {
+    fun sample(width: Int, height: Int, luma: (Int, Int) -> Int): Sample = synchronized(sampleLock) {
         val masks = LongArray(TILES * WORDS)
         val bright = IntArray(TILES)
         val dark = IntArray(TILES)
@@ -371,15 +383,30 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         if (width <= 0 || height <= 0) return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means)
         val xs = IntArray(COLUMNS * POINTS) { ((it + 0.5) * width / (COLUMNS * POINTS)).toInt().coerceIn(0, width - 1) }
         val ys = IntArray(ROWS * POINTS) { ((it + 0.5) * height / (ROWS * POINTS)).toInt().coerceIn(0, height - 1) }
+        val across = COLUMNS * POINTS
+        histogram.fill(0)
+        for (py in 0 until ROWS * POINTS) {
+            val y = ys[py]
+            val at = py * across
+            for (px in 0 until across) {
+                val value = luma(xs[px], y).coerceIn(0, 255)
+                points[at + px] = value.toByte()
+                histogram[value]++
+            }
+        }
+        tone.observe(histogram, points.size)?.let { line -> synchronized(lock) { notes.add(line) } }
+        val table = tone.table
+        dim = table != null
         for (row in 0 until ROWS) for (column in 0 until COLUMNS) {
             val tile = row * COLUMNS + column
             var bit = 0
             var sum = 0L
             var squares = 0L
             for (py in 0 until POINTS) {
-                val y = ys[row * POINTS + py]
+                val at = (row * POINTS + py) * across + column * POINTS
                 for (px in 0 until POINTS) {
-                    val value = luma(xs[column * POINTS + px], y)
+                    val raw = points[at + px].toInt() and 0xff
+                    val value = if (table != null) table[raw] else raw
                     sum += value
                     squares += value.toLong() * value
                     if (value >= BRIGHT) {
@@ -640,7 +667,16 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     fun noteList(now: Long = clock()): Unit = synchronized(lock) { listAt = now }
 
     /** Çeviri durdu ya da oturum yenilendi: alanlar ve karo durumu sıfırlanır. */
-    fun reset(): Unit = synchronized(lock) {
+    fun reset() {
+        // Kilit sırası [sample] ile aynı: önce örnek kilidi (iç içe değil).
+        synchronized(sampleLock) {
+            tone.reset()
+            dim = false
+        }
+        resetLocked()
+    }
+
+    private fun resetLocked(): Unit = synchronized(lock) {
         listAt = null
         for (index in 0 until TILES) tiles[index] = Tile()
         autos.clear()

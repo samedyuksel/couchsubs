@@ -106,6 +106,10 @@ public final class ScreenTextDetector: @unchecked Sendable {
     /// Tanı satırları (harita düzeni bulundu/bitti); uygulama altyazı günlüğüne yazar. Kilidin dışında çağrılır.
     public var onLog: ((String) -> Void)?
     private var notes: [String] = []
+    /// Soluk görüntünün açılması (`DimTone`, #1385).
+    private var tone = DimTone.full()
+    /// Görüntü soluk, ekran yazısı aranırken parlaklık açılıyor (`DimTone`; tanı).
+    public var dim: Bool { lock.withLock { tone.table != nil } }
     private var mapPanelSeen: String?
     /// Tanınmış harita düzeni; tek karelik ıskada düşmez (`MapHold`).
     private var mapHold = MapHold()
@@ -142,7 +146,6 @@ public final class ScreenTextDetector: @unchecked Sendable {
         // Nokta örnekleri: kare, her karoya 24x24 piksel düşecek boya (768x432) ara değerlemesiz küçültülür.
         guard let pixels = GamePhonePixels(frame, width: Self.columns * Self.samples, height: Self.rows * Self.samples)
         else { return false }
-        let measured = Self.measure(pixels)
         defer {
             let pending: [String] = lock.withLock {
                 let list = notes
@@ -151,6 +154,13 @@ public final class ScreenTextDetector: @unchecked Sendable {
             }
             for line in pending { onLog?(line) }
         }
+        // Soluk görüntü (#1385, `DimTone`): karenin parlaklık dağılımına bakılır; soluksa noktalar açılarak ölçülür.
+        let (lumas, histogram) = Self.lumas(pixels)
+        let table: [Int]? = lock.withLock {
+            if let line = tone.observe(histogram, total: lumas.count) { notes.append(line) }
+            return tone.table
+        }
+        let measured = Self.measure(lumas, width: pixels.width, table: table)
         return lock.withLock {
             if let last = lastSample, now - last < Self.sampleIntervalMs { return false }
             lastSample = now
@@ -270,21 +280,38 @@ public final class ScreenTextDetector: @unchecked Sendable {
             mapPanelSeen = nil
             mapHold = MapHold()
             notes = []
+            tone.reset()
         }
     }
 
-    private static func measure(_ pixels: GamePhonePixels) -> [(Mask, Int, Int, Double, Int, Int, Double)] {
-        var result = [(Mask, Int, Int, Double, Int, Int, Double)](repeating: (Mask(), 0, 0, 0, 0, 0, 0), count: columns * rows)
+    /// Örnek noktalarının parlaklığı (RGB'den, tam aralık) ve histogramı.
+    private static func lumas(_ pixels: GamePhonePixels) -> ([UInt8], [Int]) {
+        let count = pixels.width * pixels.height
+        var lumas = [UInt8](repeating: 0, count: count)
+        var histogram = [Int](repeating: 0, count: 256)
         pixels.bytes.withUnsafeBufferPointer { bytes in
+            for i in 0..<count {
+                let p = i * 4
+                let luma = min(255, (299 * Int(bytes[p]) + 587 * Int(bytes[p + 1]) + 114 * Int(bytes[p + 2])) / 1000)
+                lumas[i] = UInt8(luma)
+                histogram[luma] += 1
+            }
+        }
+        return (lumas, histogram)
+    }
+
+    private static func measure(_ lumas: [UInt8], width: Int, table: [Int]?) -> [(Mask, Int, Int, Double, Int, Int, Double)] {
+        var result = [(Mask, Int, Int, Double, Int, Int, Double)](repeating: (Mask(), 0, 0, 0, 0, 0, 0), count: columns * rows)
+        lumas.withUnsafeBufferPointer { points in
             for row in 0..<rows {
                 for column in 0..<columns {
                     var mask = Mask()
                     var bright = 0, dark = 0, bit = 0, sum = 0, squares = 0, darkSum = 0, darkSquares = 0
                     for sy in 0..<samples {
-                        let line = (row * samples + sy) * pixels.width * 4
+                        let line = (row * samples + sy) * width
                         for sx in 0..<samples {
-                            let p = line + (column * samples + sx) * 4
-                            let luma = (299 * Int(bytes[p]) + 587 * Int(bytes[p + 1]) + 114 * Int(bytes[p + 2])) / 1000
+                            let raw = Int(points[line + column * samples + sx])
+                            let luma = table?[raw] ?? raw
                             sum += luma
                             squares += luma * luma
                             if luma >= Self.bright {
