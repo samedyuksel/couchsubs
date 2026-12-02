@@ -130,13 +130,18 @@ class TranslationService : Service() {
         /** Uygulamanın ekranı arka plana geçti (MainActivity.onStop): arka plan süresi ısı satırına yazılır (iPhone ile aynı). */
         fun appLeft() {
             val service = current ?: return
-            if (service.backgroundSince == 0L) service.backgroundSince = System.currentTimeMillis()
+            if (service.backgroundSince != 0L) return
+            service.backgroundSince = System.currentTimeMillis()
+            // Kalıcı günlüğe (breadcrumb): arka planda kopan bağlantılar (Wi-Fi güç tasarrufu, pil kısıtı) ayırt edilsin.
+            if (service.startedAt > 0 && !service.destroyed) Backend.breadcrumb("uygulama arka plana geçti; çeviri sürüyor")
         }
 
         /** Uygulamanın ekranı öne geldi (MainActivity.onStart): arka planda geçen süre ve şimdiki ısı günlüğe yazılır. */
         fun appReturned() {
             val service = current ?: return
             if (service.backgroundSince == 0L) return
+            if (service.startedAt > 0 && !service.destroyed)
+                Backend.breadcrumb("uygulama öne geldi; arka planda ${(System.currentTimeMillis() - service.backgroundSince) / 1000} sn kaldı")
             service.writeThermal(force = true)
             service.backgroundSince = 0L
         }
@@ -783,10 +788,8 @@ class TranslationService : Service() {
         com.couchsubs.mobile.translation.TranslationLog.file = File(filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME)
         // Süreç ölürse sonraki açılıştaki "önceki oturum beklenmedik bitti" satırının son satırı en az bu olur.
         com.couchsubs.mobile.translation.TranslationLog.write("oturum başladı")
-        com.couchsubs.mobile.translation.SentenceTranslator.responseLog = { line ->
-            Backend.breadcrumb(line)
-            com.couchsubs.mobile.translation.TranslationLog.write(line)
-        }
+        // breadcrumb kalıcı ceviri.log'a da yazar.
+        com.couchsubs.mobile.translation.SentenceTranslator.responseLog = Backend::breadcrumb
         startedAt = System.currentTimeMillis()
         memoryGuard.reset()
         LiveState.update { LiveStatus(running = true, demo = demo, phase = getString(R.string.phase_preparing), startedAt = startedAt, engineLabel = engineLabel()) }
@@ -860,7 +863,7 @@ class TranslationService : Service() {
         // #1055: TV'nin başka bağlantısı açıksa bekçiye dokunulmaz (sunucu da yalnız TV'den bağlantı kalmayınca çağırır).
         subtitleServer.onTvStale = stale@{
             if (subtitleServer.connectedClients > 0) return@stale
-            Log.i(TAG, "TV alındı göndermedi: bağlantı kopmuş sayıldı, yeniden bağlanılıyor")
+            Backend.breadcrumb("TV alındı göndermedi: bağlantı kopmuş sayıldı, yeniden bağlanılıyor")
             com.couchsubs.mobile.tv.TvOpenRetry.request()
             markTvReconnecting()
             // #1303: uygulama arka plandaysa "CouchSubs'ı açık tutun" (iPhone ile aynı).

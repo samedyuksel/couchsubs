@@ -334,6 +334,11 @@ public final class SubtitleServer: @unchecked Sendable {
     /// kapanınca nedeniyle günlüğe yazılır (`tvClosedLine`).
     private var tvLinks: [ObjectIdentifier: (host: String, openedAt: Int, ackAt: Int?)] = [:]
 
+    /// TV akışı açıldı: günlük satırı (Windows ve Android ile aynı metin).
+    public static func tvOpenedLine(host: String, tvCount: Int) -> String {
+        "TV bağlandı: \(host.isEmpty ? "?" : host), bağlı TV \(tvCount)"
+    }
+
     /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
     /// dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
     /// yoktu. Windows ve Android ile aynı metin.
@@ -1204,6 +1209,8 @@ public final class SubtitleServer: @unchecked Sendable {
             var host = ""
             if case let .hostPort(peer, _) = connection.endpoint { host = SubtitleAccess.tvHost(fromPeer: "\(peer)") }
             tvLinks[id] = (host, Self.uptimeMs(), nil)
+            // TV akışı açıldı: kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün (dört platform aynı).
+            SubtitleLog.write(Self.tvOpenedLine(host: host, tvCount: clients.count - viewers.count))
         }
         if legacy { legacyClients.insert(id) }
         notifyClientsChanged()

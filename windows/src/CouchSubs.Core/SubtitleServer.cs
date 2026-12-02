@@ -219,6 +219,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         public long? AckAt { get; set; }
     }
 
+    /// <summary>TV akışı açıldı: günlük satırı (Mac/iPhone ve Android ile aynı metin).</summary>
+    public static string TvOpenedLine(string host, int tvCount) => $"TV bağlandı: {(host.Length == 0 ? "?" : host)}, bağlı TV {tvCount}";
+
     /// <summary>
     /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
     /// dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
@@ -1203,6 +1206,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             count = TvCount();
         }
         await Write(client, head.ToString());
+        // TV akışı açıldı: kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün (dört platform aynı).
+        if (!client.Viewer) SubtitleLog.Write(TvOpenedLine(client.Host, count));
         ClientsChanged?.Invoke(count);
         await WatchForClose(client);
     }

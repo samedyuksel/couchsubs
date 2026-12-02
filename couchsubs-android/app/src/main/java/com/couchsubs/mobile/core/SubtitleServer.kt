@@ -222,6 +222,18 @@ class SubtitleServer(
          * dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
          * yoktu. Mac/iPhone ve Windows ile aynı metin.
          */
+        /** TV akışı açıldı: günlük satırı (Mac/iPhone ve Windows ile aynı metin). */
+        fun tvOpenedLine(host: String, tvCount: Int): String = "TV bağlandı: ${host.ifEmpty { "?" }}, bağlı TV $tvCount"
+
+        /**
+         * Bağlantı satırı: uygulamanın günlüğü ([DropLog.sink], logcat) ve kalıcı ceviri.log (logcat kod çözücü satırlarıyla
+         * saniyeler içinde doluyor; CS-EE2VKK). Mac/iPhone ve Windows'ta bu satırlar altyazi.log'a gider.
+         */
+        internal fun logPersistent(line: String) {
+            DropLog.sink?.invoke(line)
+            com.couchsubs.mobile.translation.TranslationLog.note(line)
+        }
+
         fun tvClosedLine(why: String, host: String, openSeconds: Long, ackSecondsAgo: Long?): String =
             "TV bağlantısı koptu ($why): ${host.ifEmpty { "?" }}, ${maxOf(openSeconds, 0)} sn açıktı, son alındı " +
                 (ackSecondsAgo?.let { "${maxOf(it, 0)} sn önce" } ?: "yok") + "; TV yeniden bağlanacak"
@@ -921,7 +933,7 @@ class SubtitleServer(
             val access = SubtitleAccess.authorize(request, checkedKey, allowLegacy)
             val cors = SubtitleAccess.cors(request)
             if (access.status != 200) {
-                if (access.status == 403) rejectedOrigins.line(request)?.let { line -> DropLog.sink?.invoke(line) }
+                if (access.status == 403) rejectedOrigins.line(request)?.let { line -> logPersistent(line) }
                 respondAndClose(socket, if (access.status == 403) "403 Forbidden" else "401 Unauthorized", cors = if (access.status == 403) "" else cors)
                 return
             }
@@ -988,7 +1000,7 @@ class SubtitleServer(
                 // TV uygulamasının olay satırı (TV 0.9.116; bkz. SubtitleAccess.TvEventLog): HDMI'nin yeniden kurulması,
                 // sayfanın yenilenmesi, uygulamanın yeniden açılması nedeniyle günlüğe.
                 method == "GET" && path == "/tvlog" -> {
-                    tvEvents.line(request.parameter("m"), request.parameter("a"), System.currentTimeMillis())?.let { line -> DropLog.sink?.invoke(line) }
+                    tvEvents.line(request.parameter("m"), request.parameter("a"), System.currentTimeMillis())?.let { line -> logPersistent(line) }
                     respondAndClose(socket, "204 No Content", cors = cors)
                 }
                 method == "GET" && path == "/hello" -> respondAndClose(socket, "200 OK", helloBody(instanceId, connectedClients, sendsToTv && pairing.inSession), cors)
@@ -1050,6 +1062,8 @@ class SubtitleServer(
             write(client, head.toString())
             count
         }
+        // TV akışı açıldı: kalıcı günlüğe (kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün; dört platform aynı).
+        if (!viewer) logPersistent(tvOpenedLine(client.host, count))
         onClientsChanged?.invoke(count)
         // İstemci bağlantıyı kapatınca okuma biter ve listeden çıkarılır.
         var why = "TV kapattı"
@@ -1084,7 +1098,7 @@ class SubtitleServer(
         if (silent.isEmpty()) return false
         silent.forEach { remove(it) }
         // Mac/iPhone ve Windows'taki satır (Android'de günlüğe hiç yazılmıyordu).
-        DropLog.sink?.invoke("TV $ACK_MISS_LIMIT ping turu alındı göndermedi: bağlantı kopmuş sayıldı, kapatıldı" +
+        logPersistent("TV $ACK_MISS_LIMIT ping turu alındı göndermedi: bağlantı kopmuş sayıldı, kapatıldı" +
             if (remaining > 0) " (TV'nin başka bağlantısı açık, bekçiye dokunulmadı)" else "")
         if (remaining == 0) onTvStale?.invoke()
         return true
@@ -1126,7 +1140,7 @@ class SubtitleServer(
         }
         if (why != null && !client.viewer) {
             val now = monotonicMs()
-            DropLog.sink?.invoke(tvClosedLine(why, client.host, (now - client.openedAt) / 1000,
+            logPersistent(tvClosedLine(why, client.host, (now - client.openedAt) / 1000,
                 client.ackAt.takeIf { it >= 0 }?.let { (now - it) / 1000 }))
         }
         closeQuietly(client.socket)

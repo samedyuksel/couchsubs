@@ -178,6 +178,14 @@ public class SubtitleServerTests
             SubtitleServer.TvClosedLine("yazma hatası", "", -1, null));
     }
 
+    /// TV akışı açılınca adresi ve bağlı TV sayısı günlükte (Mac/iPhone ve Android aynı).
+    [Fact]
+    public void TvOpenedLine()
+    {
+        Assert.Equal("TV bağlandı: 192.168.1.40, bağlı TV 1", SubtitleServer.TvOpenedLine("192.168.1.40", 1));
+        Assert.Equal("TV bağlandı: ?, bağlı TV 2", SubtitleServer.TvOpenedLine("", 2));
+    }
+
     /// Konuşan adını renklendir açıkken adlı satır "speakerNames" alanını taşır (eski "speakers" hiç gitmez: 0.9.79'dan eski
     /// TV uygulamaları onunla bütün satırı boyuyordu); kapalıyken ve adsız satırda alan yoktur.
     [Fact]

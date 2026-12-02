@@ -1102,7 +1102,9 @@ final class PhoneModel: ObservableObject {
         guard isRunning else { return }
         if afterBackground { markBackground(false) }
         // Arka planda geçen süre (Resim içinde resim açıksa çeviri bu sürede de sürdü) ve şimdiki ısı günlüğe.
-        if backgroundSince != nil {
+        if let since = backgroundSince {
+            // Android ile aynı satır (kopmaların arka planda mı olduğu görünsün).
+            RemotePlayLog.write("uygulama öne geldi; arka planda \(Int(Date().timeIntervalSince(since))) sn kaldı")
             writeThermal(force: true)
             backgroundSince = nil
         }
@@ -1124,7 +1126,10 @@ final class PhoneModel: ObservableObject {
         resignedActive()
         if isRunning {
             markBackground(true)
-            if backgroundSince == nil { backgroundSince = Date() }
+            if backgroundSince == nil {
+                backgroundSince = Date()
+                RemotePlayLog.write("uygulama arka plana geçti; çeviri sürüyor")
+            }
         }
         if isRunning, settings.output.showsOnTV, !demoMode { tvAway.left(linked: tvClients > 0) }
         guard isRunning, !demoMode, notifiesDisconnect else { return }

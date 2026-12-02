@@ -107,6 +107,12 @@ final class SubtitleServerTests: XCTestCase {
                        "TV bağlantısı koptu (yazma hatası): ?, 0 sn açıktı, son alındı yok; TV yeniden bağlanacak")
     }
 
+    /// TV akışı açılınca adresi ve bağlı TV sayısı günlükte (Windows ve Android aynı).
+    func testTVOpenedLine() {
+        XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "192.168.1.40", tvCount: 1), "TV bağlandı: 192.168.1.40, bağlı TV 1")
+        XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "", tvCount: 2), "TV bağlandı: ?, bağlı TV 2")
+    }
+
     /// Eski TV uygulaması (sürüm bildirmeyen; 0.9.7'den önceki sürümler `clear` gelir gelmez satırı kaldırır): `clear`
     /// ona satırın en az görünme süresi dolunca gider, yeni TV'ye hemen. Arada yeni satır gelirse eski `clear` hiç gitmez.
     func testClearReachesOldTVAppsOnlyAfterTheLineWasReadable() async throws {

@@ -362,11 +362,56 @@ class RateLimitTest {
         val file = java.io.File.createTempFile("ceviri", ".log")
         try {
             TranslationLog.file = file
-            repeat(2000) { TranslationLog.write("satır $it ${"x".repeat(60)}") }
-            assertTrue(file.length() <= TranslationLog.MAX_BYTES + 200)
+            TranslationLog.reset()
+            // Her satır bir dakikadan uzun arayla (yinelenen satır birleştirmesi devreye girmez).
+            val start = 1_700_000_000_000L
+            repeat(6000) { TranslationLog.write("satır $it ${"x".repeat(120)}", java.util.Date(start + it * 61_000L)) }
+            assertTrue(file.length() <= TranslationLog.MAX_BYTES + 400)
             val text = file.readText()
-            assertTrue(text.trimEnd().endsWith("satır 1999 ${"x".repeat(60)}"))
+            assertTrue(text.length < 6000 * 120)
+            assertTrue(text.trimEnd().endsWith("satır 5999 ${"x".repeat(120)}"))
             assertTrue(text.startsWith("["))
+        } finally {
+            TranslationLog.file = null
+            file.delete()
+        }
+    }
+
+    @Test
+    fun repeatedLinesAreCollapsed() {
+        val collapser = RepeatCollapser()
+        assertEquals(listOf("PS5 oturumu: kopma nedeni NETWORK; (ağ 1/10): 2 sn sonra"),
+            collapser.accept("PS5 oturumu: kopma nedeni NETWORK; (ağ 1/10): 2 sn sonra", 0))
+        // Sayıları dışında aynı satır pencere içinde: yazılmaz, sayılır.
+        assertEquals(emptyList<String>(), collapser.accept("PS5 oturumu: kopma nedeni NETWORK; (ağ 2/10): 4 sn sonra", 5_000))
+        assertEquals(emptyList<String>(), collapser.accept("PS5 oturumu: kopma nedeni NETWORK; (ağ 3/10): 8 sn sonra", 9_000))
+        // Başka satır: önce özet, sonra satır.
+        assertEquals(listOf(
+            "(üstteki satır 60 sn içinde 2 kez daha yinelendi; sonuncusu: PS5 oturumu: kopma nedeni NETWORK; (ağ 3/10): 8 sn sonra)",
+            "PS5 geri geldi",
+        ), collapser.accept("PS5 geri geldi", 20_000))
+        assertNull(collapser.pending())
+        // Pencere dolunca aynı satır yeniden yazılır.
+        assertEquals(emptyList<String>(), collapser.accept("PS5 geri geldi", 30_000))
+        assertEquals(listOf("(üstteki satır 60 sn içinde 1 kez daha yinelendi)", "PS5 geri geldi"),
+            collapser.accept("PS5 geri geldi", 81_000))
+    }
+
+    @Test
+    fun noteWritesTimestampedLinesAndFlushesRepeats() {
+        val file = java.io.File.createTempFile("ceviri", ".log")
+        try {
+            TranslationLog.file = file
+            TranslationLog.reset()
+            val start = 1_700_000_000_000L
+            TranslationLog.note("ısı: ısı normal", java.util.Date(start))
+            repeat(50) { TranslationLog.note("TV bağlandı: 192.168.1.3, bağlı TV 1", java.util.Date(start + 1000 + it)) }
+            TranslationLog.flush(java.util.Date(start + 2000))
+            val lines = file.readLines()
+            assertEquals(3, lines.size)
+            assertTrue(lines[0].matches(Regex("""\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}] ısı: ısı normal""")))
+            assertTrue(lines[1].endsWith("] TV bağlandı: 192.168.1.3, bağlı TV 1"))
+            assertTrue(lines[2].endsWith("] (üstteki satır 60 sn içinde 49 kez daha yinelendi)"))
         } finally {
             TranslationLog.file = null
             file.delete()
