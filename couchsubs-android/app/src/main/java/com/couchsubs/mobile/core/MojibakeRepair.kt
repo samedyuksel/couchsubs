@@ -45,10 +45,10 @@ object MojibakeRepair {
     private fun acceptable(value: Int): Boolean = value in 0xA0..0x17F || value in 0x2010..0x203A || value == 0x20AC
 
     /** Metnin onarılmış hali; bozuk dizi yoksa metin aynen döner. İki kez bozulmuş metin için en çok üç tur. */
-    fun repair(source: String): String {
-        val text = unescaped(source)
-        if (text.none { it.code >= 0x80 }) return text
-        var points = text.codePoints().toArray()
+    fun repair(text: String): String {
+        val plain = unescaped(text)
+        if (plain.none { it.code >= 0x80 }) return plain
+        var points = plain.codePoints().toArray()
         repeat(3) {
             val next = repairOnce(points)
             if (next.contentEquals(points)) return String(points, 0, points.size)
