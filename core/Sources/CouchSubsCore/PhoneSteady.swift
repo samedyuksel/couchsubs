@@ -50,11 +50,13 @@ enum PhoneSteady {
     /// Gösterilen türden `current` türüne geçmek için gereken ardışık okuma. Sohbet listesinin yalnız kart okunuşu ve kartlı
     /// sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır, `degradedTurns` bekler: aynı makale bir okumada üç kart,
     /// sonrakinde tek dev balon sayılıyor, TV'de çeviri kaybolup geliyor, yazı büyüyüp küçülüyordu (#1385, CS-3XU7G3).
-    /// Öbür değişimler `kindTurns`. Windows ve Android ile aynı.
+    /// Liste ile öbür türler arası `kindTurns`; liste olmayan türler arası (makaleden hava uygulamasına) tek okumada geçilir
+    /// (eski kural). Windows ve Android ile aynı.
     static func kindTurns(_ shown: PageKind, _ current: PageKind, shownText: String, currentText: String) -> Int {
         if shown == .list && current == .cards { return degradedTurns }
         if shown == .cards && current == .other && samePage(shownText, currentText) { return degradedTurns }
-        return kindTurns
+        if shown == .list || current == .list { return kindTurns }
+        return 1
     }
     /// Aynı mesaj sayılmak için sadeleştirilmiş iki okumanın benzerliği (Levenshtein oranı) en az bu.
     static let sameMessage = 0.9

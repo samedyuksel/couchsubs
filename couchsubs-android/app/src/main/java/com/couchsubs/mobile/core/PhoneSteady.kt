@@ -57,12 +57,14 @@ object PhoneSteady {
      * Gösterilen türden [current] türüne geçmek için gereken ardışık okuma. Sohbet listesinin yalnız kart okunuşu ve
      * kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır, [DEGRADED_TURNS] bekler: aynı makale bir
      * okumada üç kart, sonrakinde tek dev balon sayılıyor, TV'de çeviri kaybolup geliyor, yazı büyüyüp küçülüyordu
-     * (#1385, CS-3XU7G3). Öbür değişimler [KIND_TURNS]. Mac/iPhone ve Windows ile aynı.
+     * (#1385, CS-3XU7G3). Liste ile öbür türler arası [KIND_TURNS]; liste olmayan türler arası (makaleden hava
+     * uygulamasına) tek okumada geçilir (eski kural). Mac/iPhone ve Windows ile aynı.
      */
     fun kindTurns(shown: PageKind, current: PageKind, shownText: String, currentText: String): Int = when {
         shown == PageKind.LIST && current == PageKind.CARDS -> DEGRADED_TURNS
         shown == PageKind.CARDS && current == PageKind.OTHER && samePage(shownText, currentText) -> DEGRADED_TURNS
-        else -> KIND_TURNS
+        shown == PageKind.LIST || current == PageKind.LIST -> KIND_TURNS
+        else -> 1
     }
     /** Aynı mesaj sayılmak için sadeleştirilmiş iki okumanın benzerliği (Levenshtein oranı) en az bu. */
     const val SAME_MESSAGE = 0.9

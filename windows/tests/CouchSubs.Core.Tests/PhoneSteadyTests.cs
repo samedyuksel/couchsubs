@@ -34,9 +34,10 @@ public class PhoneSteadyTests
         Assert.False(PhoneSteady.SamePage(shown, "Hey are you coming to the party tonight or not"));
         Assert.Equal(PhoneSteady.DegradedTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Cards, PhoneSteady.PageKind.Other,
             shown, "Police are being accused of slow walking the case"));
-        Assert.Equal(PhoneSteady.KindTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Cards, PhoneSteady.PageKind.Other,
+        Assert.Equal(1, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Cards, PhoneSteady.PageKind.Other,
             shown, "Hey are you coming to the party tonight"));
-        Assert.Equal(PhoneSteady.KindTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Other, PhoneSteady.PageKind.Cards, shown, shown));
+        Assert.Equal(1, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.Other, PhoneSteady.PageKind.Cards, shown, shown));
+        Assert.Equal(PhoneSteady.KindTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.List, PhoneSteady.PageKind.Other, shown, shown));
         Assert.Equal(PhoneSteady.DegradedTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.List, PhoneSteady.PageKind.Cards, shown, ""));
     }
 

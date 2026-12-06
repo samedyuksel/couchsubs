@@ -396,9 +396,9 @@ final class PhoneRegionSessionTests: XCTestCase {
         XCTAssertFalse(PhoneSteady.samePage(shown, "Hey are you coming to the party tonight or not"))
         XCTAssertEqual(PhoneSteady.kindTurns(.cards, .other, shownText: shown, currentText: "Police are being accused of slow walking the case"),
                        PhoneSteady.degradedTurns)
-        XCTAssertEqual(PhoneSteady.kindTurns(.cards, .other, shownText: shown, currentText: "Hey are you coming to the party tonight"),
-                       PhoneSteady.kindTurns)
-        XCTAssertEqual(PhoneSteady.kindTurns(.other, .cards, shownText: shown, currentText: shown), PhoneSteady.kindTurns)
+        XCTAssertEqual(PhoneSteady.kindTurns(.cards, .other, shownText: shown, currentText: "Hey are you coming to the party tonight"), 1)
+        XCTAssertEqual(PhoneSteady.kindTurns(.other, .cards, shownText: shown, currentText: shown), 1)
+        XCTAssertEqual(PhoneSteady.kindTurns(.list, .other, shownText: shown, currentText: shown), PhoneSteady.kindTurns)
     }
 
     /// Yanda Panel (varsayılan; X'teki bildirim: monitörde balonların üstündeki çeviriler kayıyor, kimin ne dediği belli

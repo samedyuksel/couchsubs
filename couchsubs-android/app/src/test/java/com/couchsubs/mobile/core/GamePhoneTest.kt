@@ -896,9 +896,10 @@ class PhoneRegionSessionTest {
         assertFalse(PhoneSteady.samePage(shown, "Hey are you coming to the party tonight or not"))
         assertEquals(PhoneSteady.DEGRADED_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.CARDS, PhoneSteady.PageKind.OTHER, shown,
             "Police are being accused of slow walking the case"))
-        assertEquals(PhoneSteady.KIND_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.CARDS, PhoneSteady.PageKind.OTHER, shown,
+        assertEquals(1, PhoneSteady.kindTurns(PhoneSteady.PageKind.CARDS, PhoneSteady.PageKind.OTHER, shown,
             "Hey are you coming to the party tonight"))
-        assertEquals(PhoneSteady.KIND_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.OTHER, PhoneSteady.PageKind.CARDS, shown, shown))
+        assertEquals(1, PhoneSteady.kindTurns(PhoneSteady.PageKind.OTHER, PhoneSteady.PageKind.CARDS, shown, shown))
+        assertEquals(PhoneSteady.KIND_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.LIST, PhoneSteady.PageKind.OTHER, shown, shown))
     }
 
     /**

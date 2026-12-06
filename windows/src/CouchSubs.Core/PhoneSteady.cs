@@ -57,12 +57,14 @@ internal static class PhoneSteady
     /// Gösterilen türden <paramref name="current"/> türüne geçmek için gereken ardışık okuma. Sohbet listesinin yalnız kart
     /// okunuşu ve kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır, <see cref="DegradedTurns"/> bekler: aynı
     /// makale bir okumada üç kart, sonrakinde tek dev balon sayılıyor, TV'de çeviri kaybolup geliyor, yazı büyüyüp
-    /// küçülüyordu (#1385, CS-3XU7G3). Öbür değişimler <see cref="KindTurns"/>. Mac ve Android ile aynı.
+    /// küçülüyordu (#1385, CS-3XU7G3). Liste ile öbür türler arası <see cref="KindTurns"/>; liste olmayan türler arası
+    /// (makaleden hava uygulamasına) tek okumada geçilir (eski kural). Mac ve Android ile aynı.
     /// </summary>
     internal static int TurnsToChange(PageKind shown, PageKind current, string shownText, string currentText) =>
         shown == PageKind.List && current == PageKind.Cards ? DegradedTurns
         : shown == PageKind.Cards && current == PageKind.Other && SamePage(shownText, currentText) ? DegradedTurns
-        : KindTurns;
+        : shown == PageKind.List || current == PageKind.List ? KindTurns
+        : 1;
 
     /// <summary>Aynı mesaj sayılmak için sadeleştirilmiş iki okumanın benzerliği (Levenshtein oranı) en az bu.</summary>
     internal const double SameMessage = 0.9;
