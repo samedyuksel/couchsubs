@@ -97,8 +97,9 @@ final class PhoneRegionSession {
     /// Gösterilen sohbetin eksik okuması ve art arda kaç turdur aynı geldiği (`PhoneSteady.degradedTurns`).
     private var degradedRead: Page?
     private var degradedTurns = 0
-    /// Ekrandaki sayfanın türü (sohbet listesi mi) ve öbür türü veren ardışık okuma sayısı (`PhoneSteady.kindTurns`).
-    private var shownList: Bool?
+    /// Ekrandaki sayfanın türü (`PhoneSteady.PageKind`), metni ve öbür türü veren ardışık okuma sayısı (`PhoneSteady.kindTurns`).
+    private var shownList: PhoneSteady.PageKind?
+    private var shownKindText = ""
     private var kindVotes = 0
     /// Telefonun art arda bulunamadığı tur sayısı (`missed`).
     private var absences = 0
@@ -337,14 +338,13 @@ final class PhoneRegionSession {
         // Sayfanın türü (liste/sohbet) tek okumayla değişmez: telefon sallanırken bölüm başlığı bir okumada kaçınca panel
         // liste ile sohbet balonları arasında gidip geliyordu (LG, beta.93). Öbür tür art arda `PhoneSteady.kindTurns`
         // okumada gelirse geçilir; arada aynı tür gelirse sayaç sıfırlanır.
-        let list = Self.isList(current)
+        let list = PhoneSteady.pageKind(current.bubbles.map(\.group.phone?.role))
         if fresh, !current.bubbles.isEmpty, let shownList, shownList != list, !rendered.isEmpty {
             kindVotes += 1
-            // Sohbet listesinin yalnız kart okunuşu (başlık ve önizlemeler seçilemedi, satırlar birbirine karışır) OCR
-            // sapmasıdır: liste ile kartlar arasında her saniye gidiliyordu (X, 28 Kas, beta.107; Windows ile aynı).
-            let cardsOnly = shownList && current.bubbles.allSatisfy { $0.group.phone?.role == .card }
-            if kindVotes < (cardsOnly ? PhoneSteady.degradedTurns : PhoneSteady.kindTurns) {
-                note("PhoneSteady", "sayfa türü değişti (\(list ? "liste" : "sohbet")), bir okuma daha bekleniyor", Self.text(current))
+            // Sohbet listesinin yalnız kart okunuşu ve kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır:
+            // daha uzun doğrulanır (`PhoneSteady.kindTurns`; X, 28 Kas, beta.107; #1385; Windows ve Android ile aynı).
+            if kindVotes < PhoneSteady.kindTurns(shownList, list, shownText: shownKindText, currentText: Self.text(current)) {
+                note("PhoneSteady", "sayfa türü değişti (\(Self.kindName(list))), bir okuma daha bekleniyor", Self.text(current))
                 page = nil
                 return
             }
@@ -372,6 +372,7 @@ final class PhoneRegionSession {
         emptyOnce = false
         empties = 0
         shownList = list
+        shownKindText = Self.text(current)
         let groups = current.bubbles.map(\.group)
         let paragraphs = groups.flatMap(\.paragraphs)
         var available = availableTranslations(groups, packLookup: packLookup, skipsTurkish: skipsTurkish)
@@ -478,8 +479,12 @@ final class PhoneRegionSession {
         return PhoneSteady.scrolled(previous: tops(previous), current: tops(current), lineHeight: line)
     }
 
-    private static func isList(_ page: Page) -> Bool {
-        PhoneSteady.isList(page.bubbles.map(\.group.phone?.role))
+    private static func kindName(_ kind: PhoneSteady.PageKind) -> String {
+        switch kind {
+        case .list: "liste"
+        case .cards: "kartlar"
+        case .other: "sohbet"
+        }
     }
 
     private static func text(_ page: Page) -> String {

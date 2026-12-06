@@ -211,8 +211,12 @@ internal class PhoneRegionSession(
     /** Gösterilen sohbetin eksik okuması ve art arda kaç turdur aynı geldiği ([PhoneSteady.DEGRADED_TURNS]). */
     private var degradedRead: Page? = null
     private var degradedTurns = 0
-    /** Ekrandaki sayfanın türü (sohbet listesi mi) ve öbür türü veren ardışık okuma sayısı ([PhoneSteady.KIND_TURNS]). */
-    private var shownList: Boolean? = null
+    /**
+     * Ekrandaki sayfanın türü ([PhoneSteady.PageKind]), metni ve öbür türü veren ardışık okuma sayısı
+     * ([PhoneSteady.kindTurns]).
+     */
+    private var shownList: PhoneSteady.PageKind? = null
+    private var shownKindText = ""
     private var kindVotes = 0
     /** Bir önceki taze okuma (bekletilse de): kaydırmayı ([PhoneSteady.scrolled]) ölçmek için. */
     private var lastRead: Page? = null
@@ -355,15 +359,14 @@ internal class PhoneRegionSession(
         // Sayfanın türü (liste/sohbet) tek okumayla değişmez: telefon sallanırken bölüm başlığı bir okumada kaçınca panel
         // liste ile sohbet balonları arasında gidip geliyordu (LG, beta.93). Öbür tür art arda [PhoneSteady.KIND_TURNS]
         // okumada gelirse geçilir; arada aynı tür gelirse sayaç sıfırlanır. iPhone ile aynı.
-        val list = isList(current)
+        val list = PhoneSteady.pageKind(current.bubbles.map { it.group.phone?.role })
         val shownKind = shownList
         if (fresh && current.bubbles.isNotEmpty() && shownKind != null && shownKind != list && rendered.isNotEmpty()) {
             kindVotes++
-            // Sohbet listesinin yalnız kart okunuşu (başlık ve önizlemeler seçilemedi, satırlar birbirine karışır) OCR
-            // sapmasıdır: liste ile kartlar arasında her saniye gidiliyordu (X, 28 Kas, beta.107; Windows ile aynı).
-            val cardsOnly = shownKind && current.bubbles.all { it.group.phone?.role == ScreenPhoneCard.Role.CARD }
-            if (kindVotes < (if (cardsOnly) PhoneSteady.DEGRADED_TURNS else PhoneSteady.KIND_TURNS)) {
-                note("PhoneSteady", "sayfa türü değişti (${if (list) "liste" else "sohbet"}), bir okuma daha bekleniyor", text(current))
+            // Sohbet listesinin yalnız kart okunuşu ve kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır:
+            // daha uzun doğrulanır ([PhoneSteady.kindTurns]; X, 28 Kas, beta.107; #1385; Windows ve Mac ile aynı).
+            if (kindVotes < PhoneSteady.kindTurns(shownKind, list, shownKindText, text(current))) {
+                note("PhoneSteady", "sayfa türü değişti (${kindName(list)}), bir okuma daha bekleniyor", text(current))
                 page = null
                 return
             }
@@ -390,6 +393,7 @@ internal class PhoneRegionSession(
         emptyOnce = false
         empties = 0
         shownList = list
+        shownKindText = text(current)
         val groups = current.bubbles.map { it.group }
         val paragraphs = groups.flatMap { it.paragraphs }
         var available = availableTranslations(groups, packLookup, skipsTurkish)
@@ -491,7 +495,11 @@ internal class PhoneRegionSession(
         return PhoneSteady.scrolled(placed(before), placed(after), lines[lines.size / 2] / height)
     }
 
-    private fun isList(page: Page): Boolean = PhoneSteady.isList(page.bubbles.map { it.group.phone?.role })
+    private fun kindName(kind: PhoneSteady.PageKind): String = when (kind) {
+        PhoneSteady.PageKind.LIST -> "liste"
+        PhoneSteady.PageKind.CARDS -> "kartlar"
+        PhoneSteady.PageKind.OTHER -> "sohbet"
+    }
 
     private fun text(page: Page): String = page.bubbles.flatMap { it.group.paragraphs }.joinToString(" ")
 

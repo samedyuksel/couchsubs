@@ -168,10 +168,11 @@ public sealed partial class RegionWatcher
         /// <summary>Son taze okumada telefon kaydırılıyordu (<see cref="PhoneSteady.Scrolled"/>): bekletme ve konum sabitleme yok.</summary>
         public bool PhoneScrolling;
         /// <summary>
-        /// Ekrandaki telefon sayfasının türü (sohbet listesi mi; boşken null) ve öbür türü veren ardışık okuma sayısı
-        /// (<see cref="PhoneSteady.KindTurns"/>). Mac ile aynı.
+        /// Ekrandaki telefon sayfasının türü (<see cref="PhoneSteady.PageKind"/>; boşken null), metni ve öbür türü veren ardışık
+        /// okuma sayısı (<see cref="PhoneSteady.TurnsToChange"/>). Mac ile aynı.
         /// </summary>
-        public bool? PhoneShownList;
+        public PhoneSteady.PageKind? PhoneShownList;
+        public string PhoneShownKindText = "";
         public int PhoneKindVotes;
     }
 
