@@ -53,6 +53,26 @@ object ButtonIcons {
     /** Sözcük bir kumanda tuşunun adı ya da simgesi mi ("R3", "(L1)", "△"). */
     internal fun isButtonName(text: String): Boolean = text.trim { it in BRACKETS }.uppercase() in names
 
+    /**
+     * Tuş adının düzgün yazılışı, yazı tanımanın R1/L1/R2/L2 okuyuşlarıyla da (#1809, Android beta.125: "Ri", "RI", "Rl",
+     * "R|" → "R1"; "RZ", "Rz" → "R2"); parantezler atılır. Tuş adı değilse null. Mac/iPhone ve Windows aynı.
+     */
+    internal fun buttonName(text: String): String? {
+        val core = text.trim { it in BRACKETS }
+        val upper = core.uppercase()
+        if (upper in names) return upper
+        if (core.length != 2 || core[0] !in "RLrl") return null
+        val side = core[0].uppercaseChar()
+        return when (core[1]) {
+            in "1iIl|" -> "${side}1"
+            in "2Zz" -> "${side}2"
+            else -> null
+        }
+    }
+
+    /** Tuş adının çevresindeki parantez ve tırnaklar. */
+    internal fun isBracket(c: Char): Boolean = c in BRACKETS
+
     /** Fiile yapışık okunan simgeden sonra gelemeyecek harfler: "Uses", "Used", "User", "Pushy", "Tape" sözcüktür. */
     private const val INFLECTIONS = "sdeyr"
 

@@ -185,6 +185,22 @@ public static class ButtonIcons
     /// <summary>Sözcük bir kumanda tuşunun adı ya da simgesi mi ("R3", "(L1)", "△").</summary>
     public static bool IsButtonName(string text) => Names.Contains(text.Trim(Brackets.ToCharArray()));
 
+    /// <summary>
+    /// Tuş adının düzgün yazılışı, yazı tanımanın R1/L1/R2/L2 okuyuşlarıyla da (#1809, Android beta.125: "Ri", "RI", "Rl",
+    /// "R|" → "R1"; "RZ", "Rz" → "R2"); parantezler atılır. Tuş adı değilse null. Mac/iPhone ve Android aynı.
+    /// </summary>
+    public static string? ButtonName(string text)
+    {
+        var core = text.Trim(Brackets.ToCharArray());
+        var upper = core.ToUpperInvariant();
+        if (Names.Contains(upper)) return upper;
+        if (core.Length != 2 || "RLrl".IndexOf(core[0]) < 0) return null;
+        var side = char.ToUpperInvariant(core[0]);
+        if ("1iIl|".IndexOf(core[1]) >= 0) return side + "1";
+        if ("2Zz".IndexOf(core[1]) >= 0) return side + "2";
+        return null;
+    }
+
     internal static bool IsIconToken(string text)
     {
         var core = text.Trim(Brackets.ToCharArray()).TrimEnd(Punctuation.ToCharArray()).Trim(Brackets.ToCharArray());

@@ -33,6 +33,8 @@ class UiCommandsTest {
         check("withoutKeyGlyph", UiCommands::withoutKeyGlyph)
         check("withoutCommandGlyph", UiCommands::withoutCommandGlyph)
         check("translateCommand", UiCommands::translateCommand)
+        check("buttonName", ButtonIcons::buttonName)
+        check("turkishUpper", TextStyleSampler::upper)
         // Kendi ek alanda harita (#1385): okunan yazı haritanın yazısıysa ikiz kutu çizilmez.
         val maps = root.getJSONArray("isMapScreen")
         assertTrue(maps.length() >= 5)

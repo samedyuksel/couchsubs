@@ -208,12 +208,28 @@ object UiCommands {
             }
             if (raw.last() in ".!?…") return null
             // Simgenin okunuşu ("©", "(O)", "@") harf ve rakam dışında kalır: sözcük ayırıcı sayılır.
-            var words = raw.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
-            if (words.size >= 2 && words.last().length == 1) words = words.dropLast(1)
-            if (words.size >= 2 && words.first().length == 1) words = words.drop(1)
+            // "R|" (R1'in okunuşu) için R/L'den sonraki "|" kalır.
+            var words = raw.mapIndexed { i, c ->
+                if (c.isLetterOrDigit() || (c == '|' && i > 0 && raw[i - 1] in "RLrl")) c else ' '
+            }.joinToString("").split(' ').filter { it.isNotEmpty() }
+            // Baştaki/sondaki tuş adı ("R2", yanlış okunuşu "Ri" de, #1809) düzgün adıyla kalır; başka tek karakter simge
+            // kırıntısıdır, atılır.
+            var head: String? = null
+            var tail: String? = null
+            val last = if (words.size >= 2 && words.last().length <= 2) ButtonIcons.buttonName(words.last()) else null
+            if (last != null) {
+                tail = last
+                words = words.dropLast(1)
+            } else if (words.size >= 2 && words.last().length == 1) words = words.dropLast(1)
+            val first = if (words.size >= 2 && words.first().length <= 2) ButtonIcons.buttonName(words.first()) else null
+            if (first != null) {
+                head = first
+                words = words.drop(1)
+            } else if (words.size >= 2 && words.first().length == 1) words = words.drop(1)
             val key = LatinLookalikes.latin(words.joinToString(" ")).uppercase(Locale.ROOT)
             if (key.none { it.isLetter() }) return null
-            translated.add(commands[key] ?: return null)
+            val command = commands[key] ?: nearCommand(key)?.let { commands[it] } ?: return null
+            translated.add(listOfNotNull(head, command, tail).joinToString(" "))
             any = true
         }
         return if (any) joined(translated) else null
@@ -254,6 +270,18 @@ object UiCommands {
         return found.singleOrNull()
     }
 
+    /**
+     * Tuş çubuğu komutunun bir harfi yanlış okunmuşsa (#1809: "HOVE HANDS" ← "MOVE HANDS") sözlükteki komut: en az beş
+     * harfli okumada tek düzenleme farkıyla (ilk harf de) eşleşen tek komut; iki komut eşit yakınsa null. Tek sözcüklü okuma
+     * gerçek bir sözcük olabilir ("STEEL" / "STEAL"): en az yedi harf ister. Etiket sözlüğündeki okuma komut sayılmaz.
+     * Mac/iPhone ve Windows aynı.
+     */
+    internal fun nearCommand(key: String): String? {
+        val letters = key.count { it.isLetter() }
+        if (letters < 5 || key in labels || (' ' !in key && letters < 7)) return null
+        return commands.keys.filter { kotlin.math.abs(it.length - key.length) <= 1 && oneEdit(it, key) }.singleOrNull()
+    }
+
     /** İki yazı en çok bir düzenlemeyle (bir harf değişmesi, eklenmesi ya da silinmesi) aynı mı. */
     internal fun oneEdit(a: String, b: String): Boolean {
         if (a == b) return true
@@ -273,8 +301,8 @@ object UiCommands {
 
     /**
      * [translateLabel], yazı tanımanın etikete kattığı kırıntıyla da: simge imleriyle ayrılan her parça ayrı aranır;
-     * baştaki ya da sondaki en çok iki harflik kırıntı (simgenin yanlış okunuşu: "pi Settings", "EXIT OR") olduğu gibi
-     * kalır (baştaki tuş adı değilse atılır). Bir parça bulunmazsa null (Mac ve Windows ile aynı).
+     * baştaki ya da sondaki en çok iki harflik kırıntı (simgenin yanlış okunuşu: "pi Settings", "EXIT OR") tuş adıysa
+     * düzgün adıyla kalır, değilse atılır. Bir parça bulunmazsa null (Mac ve Windows ile aynı).
      */
     fun translateLabelLoosely(label: String): String? {
         if (label.contains(ButtonIcons.MARKER)) {
@@ -291,11 +319,14 @@ object UiCommands {
         translateTabs(label)?.let { return it }
         val words = label.trim().split(' ').filter { it.isNotEmpty() }
         if (words.size < 2) return null
-        // Baştaki kırıntı tuş adıysa ("R3 LOOK BEHIND") kalır; değilse ("1 Map", "pi Settings") atılır.
+        // Baştaki ya da sondaki kırıntı tuş adıysa ("R3 LOOK BEHIND", "SCRUB Ri") düzgün adıyla kalır ("R1"; #1809: "Ri"
+        // Türkçe büyük harfle "Rİ" çiziliyordu); değilse ("1 Map", "pi Settings", "EXIT OR") atılır.
         if (words[0].length <= 2) translateLabel(words.drop(1).joinToString(" "))?.let { rest ->
-            return if (ButtonIcons.isButtonName(words[0])) words[0] + " " + rest else rest
+            return ButtonIcons.buttonName(words[0])?.let { "$it $rest" } ?: rest
         }
-        if (words.last().length <= 2) translateLabel(words.dropLast(1).joinToString(" "))?.let { return it + " " + words.last() }
+        if (words.last().length <= 2) translateLabel(words.dropLast(1).joinToString(" "))?.let { head ->
+            return ButtonIcons.buttonName(words.last())?.let { "$head $it" } ?: head
+        }
         return null
     }
 

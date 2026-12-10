@@ -1,5 +1,5 @@
 {
-  "about": "Arayüz sözlüğü (UiCommands). Mac UiCommandsTests.swift, Windows UiCommandsTests.cs ve Android UiCommandsTest.kt aynı dosyayı okur. 'translate': tuş çubuğu; yalnız BÜYÜK HARFLİ komutlar, sözlükteki biçimiyle ('Hedef belirle'), simgeler ('￼') yerinde. 'translateLabel': menü etiketi; komutlar ve etiketler, biçim Türkçe kurallarıyla korunur (i → İ, ı → I). 'translateLabelLoosely': etiket, yazı tanımanın kattığı en çok iki harflik kırıntıyla. null: sözlükte yok. 'withoutCommandGlyph': kendi ek alanda sondaki tuş simgesi harfi yalnız kalanı tuş çubuğu komutuysa atılır (#1606). 'translateCommand': kendi ek alanda tuş çubuğu, harf büyüklüğünden bağımsız; başta/sonda simgeden okunmuş tek karakter atılır, cümle sonu imiyle biten parça sözlüğe bakılmaz (#1606). 'isMapScreen': okunan paragraflar (satır başına bir paragraf) GTA 6 haritasının yazısı mı (#1385): haritanın tuş çubuğu komutu ya da iki bölüm başlığı.",
+  "about": "Arayüz sözlüğü (UiCommands). Mac UiCommandsTests.swift, Windows UiCommandsTests.cs ve Android UiCommandsTest.kt aynı dosyayı okur. 'translate': tuş çubuğu; yalnız BÜYÜK HARFLİ komutlar, sözlükteki biçimiyle ('Hedef belirle'), simgeler ('￼') yerinde. 'translateLabel': menü etiketi; komutlar ve etiketler, biçim Türkçe kurallarıyla korunur (i → İ, ı → I). 'translateLabelLoosely': etiket, yazı tanımanın kattığı en çok iki harflik kırıntıyla; kırıntı tuş adıysa düzgün adıyla kalır, değilse atılır (#1809). null: sözlükte yok. 'withoutCommandGlyph': kendi ek alanda sondaki tuş simgesi harfi yalnız kalanı tuş çubuğu komutuysa atılır (#1606). 'translateCommand': kendi ek alanda tuş çubuğu, harf büyüklüğünden bağımsız; başta/sonda simgeden okunmuş tek karakter atılır, tuş adı düzgün adıyla kalır, cümle sonu imiyle biten parça sözlüğe bakılmaz (#1606); bir harfi yanlış okunmuş komut (en az beş harf, tek sözcükse yedi; tek aday) bulunur (#1809). 'buttonName': tuş adı, R1/L1/R2/L2'nin yanlış okunuşları da ('Ri', 'R|', 'Rz'; #1809). 'turkishUpper': Türkçe büyük harf, tuş adı düzgün adıyla ('Ri' → 'R1', 'Rİ' değil). 'isMapScreen': okunan paragraflar (satır başına bir paragraf) GTA 6 haritasının yazısı mı (#1385): haritanın tuş çubuğu komutu ya da iki bölüm başlığı.",
   "translate": [
     { "text": "SET DESTINATION ￼ EXIT ￼", "expected": "Hedef belirle ￼ Çık ￼" },
     { "text": "OPEN ￼", "expected": "Aç ￼" },
@@ -78,7 +78,13 @@
     { "text": "JASON LUCIA MAP BRIEF", "expected": "JASON LUCIA HARİTA ÖZET" },
     { "text": "JASON & LUCIA MAP GALLERY", "expected": "JASON & LUCIA HARİTA GALERİ" },
     { "text": "R3 SELECT", "expected": "R3 SEÇ" },
-    { "text": "EXIT OR", "expected": "ÇIK OR" },
+    { "text": "EXIT OR", "expected": "ÇIK" },
+    { "text": "SCRUB Ri", "expected": "OVALA R1" },
+    { "text": "SCRUB RI", "expected": "OVALA R1" },
+    { "text": "SCRUB R|", "expected": "OVALA R1" },
+    { "text": "SCRUB Rz", "expected": "OVALA R2" },
+    { "text": "Ri SELECT", "expected": "R1 SEÇ" },
+    { "text": "ADD MARKER O", "expected": "İŞARET EKLE" },
     { "text": "SELECT ￼", "expected": "SEÇ ￼" },
     { "text": "Open the door", "expected": null }
   ],
@@ -117,7 +123,39 @@
     { "text": "Leave.", "expected": null },
     { "text": "Get out!", "expected": null },
     { "text": "Scrub the floor", "expected": null },
-    { "text": "Move", "expected": null }
+    { "text": "Move", "expected": null },
+    { "text": "Scrub Ri", "expected": "Ovala R1" },
+    { "text": "SCRUB (R2)", "expected": "Ovala R2" },
+    { "text": "SCRUB R|", "expected": "Ovala R1" },
+    { "text": "Rl Scrub", "expected": "R1 Ovala" },
+    { "text": "HOVE HANDS L", "expected": "Ellerini oynat" },
+    { "text": "Hove Hands", "expected": "Ellerini oynat" },
+    { "text": "MOVE HANDZ", "expected": "Ellerini oynat" },
+    { "text": "Turn of", "expected": null },
+    { "text": "STEEL", "expected": null },
+    { "text": "Hove", "expected": null }
+  ],
+  "buttonName": [
+    { "text": "R1", "expected": "R1" },
+    { "text": "Ri", "expected": "R1" },
+    { "text": "RI", "expected": "R1" },
+    { "text": "Rl", "expected": "R1" },
+    { "text": "R|", "expected": "R1" },
+    { "text": "(L1)", "expected": "L1" },
+    { "text": "li", "expected": "L1" },
+    { "text": "Rz", "expected": "R2" },
+    { "text": "LZ", "expected": "L2" },
+    { "text": "r3", "expected": "R3" },
+    { "text": "Rx", "expected": null },
+    { "text": "Hi", "expected": null },
+    { "text": "OR", "expected": null }
+  ],
+  "turkishUpper": [
+    { "text": "Ovala Ri", "expected": "OVALA R1" },
+    { "text": "Ovala (R2)", "expected": "OVALA (R2)" },
+    { "text": "İşaret ekle", "expected": "İŞARET EKLE" },
+    { "text": "şimdi bin", "expected": "ŞİMDİ BİN" },
+    { "text": "Çık ve giyin", "expected": "ÇIK VE GİYİN" }
   ],
   "isMapScreen": [
     { "paragraphs": ["STORY", "Take Care Of Jason", "Behind on Payments", "OPTIONAL", "Search for Tree Effigies"], "expected": true },

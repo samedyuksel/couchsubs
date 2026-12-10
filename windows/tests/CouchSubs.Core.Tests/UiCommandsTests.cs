@@ -25,6 +25,8 @@ public class UiCommandsTests
             ("withoutKeyGlyph", text => UiCommands.WithoutKeyGlyph(text)),
             ("withoutCommandGlyph", text => UiCommands.WithoutCommandGlyph(text)),
             ("translateCommand", UiCommands.TranslateCommand),
+            ("buttonName", ButtonIcons.ButtonName),
+            ("turkishUpper", TextStyleSampler.TurkishUpper),
         };
         foreach (var (name, function) in checks)
         {

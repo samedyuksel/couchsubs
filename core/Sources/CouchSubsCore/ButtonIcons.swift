@@ -175,6 +175,21 @@ public enum ButtonIcons {
     /// Sözcük bir kumanda tuşunun adı ya da simgesi mi ("R3", "(L1)", "△").
     static func isButtonName(_ text: String) -> Bool { names.contains(trimming(text, brackets).uppercased()) }
 
+    /// Tuş adının düzgün yazılışı, yazı tanımanın R1/L1/R2/L2 okuyuşlarıyla da (#1809, Android beta.125: "Ri", "RI", "Rl",
+    /// "R|" → "R1"; "RZ", "Rz" → "R2"); parantezler atılır. Tuş adı değilse nil. Windows ve Android (ButtonName /
+    /// buttonName) aynı.
+    static func buttonName(_ text: String) -> String? {
+        let core = trimming(text, brackets)
+        let upper = core.uppercased()
+        if names.contains(upper) { return upper }
+        let chars = Array(core)
+        guard chars.count == 2, "RLrl".contains(chars[0]) else { return nil }
+        let side = chars[0].uppercased()
+        if "1iIl|".contains(chars[1]) { return side + "1" }
+        if "2Zz".contains(chars[1]) { return side + "2" }
+        return nil
+    }
+
     /// Renkli zeminde (kutu kenarının ortancası) her kanalda zemine bu kadar yakın nokta zemindir, simge sayılmaz.
     static let baseTolerance = 40
 

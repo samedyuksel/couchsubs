@@ -22,8 +22,9 @@ public class RealFrameRuleTests
     [InlineData("pi Settings", "Ayarlar")]
     [InlineData("R3 LOOK BEHIND", "R3 ARKANA BAK")] // "LOOK BEHIND" etiket sözlüğünde (#1362); baştaki tuş adı kalır
     [InlineData("R3 ZOOM", "R3 YAKINLAŞTIR")]
-    [InlineData("EXIT OR", "ÇIK OR")]
-    [InlineData("ADD MARKER O", "İŞARET EKLE O")]
+    [InlineData("EXIT OR", "ÇIK")]                 // tuş adı olmayan kırıntı atılır (#1809)
+    [InlineData("ADD MARKER O", "İŞARET EKLE")]
+    [InlineData("SCRUB Ri", "OVALA R1")]           // R1 simgesinin "Ri" okunuşu düzgün adıyla (#1809)
     public void LabelsAreFoundDespiteOcrCrumbs(string label, string? turkish) =>
         Assert.Equal(turkish, UiCommands.TranslateLabelLoosely(label));
 

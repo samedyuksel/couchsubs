@@ -101,8 +101,16 @@ public enum TextStyleSampler {
     }
 
     /// Türkçe kurallarıyla büyük harf (i → İ, ı → I); sistem diline bağlı değildir.
+    /// Tuş adı sözcüğü (#1809: "Ri", "(R1)") Türkçe kuralına girmez, düzgün adıyla yazılır ("R1"; "Rİ" değil).
     public static func turkishUpper(_ text: String) -> String {
-        text.uppercased(with: Locale(identifier: "tr_TR"))
+        let locale = Locale(identifier: "tr_TR")
+        return text.split(separator: " ", omittingEmptySubsequences: false).map { token in
+            let word = String(token)
+            guard word.count <= 6, let name = ButtonIcons.buttonName(word) else { return word.uppercased(with: locale) }
+            let marks = "()[]{}<>「」\"'“”‘’"
+            let open = word.prefix { marks.contains($0) }, close = word.reversed().prefix { marks.contains($0) }
+            return String(open) + name + String(close.reversed())
+        }.joined(separator: " ")
     }
 
     /// Harflerin en az %80'i büyük mü.

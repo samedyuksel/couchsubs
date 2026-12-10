@@ -89,8 +89,14 @@ public static class TextStyleSampler
     }
 
     /// <summary>Türkçe kurallarıyla büyük harf (i → İ, ı → I); yazı tanıma ve sistem diline bağlı değildir.</summary>
+    /// <remarks>Tuş adı sözcüğü (#1809: "Ri", "(R1)") Türkçe kuralına girmez, düzgün adıyla yazılır ("R1"; "Rİ" değil).</remarks>
     public static string TurkishUpper(string text) =>
-        text.Replace('i', 'İ').Replace('ı', 'I').ToUpperInvariant();
+        string.Join(' ', text.Split(' ').Select(word =>
+            word.Length <= 6 && ButtonIcons.ButtonName(word) is { } name
+                ? word[..(word.Length - word.TrimStart(ButtonMarks).Length)] + name + word[word.TrimEnd(ButtonMarks).Length..]
+                : word.Replace('i', 'İ').Replace('ı', 'I').ToUpperInvariant()));
+
+    private static readonly char[] ButtonMarks = "()[]{}<>「」\"'“”‘’".ToCharArray();
 
     /// <summary>Harflerin en az %80'i büyük mü.</summary>
     public static bool IsUpper(string text)

@@ -15,6 +15,8 @@ final class UiCommandsTests: XCTestCase {
         let withoutKeyGlyph: [Case]
         let withoutCommandGlyph: [Case]
         let translateCommand: [Case]
+        let buttonName: [Case]
+        let turkishUpper: [Case]
         let isMapScreen: [MapCase]
     }
     private struct MapCase: Decodable { let paragraphs: [String]; let expected: Bool }
@@ -29,6 +31,8 @@ final class UiCommandsTests: XCTestCase {
             ("withoutKeyGlyph", vectors.withoutKeyGlyph, { UiCommands.withoutKeyGlyph($0) }),
             ("withoutCommandGlyph", vectors.withoutCommandGlyph, { UiCommands.withoutCommandGlyph($0) }),
             ("translateCommand", vectors.translateCommand, UiCommands.translateCommand),
+            ("buttonName", vectors.buttonName, ButtonIcons.buttonName),
+            ("turkishUpper", vectors.turkishUpper, { TextStyleSampler.turkishUpper($0) }),
         ]
         for (name, cases, function) in checks {
             XCTAssertGreaterThanOrEqual(cases.count, 5, name)

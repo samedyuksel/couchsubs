@@ -232,8 +232,15 @@ object TextStyleSampler {
         return letters.count { it.isUpperCase() } >= UPPER_SHARE * letters.length
     }
 
-    /** Türkçe kurallarıyla büyük harf (i → İ, ı → I). */
-    fun upper(text: String): String = text.uppercase(turkish)
+    /**
+     * Türkçe kurallarıyla büyük harf (i → İ, ı → I). Tuş adı sözcüğü (#1809: "Ri", "(R1)") bu kurala girmez, düzgün
+     * adıyla yazılır ("R1"; "Rİ" değil).
+     */
+    fun upper(text: String): String = text.split(' ').joinToString(" ") { word ->
+        val name = if (word.length <= 6) ButtonIcons.buttonName(word) else null
+        if (name == null) word.uppercase(turkish)
+        else word.takeWhile { ButtonIcons.isBracket(it) } + name + word.takeLastWhile { ButtonIcons.isBracket(it) }
+    }
 
     /** Satırların sol kenarları hizalıysa left, ortaları hizalıysa center, sağ kenarları hizalıysa right. */
     fun align(edges: List<Pair<Double, Double>>): String {
