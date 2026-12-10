@@ -213,6 +213,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         server.ClientsChanged += OnClientsChanged;
         server.EventSent += OnSubtitleEvent;
+        server.ScreenGone += OnScreenGone;
         server.LegacyClientConnected += OnLegacyClient;
         server.TvAppVersionReported += OnTvAppVersion;
         server.PairingRequested += OnPairingRequest;
@@ -227,6 +228,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         server.ClientsChanged -= OnClientsChanged;
         server.EventSent -= OnSubtitleEvent;
+        server.ScreenGone -= OnScreenGone;
         server.LegacyClientConnected -= OnLegacyClient;
         server.TvAppVersionReported -= OnTvAppVersion;
         server.PairingRequested -= OnPairingRequest;
@@ -2823,12 +2825,26 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         };
     }
 
-    private void HideScreen()
+    /// <summary>
+    /// Özgün yazı ekrandan kalktığı için sunucu bütün "Ekranı çevir" çevirilerini kaldırdı (<see cref="SubtitleServer.ScreenGone"/>,
+    /// TV'den de kalktılar): ekran çevirisi biter, sonraki basış ekranı yeniden çevirir. Önceden sonraki basış "aynı ekran"
+    /// diye yalnız eski çevirileri kaldırıyor, iki kez basmak gerekiyordu (CS-K8SY6V; Mac/iPhone/Android aynı).
+    /// </summary>
+    private void OnScreenGone() => post(() =>
+    {
+        if (screenWork is not null || DateTime.UtcNow >= screenShownUntil) return;
+        SubtitleLog.Write(ScreenTranslateLog.TextLeft);
+        HideScreen(clearsServer: false);
+    });
+
+    /// <param name="clearsServer">false ise sunucu çevirileri zaten kaldırdı (altyazıya dokunulmaz).</param>
+    private void HideScreen(bool clearsServer = true)
     {
         StopFollowing();
         screenShownUntil = default;
         screenFingerprint = "";
         screenItems = [];
+        if (!clearsServer) return;
         server.ClearScreen();
         server.Clear();
     }

@@ -12,6 +12,8 @@ object ScreenTranslateLog {
     const val STARTED = "ekranı çevir: başladı"
     /** Çeviri sürerken ya da sonuçlar ekrandayken düğmeye yeniden basıldı: çeviriler kaldırıldı. */
     const val REMOVED = "ekranı çevir: kaldırıldı"
+    /** Özgün yazı ekrandan kalktığı için bütün çeviriler kalktı (SubtitleServer.onScreenGone); düğme yeniden "Ekranı çevir". */
+    const val TEXT_LEFT = "ekranı çevir: özgün yazı ekrandan kalktı, çeviriler kaldırıldı"
     /** Android'in okuyucusu (ML Kit yazı tanıma). */
     const val ML_KIT = "ml kit"
     /** Hata metninin en çok uzunluğu (tek satır). */

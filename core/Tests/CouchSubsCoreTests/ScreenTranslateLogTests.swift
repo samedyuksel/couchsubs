@@ -11,6 +11,7 @@ final class ScreenTranslateLogTests: XCTestCase {
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         XCTAssertEqual(ScreenTranslateLog.started, root["started"] as? String)
         XCTAssertEqual(ScreenTranslateLog.removed, root["removed"] as? String)
+        XCTAssertEqual(ScreenTranslateLog.textLeft, root["textLeft"] as? String)
         XCTAssertEqual(ScreenTranslateLog.maxMessage, root["maxMessage"] as? Int)
         for item in root["done"] as! [[String: Any]] {
             XCTAssertEqual(ScreenTranslateLog.done(items: item["items"] as! Int, milliseconds: item["ms"] as! Int,

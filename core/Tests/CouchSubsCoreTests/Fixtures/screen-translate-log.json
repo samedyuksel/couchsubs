@@ -1,6 +1,7 @@
 {
   "started": "ekranı çevir: başladı",
   "removed": "ekranı çevir: kaldırıldı",
+  "textLeft": "ekranı çevir: özgün yazı ekrandan kalktı, çeviriler kaldırıldı",
   "maxMessage": 160,
   "done": [
     { "items": 5, "ms": 1840, "reader": "vision", "line": "ekranı çevir: 5 öğe, 1840 ms (okuyucu: vision)" },

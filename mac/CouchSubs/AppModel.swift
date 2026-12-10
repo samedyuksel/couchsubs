@@ -1512,6 +1512,9 @@ final class AppModel: ObservableObject {
         server.onEvent = { [weak self] event in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.overlayReceive(event) } }
         }
+        server.onScreenGone = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.screenTextLeft() } }
+        }
     }
 
     /// Beş dakikada bir ve uygulama kapanırken havuz kuyruğu gönderilir; sunucuya ulaşılamazsa sonra yeniden denenir.
@@ -3419,11 +3422,22 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func hideScreen() {
+    /// Özgün yazı ekrandan kalktığı için sunucu bütün "Ekranı çevir" çevirilerini kaldırdı (`SubtitleServer.onScreenGone`):
+    /// ekran çevirisi biter, sonraki basış ekranı yeniden çevirir. Önceden sonraki basış "aynı ekran" diye yalnız eski
+    /// çevirileri kaldırıyor, iki kez basmak gerekiyordu (CS-K8SY6V; iPhone/Windows/Android aynı).
+    private func screenTextLeft() {
+        guard screenTask == nil, Date() < screenShownUntil else { return }
+        SubtitleLog.write(ScreenTranslateLog.textLeft)
+        hideScreen(clearsServer: false)
+    }
+
+    /// `clearsServer`: false ise sunucu çevirileri zaten kaldırdı (altyazıya dokunulmaz).
+    private func hideScreen(clearsServer: Bool = true) {
         stopFollowing()
         screenShownUntil = .distantPast
         screenFingerprint = ""
         screenItems = []
+        guard clearsServer else { return }
         server.clearScreen()
         server.clear()
     }

@@ -954,6 +954,7 @@ class TranslationService : Service() {
         subtitleServer.onEvent = { event ->
             LiveState.update { it.phoneEvent(event) }
         }
+        subtitleServer.onScreenGone = { screenTextLeft() }
         // Çeviri sürerken Ayarlar'da yazı boyu ya da rengi değişirse TV hemen yeni görünüme geçer (iPhone ile aynı).
         styleListener = settings.onStyleChanged { server?.sendStyle(settings.style) }
         // Çeviri sürerken hedef TV'ye (ya da telefona) çevrilirse altyazı hemen oraya gider (iPhone ile aynı).
@@ -1729,8 +1730,19 @@ class TranslationService : Service() {
         screenFollow = follow
     }
 
-    /** Çeviriyi durdurur, sonuçları telefondan ve TV'den kaldırır. */
-    private fun hideScreen() {
+    /**
+     * Özgün yazı ekrandan kalktığı için sunucu bütün "Ekranı çevir" çevirilerini kaldırdı ([SubtitleServer.onScreenGone], TV'den
+     * de kalktılar): ekran çevirisi biter, düğme yeniden "Ekranı çevir" olur. Önceden düğme "Çevirileri kaldır"da kalıyor,
+     * yeni ekranı çevirmek için iki kez basmak gerekiyordu (CS-K8SY6V; Mac/iPhone/Windows aynı).
+     */
+    private fun screenTextLeft() {
+        if (LiveState.status.value.screenState != LiveStatus.ScreenState.SHOWN || screenTask?.isDone == false) return
+        com.couchsubs.mobile.translation.TranslationLog.write(com.couchsubs.mobile.core.ScreenTranslateLog.TEXT_LEFT)
+        hideScreen(clearsServer = false)
+    }
+
+    /** Çeviriyi durdurur, sonuçları telefondan ve TV'den kaldırır. [clearsServer]: false ise sunucu çevirileri zaten kaldırdı. */
+    private fun hideScreen(clearsServer: Boolean = true) {
         screenGeneration.incrementAndGet()
         screenRequested.set(false)
         screenRefreshRequested.set(false)
@@ -1739,8 +1751,10 @@ class TranslationService : Service() {
         screenShownUntil = 0L
         screenTask?.cancel(true)
         screenTask = null
-        server?.clearScreen()
-        server?.clear()
+        if (clearsServer) {
+            server?.clearScreen()
+            server?.clear()
+        }
         LiveState.update { it.copy(screen = emptyList(), screenState = LiveStatus.ScreenState.IDLE) }
     }
 

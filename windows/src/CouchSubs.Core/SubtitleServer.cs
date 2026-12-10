@@ -368,6 +368,12 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     public event Action<SubtitleEvent>? EventSent;
 
+    /// <summary>
+    /// "Ekranı çevir"in bütün çevirileri özgün yazı ekrandan kalktığı için kalktı (<see cref="ScreenPresence"/>; çağıranın
+    /// iş parçacığında). Uygulama ekran çevirisini bitmiş sayar (Mac: SubtitleServer.onScreenGone, Android aynı).
+    /// </summary>
+    public event Action? ScreenGone;
+
     /// <summary>false ise altyazı olayları TV'lere gitmez (altyazı yalnız bilgisayar ekranında); OBS katmanı almaya devam eder.</summary>
     public bool SendsToTv { get; set; } = true;
 
@@ -799,7 +805,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// <summary>Ekrandaki çeviriler ve özgün yazılarının takibi (<see cref="ScreenPresence"/>).</summary>
     private readonly ScreenPresence presence = new();
     /// <summary><see cref="ScreenPresence"/>'ın kaldırma ve geri getirme kararları altyazı günlüğüne (<see cref="DropLog"/>; sınırlı, tekrarsız).</summary>
-    private readonly DropLog presenceDrops = new();
+    internal DropLog PresenceDrops { get; set; } = new();
     private (IReadOnlyList<ScreenTranslation.Item> Items, long Until)? screenShown;
     /// <summary>
     /// Her <see cref="SendScreen"/> ve <see cref="ClearScreen"/> bir üst numara verir. <c>Observe</c> değişikliği kilidin
@@ -825,8 +831,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         List<ScreenTranslation.Item>? screenChange = null;
         var regionChanges = new List<(string Id, RegionSent Sent, List<ScreenTranslation.Item> Kept)>();
         long until;
-        var flips = new List<(string Source, bool Visible)>();
+        var flips = new List<(string Source, bool Visible, string Why)>();
         long epoch;
+        var screenGone = false;
         lock (screenStyle)
         {
             epoch = screenEpoch;
@@ -835,13 +842,24 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             var regions = regionShown.ToList();
             var all = screen.Concat(regions.SelectMany(r => r.Value.Blocks)).ToList();
             if (!all.Any(ScreenPresence.Tracks) && screenVisible.Count == 0 && regionVisible.Count == 0) return;
-            var visible = presence.Visible(all, patch);
+            var visible = presence.Visible(all, patch, oneShot: screen.Count);
+            var reasons = presence.Reasons;
+            string Why(int index) => reasons.TryGetValue(index, out var why) ? why : "";
             var flags = visible.Take(screen.Count).ToList();
             var before = screenVisible.Count == 0 ? [.. screen.Select(_ => true)] : screenVisible;
             if (screen.Count > 0 && !flags.SequenceEqual(before)) screenChange = [.. screen.Where((_, i) => flags[i])];
-            // Kaldırma ya da geri getirme kararı günlüğe (DropLog): periyodik kopmalarda hangi yazının izinin kaçtığı görünsün.
-            for (var i = 0; i < screen.Count && i < before.Count; i++) if (before[i] != flags[i]) flips.Add((screen[i].Source, flags[i]));
-            screenVisible = screen.Count == 0 ? [] : flags;
+            // Kaldırma ya da geri getirme kararı günlüğe (DropLog) nedeniyle (anlık/yerleşik/çoğunluk, ilinti, iz sapması):
+            // periyodik kopmalarda hangi yazının izinin kaçtığı görünsün.
+            for (var i = 0; i < screen.Count && i < before.Count; i++) if (before[i] != flags[i]) flips.Add((screen[i].Source, flags[i], Why(i)));
+            // "Ekranı çevir"in bütün öğeleri kalktı (sayfa değişti): çeviri biter (ScreenGone), yazı geri gelse de eski çeviri
+            // dönmez; önceden sonraki basış yalnız eski çevirileri kaldırıyordu (CS-K8SY6V, Mac ile aynı).
+            screenGone = screenChange is { Count: 0 };
+            if (screenGone)
+            {
+                screenEpoch++;
+                screenShown = null;
+            }
+            screenVisible = screen.Count == 0 || screenGone ? [] : flags;
             var offset = screen.Count;
             var previous = new Dictionary<string, List<bool>>(regionVisible);
             regionVisible.Clear();
@@ -851,15 +869,25 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 offset += sent.Blocks.Count;
                 var old = previous.TryGetValue(id, out var seen) ? seen : [.. sent.Blocks.Select(_ => true)];
                 regionVisible[id] = part;
-                for (var i = 0; i < sent.Blocks.Count && i < old.Count; i++) if (old[i] != part[i]) flips.Add((sent.Blocks[i].Source, part[i]));
+                for (var i = 0; i < sent.Blocks.Count && i < old.Count; i++)
+                    if (old[i] != part[i]) flips.Add((sent.Blocks[i].Source, part[i], Why(offset - sent.Blocks.Count + i)));
                 if (!part.SequenceEqual(old)) regionChanges.Add((id, sent, [.. sent.Blocks.Where((_, i) => part[i])]));
             }
             until = screenShown?.Until ?? now;
         }
-        foreach (var (source, shown) in flips)
-            presenceDrops.Note("ScreenPresence",
-                shown ? "özgün yazı geri geldi, çeviri yeniden gösterildi" : "özgün yazının izi kaçtı, çeviri kaldırıldı", source);
-        if (screenChange is not null)
+        foreach (var (source, shown, why) in flips) PresenceDrops.Note("ScreenPresence", PresenceReason(shown, why), source);
+        if (screenGone)
+        {
+            // Kuşak kilit altında ilerletildi; arada yeni SendScreen gelmediyse kalkış gönderilir.
+            bool current;
+            lock (screenStyle) current = screenEpoch == epoch + 1;
+            if (current)
+            {
+                EmitScreen([], 1);
+                ScreenGone?.Invoke();
+            }
+        }
+        else if (screenChange is not null)
         {
             bool current;
             lock (screenStyle) current = screenEpoch == epoch;
@@ -867,6 +895,16 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         }
         foreach (var (id, sent, kept) in regionChanges)
             EmitRegion(id, kept.Count == 0 ? "" : sent.Text, sent.Box, sent.LineHeight, sent.Icons, kept.Count == 0 ? null : kept);
+    }
+
+    /// <summary>
+    /// <see cref="ScreenPresence"/> günlük satırının nedeni: "özgün yazının izi kaçtı, çeviri kaldırıldı (çoğunluk 3/3, 5 kare;
+    /// ilinti 0,12, iz sapması 3,4)" (Mac/Android aynı).
+    /// </summary>
+    internal static string PresenceReason(bool visible, string why)
+    {
+        var text = visible ? "özgün yazı geri geldi, çeviri yeniden gösterildi" : "özgün yazının izi kaçtı, çeviri kaldırıldı";
+        return why.Length == 0 ? text : $"{text} ({why})";
     }
 
     internal IReadOnlyList<ScreenTranslation.Item> Steadied(IReadOnlyList<ScreenTranslation.Item> items)

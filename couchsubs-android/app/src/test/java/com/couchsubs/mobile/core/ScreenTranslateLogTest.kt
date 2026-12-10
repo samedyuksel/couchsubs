@@ -20,6 +20,7 @@ class ScreenTranslateLogTest {
         val root = fixture()
         assertEquals(root.getString("started"), ScreenTranslateLog.STARTED)
         assertEquals(root.getString("removed"), ScreenTranslateLog.REMOVED)
+        assertEquals(root.getString("textLeft"), ScreenTranslateLog.TEXT_LEFT)
         assertEquals(root.getInt("maxMessage"), ScreenTranslateLog.MAX_MESSAGE)
         val done = root.getJSONArray("done")
         for (i in 0 until done.length()) {

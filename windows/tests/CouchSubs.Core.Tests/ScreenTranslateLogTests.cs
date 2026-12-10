@@ -16,6 +16,7 @@ public class ScreenTranslateLogTests
         var root = JsonDocument.Parse(File.ReadAllText(PackFixtures.Path("screen-translate-log.json"))).RootElement;
         Assert.Equal(root.GetProperty("started").GetString(), ScreenTranslateLog.Started);
         Assert.Equal(root.GetProperty("removed").GetString(), ScreenTranslateLog.Removed);
+        Assert.Equal(root.GetProperty("textLeft").GetString(), ScreenTranslateLog.TextLeft);
         Assert.Equal(root.GetProperty("maxMessage").GetInt32(), ScreenTranslateLog.MaxMessage);
         foreach (var item in root.GetProperty("done").EnumerateArray())
             Assert.Equal(item.GetProperty("line").GetString(), ScreenTranslateLog.Done(item.GetProperty("items").GetInt32(),

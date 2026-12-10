@@ -666,6 +666,9 @@ final class PhoneModel: ObservableObject {
         server.onEvent = { [weak self] event in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.phoneReceive(event) } }
         }
+        server.onScreenGone = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.screenTextLeft() } }
+        }
     }
 
     // MARK: - Kurulum
@@ -2735,8 +2738,18 @@ final class PhoneModel: ObservableObject {
         }
     }
 
-    /// Çeviriyi durdurur, sonuçları telefondan ve TV'den kaldırır.
-    func hideScreen() {
+    /// Özgün yazı ekrandan kalktığı için sunucu bütün "Ekranı çevir" çevirilerini kaldırdı (`SubtitleServer.onScreenGone`,
+    /// TV'den de kalktılar): ekran çevirisi biter, düğme yeniden "Ekranı çevir" olur. Önceden düğme "Çevirileri kaldır"da
+    /// kalıyor, yeni ekranı çevirmek için iki kez basmak gerekiyordu (CS-K8SY6V; Mac/Windows/Android aynı).
+    private func screenTextLeft() {
+        guard screenState == .shown, screenTask == nil else { return }
+        SubtitleLog.write(ScreenTranslateLog.textLeft)
+        hideScreen(clearsServer: false)
+    }
+
+    /// Çeviriyi durdurur, sonuçları telefondan ve TV'den kaldırır. `clearsServer`: false ise sunucu çevirileri zaten kaldırdı
+    /// (altyazıya dokunulmaz).
+    func hideScreen(clearsServer: Bool = true) {
         stopFollowing()
         guard screenState != .idle || !screenItems.isEmpty else { return }
         screenTask?.cancel()
@@ -2747,6 +2760,7 @@ final class PhoneModel: ObservableObject {
         screenShown = []
         screenShownUntil = .distantPast
         screenState = .idle
+        guard clearsServer else { return }
         server.clearScreen()
         server.clear()
     }

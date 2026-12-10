@@ -12,6 +12,12 @@ import Foundation
 /// - Kalkan yazının izi yeniden `backCorrelation`'a çıkıp `settleFrames` kare öyle kalırsa (geçiş efekti bitti) geri gelir.
 ///   İki eşik arası değişmez: titreme olmaz.
 /// - İlk izi düz (yazısız) olan öğe hemen yok sayılır: yazı okunduğu karede vardı, bu karede yok.
+/// "Ekranı çevir" (tek seferlik) öğeleri (`visible(_:oneShot:patch:)`'in ilk `oneShot` öğesi) bunlardan ayrıdır, anında
+/// kalkmaz. Karanlık sahnede soluk yazının izi ara ara düzleşiyor, geçiş efekti bir iki kare başka yazı gösteriyordu: görev
+/// brifinginde sekmeler kalkıp geri gelmiyor, haritada öğeler titriyordu (CS-K8SY6V). Bu öğeler yalnız sayfa değişince
+/// kalkar: başvuru izi yazılı görünür öğelerin çoğunluğu en az `oneShotSettleFrames` kare (~1 sn) üst üste bozuk kaldıysa,
+/// o karede izi bozuk olan bütün "Ekranı çevir" öğeleri birlikte kalkar. Çoğu yerindeyken tek öğe kalkmaz; ilk izi düz
+/// öğe hemen yok sayılmaz, yalnız bu çoğunlukla kalkar. Geri gelme otomatik alanlarla aynı.
 /// Telefon kartı, balonlar, sohbet paneli ve özgün stili olmayan öğe izlenmez (yerleri özgün yazının yeri değil).
 /// Windows (ScreenPresence.cs) ve Android (ScreenPresence.kt) aynı kuralı, aynı eşikleri kullanır; ortak deneme dosyası
 /// Fixtures/screen-presence.json.
@@ -23,6 +29,8 @@ public struct ScreenPresence: Sendable {
     public static let instantCorrelation = 0.3
     public static let backCorrelation = 0.8
     public static let settleFrames = 2
+    /// "Ekranı çevir" öğelerinin çoğunluğu bu kadar kare (~1 sn) üst üste bozuk kalmadan hiçbiri kalkmaz.
+    public static let oneShotSettleFrames = 5
     /// İzin parlaklık sapması bundan küçükse düzdür (yazı yok).
     public static let flatDeviation = 6.0
 
@@ -30,9 +38,14 @@ public struct ScreenPresence: Sendable {
         var reference: [Int]
         var visible: Bool
         var streak = 0
+        /// "Ekranı çevir" öğesinin ilk izi düz (karanlıkta soluk yazı): ilintisi ölçülemez, çoğunlukta sayılmaz.
+        var flatReference = false
     }
 
     private var entries: [String: Entry] = [:]
+    /// Son `visible` çağrısında görünürlüğü değişen öğelerin (sırasıyla) nedeni: kaldırma türü (anlık, yerleşik, çoğunluk),
+    /// ilinti ve iz sapması (günlük için; `note`).
+    public private(set) var reasons: [Int: String] = [:]
 
     public init() {}
 
@@ -62,39 +75,104 @@ public struct ScreenPresence: Sendable {
         return abs(sab / (saa * sbb).squareRoot())
     }
 
-    static func flat(_ a: [Int]) -> Bool {
-        guard !a.isEmpty else { return true }
+    /// İzin parlaklık sapması (standart sapma).
+    static func deviation(_ a: [Int]) -> Double {
+        guard !a.isEmpty else { return 0 }
         let n = Double(a.count), m = Double(a.reduce(0, +)) / n
-        return (a.reduce(0.0) { $0 + (Double($1) - m) * (Double($1) - m) } / n).squareRoot() < flatDeviation
+        return (a.reduce(0.0) { $0 + (Double($1) - m) * (Double($1) - m) } / n).squareRoot()
+    }
+
+    static func flat(_ a: [Int]) -> Bool {
+        a.isEmpty || deviation(a) < flatDeviation
+    }
+
+    /// Günlük notu: "çoğunluk 3/3, 5 kare; ilinti 0,12, iz sapması 3,4" (Windows ve Android aynı biçim).
+    public static func note(kind: String?, score: Double?, deviation: Double) -> String {
+        func number(_ v: Double, _ format: String) -> String {
+            String(format: format, v).replacingOccurrences(of: ".", with: ",")
+        }
+        let measured = "ilinti \(score.map { number($0, "%.2f") } ?? "yok"), iz sapması \(number(deviation, "%.1f"))"
+        return kind.map { "\($0); \(measured)" } ?? measured
     }
 
     /// Bu karede görünür olan öğeler. `patch`: öğenin kutusunun bu karedeki izi (`cols` x `rows` parlaklık, satır satır);
     /// kutu karenin dışındaysa nil (öğe görünür kalır). Önceki karelerde izlenip artık listede olmayan öğeler unutulur.
-    public mutating func visible(_ items: [ScreenTranslation.Item], patch: (TextBox) -> [Int]?) -> [Bool] {
+    /// `oneShot`: listenin başındaki bu kadar öğe "Ekranı çevir" sonucudur (anında kalkmaz, çoğunlukla kalkar).
+    public mutating func visible(_ items: [ScreenTranslation.Item], oneShot: Int = 0, patch: (TextBox) -> [Int]?) -> [Bool] {
+        struct Look {
+            var key: String
+            var entry: Entry
+            var score: Double?
+            var deviation: Double
+            var bad: Bool
+        }
         var kept: [String: Entry] = [:]
-        let result = items.map { item -> Bool in
-            guard Self.tracks(item) else { return true }
+        var looks: [Look?] = []
+        var result: [Bool] = []
+        reasons = [:]
+        // 1. Her öğenin izi ölçülür, bozuk (ya da geri gelen) kare sayısı güncellenir.
+        for (index, item) in items.enumerated() {
+            guard Self.tracks(item) else {
+                looks.append(nil)
+                result.append(true)
+                continue
+            }
             let key = Self.key(item)
             guard let now = patch(item.box) else {
                 if let entry = entries[key] { kept[key] = entry }
-                return entries[key]?.visible ?? true
+                looks.append(nil)
+                result.append(entries[key]?.visible ?? true)
+                continue
             }
             guard var entry = kept[key] ?? entries[key] else {
-                let entry = Entry(reference: now, visible: !Self.flat(now))
+                let flat = Self.flat(now)
+                let entry = Entry(reference: now, visible: index < oneShot || !flat, flatReference: index < oneShot && flat)
                 kept[key] = entry
-                return entry.visible
+                looks.append(nil)
+                result.append(entry.visible)
+                continue
             }
-            let score = Self.correlation(entry.reference, now) ?? 0
+            let measured = Self.correlation(entry.reference, now)
+            let score = measured ?? 0
             let flips = entry.visible ? score < Self.goneCorrelation : score >= Self.backCorrelation
             entry.streak = flips ? entry.streak + 1 : 0
-            // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
-            let instant = entry.visible && score < Self.instantCorrelation
-            if instant || entry.streak >= Self.settleFrames {
-                entry.visible.toggle()
-                entry.streak = 0
-            }
             kept[key] = entry
-            return entry.visible
+            looks.append(Look(key: key, entry: entry, score: measured, deviation: Self.deviation(now),
+                              bad: entry.visible && score < Self.goneCorrelation))
+            result.append(entry.visible)
+        }
+        // 2. "Ekranı çevir": başvuru izi yazılı görünür öğelerin çoğunluğu ~1 sn bozuk kaldıysa sayfa değişti.
+        var voters = 0, settled = 0
+        for index in 0..<min(oneShot, looks.count) {
+            guard let look = looks[index], look.entry.visible, !look.entry.flatReference else { continue }
+            voters += 1
+            if look.bad && look.entry.streak >= Self.oneShotSettleFrames { settled += 1 }
+        }
+        let pageGone = voters > 0 && settled * 2 > voters
+        // 3. Kararlar.
+        for index in looks.indices {
+            guard var look = looks[index] else { continue }
+            var kind: String?
+            if look.entry.visible {
+                if index < oneShot {
+                    guard pageGone, look.bad else { continue }
+                    kind = "çoğunluk \(settled)/\(voters), \(look.entry.streak) kare"
+                } else if (look.score ?? 0) < Self.instantCorrelation {
+                    // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
+                    kind = "anlık"
+                } else if look.entry.streak >= Self.settleFrames {
+                    kind = "yerleşik, \(look.entry.streak) kare"
+                } else {
+                    continue
+                }
+            } else if look.entry.streak < Self.settleFrames {
+                continue
+            }
+            look.entry.visible.toggle()
+            look.entry.streak = 0
+            kept[look.key] = look.entry
+            result[index] = look.entry.visible
+            reasons[index] = Self.note(kind: kind, score: look.score, deviation: look.deviation)
         }
         entries = kept
         return result
@@ -118,5 +196,6 @@ public struct ScreenPresence: Sendable {
 
     public mutating func reset() {
         entries = [:]
+        reasons = [:]
     }
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+
 namespace CouchSubs.Core;
 
 /// <summary>
@@ -8,7 +10,10 @@ namespace CouchSubs.Core;
 /// görüldüğü izle karşılaştırılır (Pearson ilintisinin büyüklüğü; seçim gezince ters dönen renk aynı yazıdır). İz düzleşti
 /// ya da ilinti <see cref="InstantCorrelation"/>'ın altında: çeviri aynı karede kalkar. <see cref="GoneCorrelation"/>'ın altında
 /// <see cref="SettleFrames"/> kare kalırsa da kalkar; <see cref="BackCorrelation"/>'a <see cref="SettleFrames"/> kare çıkarsa geri
-/// gelir. İlk izi düz öğe hemen yok sayılır. Telefon kartı, balonlar, sohbet paneli ve özgün stili olmayan öğe izlenmez.
+/// gelir. İlk izi düz öğe hemen yok sayılır. "Ekranı çevir" (tek seferlik) öğeleri anında kalkmaz (CS-K8SY6V): başvuru izi
+/// yazılı görünür öğelerin çoğunluğu en az <see cref="OneShotSettleFrames"/> kare (~1 sn) bozuk kaldıysa o karede izi bozuk
+/// olan bütün "Ekranı çevir" öğeleri birlikte kalkar; çoğu yerindeyken tek öğe kalkmaz, ilk izi düz öğe yalnız bu çoğunlukla
+/// kalkar. Telefon kartı, balonlar, sohbet paneli ve özgün stili olmayan öğe izlenmez.
 /// Ortak deneme dosyası core/Tests/CouchSubsCoreTests/Fixtures/screen-presence.json.
 /// </summary>
 public sealed class ScreenPresence
@@ -19,16 +24,30 @@ public sealed class ScreenPresence
     public const double InstantCorrelation = 0.3;
     public const double BackCorrelation = 0.8;
     public const int SettleFrames = 2;
+    /// <summary>"Ekranı çevir" öğelerinin çoğunluğu bu kadar kare (~1 sn) üst üste bozuk kalmadan hiçbiri kalkmaz.</summary>
+    public const int OneShotSettleFrames = 5;
     public const double FlatDeviation = 6.0;
+    /// <summary>Bir hücreden en çok bu kadar x bu kadar piksel örneklenir (büyük kutuda maliyet sınırı).</summary>
+    private const int CellSamples = 8;
 
-    private sealed class Entry(int[] reference, bool visible)
+    private sealed class Entry(int[] reference, bool visible, bool flatReference)
     {
         internal int[] Reference { get; } = reference;
         internal bool Visible { get; set; } = visible;
         internal int Streak { get; set; }
+        /// <summary>"Ekranı çevir" öğesinin ilk izi düz: ilintisi ölçülemez, çoğunlukta sayılmaz.</summary>
+        internal bool FlatReference { get; } = flatReference;
     }
 
+    private sealed record Look(string Key, Entry Entry, double? Score, double Deviation, bool Bad);
+
     private Dictionary<string, Entry> entries = [];
+
+    /// <summary>
+    /// Son <see cref="Visible"/> çağrısında görünürlüğü değişen öğelerin (sırasıyla) nedeni: kaldırma türü (anlık, yerleşik,
+    /// çoğunluk), ilinti ve iz sapması (günlük için; <see cref="Note"/>).
+    /// </summary>
+    public IReadOnlyDictionary<int, string> Reasons { get; private set; } = new Dictionary<int, string>();
 
     public static bool Tracks(ScreenTranslation.Item item) => item.Look is not null && ScreenFit.TakesPart(item) && item.Panel is null;
 
@@ -54,60 +73,113 @@ public sealed class ScreenPresence
         return Math.Abs(sab / Math.Sqrt(saa * sbb));
     }
 
-    private static bool Flat(IReadOnlyList<int> a)
+    /// <summary>İzin parlaklık sapması (standart sapma).</summary>
+    internal static double Deviation(IReadOnlyList<int> a)
     {
-        if (a.Count == 0) return true;
+        if (a.Count == 0) return 0;
         double n = a.Count, m = a.Sum() / n;
-        return Math.Sqrt(a.Sum(v => (v - m) * (v - m)) / n) < FlatDeviation;
+        return Math.Sqrt(a.Sum(v => (v - m) * (v - m)) / n);
+    }
+
+    private static bool Flat(IReadOnlyList<int> a) => a.Count == 0 || Deviation(a) < FlatDeviation;
+
+    /// <summary>Günlük notu: "çoğunluk 3/3, 5 kare; ilinti 0,12, iz sapması 3,4" (Mac/Android aynı biçim).</summary>
+    public static string Note(string? kind, double? score, double deviation)
+    {
+        static string Number(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture).Replace('.', ',');
+        var measured = $"ilinti {(score is { } s ? Number(s, "0.00") : "yok")}, iz sapması {Number(deviation, "0.0")}";
+        return kind is null ? measured : $"{kind}; {measured}";
     }
 
     /// <summary>
     /// Bu karede görünür olan öğeler. <paramref name="patch"/>: öğenin kutusunun bu karedeki izi (null: kutu karenin dışında,
-    /// öğe görünür kalır). Listede olmayan öğeler unutulur.
+    /// öğe görünür kalır). Listede olmayan öğeler unutulur. <paramref name="oneShot"/>: listenin başındaki bu kadar öğe
+    /// "Ekranı çevir" sonucudur (anında kalkmaz, çoğunlukla kalkar).
     /// </summary>
-    public IReadOnlyList<bool> Visible(IReadOnlyList<ScreenTranslation.Item> items, Func<TextBox, IReadOnlyList<int>?> patch)
+    public IReadOnlyList<bool> Visible(IReadOnlyList<ScreenTranslation.Item> items, Func<TextBox, IReadOnlyList<int>?> patch,
+                                       int oneShot = 0)
     {
         var kept = new Dictionary<string, Entry>();
+        var looks = new List<Look?>(items.Count);
         var result = new List<bool>(items.Count);
-        foreach (var item in items)
+        var reasons = new Dictionary<int, string>();
+        // 1. Her öğenin izi ölçülür, bozuk (ya da geri gelen) kare sayısı güncellenir.
+        for (var index = 0; index < items.Count; index++)
         {
-            if (!Tracks(item)) { result.Add(true); continue; }
+            var item = items[index];
+            if (!Tracks(item)) { looks.Add(null); result.Add(true); continue; }
             var key = Key(item);
             var now = patch(item.Box);
             if (now is null)
             {
                 if (entries.TryGetValue(key, out var old)) kept[key] = old;
+                looks.Add(null);
                 result.Add(old?.Visible ?? true);
                 continue;
             }
             if (!kept.TryGetValue(key, out var entry) && !entries.TryGetValue(key, out entry))
             {
-                entry = new Entry([.. now], !Flat(now));
+                var flat = Flat(now);
+                entry = new Entry([.. now], index < oneShot || !flat, index < oneShot && flat);
                 kept[key] = entry;
+                looks.Add(null);
                 result.Add(entry.Visible);
                 continue;
             }
-            var score = Correlation(entry.Reference, now) ?? 0;
+            var measured = Correlation(entry.Reference, now);
+            var score = measured ?? 0;
             var flips = entry.Visible ? score < GoneCorrelation : score >= BackCorrelation;
             entry.Streak = flips ? entry.Streak + 1 : 0;
-            // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
-            var instant = entry.Visible && score < InstantCorrelation;
-            if (instant || entry.Streak >= SettleFrames)
-            {
-                entry.Visible = !entry.Visible;
-                entry.Streak = 0;
-            }
             kept[key] = entry;
+            looks.Add(new Look(key, entry, measured, Deviation(now), entry.Visible && score < GoneCorrelation));
             result.Add(entry.Visible);
         }
+        // 2. "Ekranı çevir": başvuru izi yazılı görünür öğelerin çoğunluğu ~1 sn bozuk kaldıysa sayfa değişti.
+        int voters = 0, settled = 0;
+        for (var index = 0; index < Math.Min(oneShot, looks.Count); index++)
+        {
+            if (looks[index] is not { } look || !look.Entry.Visible || look.Entry.FlatReference) continue;
+            voters++;
+            if (look.Bad && look.Entry.Streak >= OneShotSettleFrames) settled++;
+        }
+        var pageGone = voters > 0 && settled * 2 > voters;
+        // 3. Kararlar.
+        for (var index = 0; index < looks.Count; index++)
+        {
+            if (looks[index] is not { } look) continue;
+            var entry = look.Entry;
+            string? kind = null;
+            if (entry.Visible)
+            {
+                if (index < oneShot)
+                {
+                    if (!pageGone || !look.Bad) continue;
+                    kind = $"çoğunluk {settled}/{voters}, {entry.Streak} kare";
+                }
+                // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
+                else if ((look.Score ?? 0) < InstantCorrelation) kind = "anlık";
+                else if (entry.Streak >= SettleFrames) kind = $"yerleşik, {entry.Streak} kare";
+                else continue;
+            }
+            else if (entry.Streak < SettleFrames) continue;
+            entry.Visible = !entry.Visible;
+            entry.Streak = 0;
+            result[index] = entry.Visible;
+            reasons[index] = Note(kind, look.Score, look.Deviation);
+        }
         entries = kept;
+        Reasons = reasons;
         return result;
     }
 
     /// <summary>Öğenin özgün yazısı kalktı mı (son karede yok sayıldı).</summary>
     public bool Hidden(ScreenTranslation.Item item) => Tracks(item) && entries.TryGetValue(Key(item), out var entry) && !entry.Visible;
 
-    /// <summary>Kutunun izi: kutu <see cref="Cols"/> x <see cref="Rows"/> ızgaraya bölünür, her hücrenin ortasının parlaklığı.</summary>
+    /// <summary>
+    /// Kutunun izi: kutu <see cref="Cols"/> x <see cref="Rows"/> ızgaraya bölünür, her hücrenin ortalama parlaklığı (Mac'teki
+    /// küçültmeyle aynı; hücrenin tek orta pikseli ince yazıyı ıskalayıp izi düz gösteriyordu). Büyük hücrede en çok
+    /// <see cref="CellSamples"/> x <see cref="CellSamples"/> piksel örneklenir.
+    /// </summary>
     public static IReadOnlyList<int>? Patch(Frame frame, TextBox box)
     {
         if (!frame.IsConsistent || frame.Width == 0 || frame.Height == 0) return null;
@@ -115,16 +187,40 @@ public sealed class ScreenPresence
         double w = (box.Right - box.Left) * frame.Width, h = (box.Bottom - box.Top) * frame.Height;
         if (w < 2 || h < 2) return null;
         var values = new int[Cols * Rows];
+        Func<int, int, int> luma = (x, y) =>
+        {
+            var p = (y * frame.Stride) + (x * 4);
+            return ((frame.Pixels[p + 2] * 299) + (frame.Pixels[p + 1] * 587) + (frame.Pixels[p] * 114)) / 1000;
+        };
         for (var r = 0; r < Rows; r++)
             for (var c = 0; c < Cols; c++)
-            {
-                var x = Math.Clamp((int)(x0 + ((c + 0.5) * w / Cols)), 0, frame.Width - 1);
-                var y = Math.Clamp((int)(y0 + ((r + 0.5) * h / Rows)), 0, frame.Height - 1);
-                var p = (y * frame.Stride) + (x * 4);
-                values[(r * Cols) + c] = ((frame.Pixels[p + 2] * 299) + (frame.Pixels[p + 1] * 587) + (frame.Pixels[p] * 114)) / 1000;
-            }
+                values[(r * Cols) + c] = Cell(x0 + (c * w / Cols), y0 + (r * h / Rows), w / Cols, h / Rows, frame.Width, frame.Height, luma);
         return values;
     }
 
-    public void Reset() => entries = [];
+    /// <summary>
+    /// Hücrenin (sol üst <paramref name="left"/>, <paramref name="top"/>; boyu <paramref name="width"/> x
+    /// <paramref name="height"/> piksel) ortalama parlaklığı: hücre en çok <see cref="CellSamples"/> x <see cref="CellSamples"/>
+    /// eşit aralıklı noktadan örneklenir (Android ScreenPresence.cell aynı).
+    /// </summary>
+    internal static int Cell(double left, double top, double width, double height, int frameWidth, int frameHeight, Func<int, int, int> luma)
+    {
+        var nx = Math.Clamp((int)Math.Ceiling(width), 1, CellSamples);
+        var ny = Math.Clamp((int)Math.Ceiling(height), 1, CellSamples);
+        long sum = 0;
+        for (var j = 0; j < ny; j++)
+            for (var i = 0; i < nx; i++)
+            {
+                var x = Math.Clamp((int)(left + ((i + 0.5) * width / nx)), 0, frameWidth - 1);
+                var y = Math.Clamp((int)(top + ((j + 0.5) * height / ny)), 0, frameHeight - 1);
+                sum += luma(x, y);
+            }
+        return (int)(sum / (nx * ny));
+    }
+
+    public void Reset()
+    {
+        entries = [];
+        Reasons = new Dictionary<int, string>();
+    }
 }

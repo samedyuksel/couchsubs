@@ -17,6 +17,8 @@ public static partial class ScreenTranslateLog
     public const string Started = "ekranı çevir: başladı";
     /// <summary>Çeviri sürerken ya da sonuçlar ekrandayken tuşa yeniden basıldı: çeviriler kaldırıldı.</summary>
     public const string Removed = "ekranı çevir: kaldırıldı";
+    /// <summary>Özgün yazı ekrandan kalktığı için bütün çeviriler kalktı (SubtitleServer.ScreenGone); düğme yeniden "Ekranı çevir".</summary>
+    public const string TextLeft = "ekranı çevir: özgün yazı ekrandan kalktı, çeviriler kaldırıldı";
     /// <summary>Hata metninin en çok uzunluğu (tek satır).</summary>
     public const int MaxMessage = 160;
 

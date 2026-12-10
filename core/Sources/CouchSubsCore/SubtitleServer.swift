@@ -372,6 +372,10 @@ public final class SubtitleServer: @unchecked Sendable {
     /// bekçisini yeniler (uygulama arka plandaysa öne getirilir).
     public var onTVStale: (@Sendable () -> Void)?
 
+    /// "Ekranı çevir"in bütün çevirileri özgün yazı ekrandan kalktığı için kalktı (`ScreenPresence`; çağıranın iş
+    /// parçacığında). Uygulama ekran çevirisini bitmiş sayar, düğme yeniden "Ekranı çevir" olur (Windows/Android aynı).
+    public var onScreenGone: (@Sendable () -> Void)?
+
     /// TV bağlantısı kopunca uygulamanın "Yeniden bağlanılıyor…" dediği en uzun süre; sonra "TV uygulaması bekleniyor"a
     /// döner (Windows ve Android ile aynı).
     public static let reconnectingFor: Duration = .seconds(60)
@@ -910,7 +914,7 @@ public final class SubtitleServer: @unchecked Sendable {
     /// Ekrandaki çeviriler ve özgün yazılarının takibi (`ScreenPresence`): yazı kalkınca çevirisi de aynı karede kalkar.
     private var presence = ScreenPresence()
     /// `ScreenPresence`'ın kaldırma ve geri getirme kararları altyazı günlüğüne (`DropLog`; sınırlı, tekrarsız).
-    private let presenceDrops = DropLog()
+    var presenceDrops = DropLog()
     private var screenShown: (items: [ScreenTranslation.Item], until: Int)?
     /// Her `sendScreen` ve `clearScreen` bir üst numara verir. `observe` değişikliği kilidin dışında gönderir; arada çeviri
     /// kaldırıldıysa eski öğeler yeniden gönderilmez (kaldırılan çeviri TV'de geri çiziliyordu, #1182).
@@ -941,19 +945,29 @@ public final class SubtitleServer: @unchecked Sendable {
             screenStyleGuard.unlock()
             return
         }
-        let visible = presence.visible(all, patch: patch)
+        let visible = presence.visible(all, oneShot: screen.count, patch: patch)
+        let reasons = presence.reasons
         var screenChange: [ScreenTranslation.Item]?
         let screenFlags = Array(visible.prefix(screen.count))
         let screenBefore = screenVisible.isEmpty ? screen.map { _ in true } : screenVisible
         if screenFlags != screenBefore, !screen.isEmpty {
             screenChange = zip(screen, screenFlags).filter(\.1).map(\.0)
         }
-        // Kaldırma ya da geri getirme kararı günlüğe (`DropLog`): periyodik kopmalarda hangi yazının izinin kaçtığı görünsün.
-        var flips: [(source: String, visible: Bool)] = []
+        // Kaldırma ya da geri getirme kararı günlüğe (`DropLog`) nedeniyle (anlık/yerleşik/çoğunluk, ilinti, iz sapması):
+        // periyodik kopmalarda hangi yazının izinin kaçtığı görünsün.
+        var flips: [(source: String, visible: Bool, why: String)] = []
         for (index, item) in screen.enumerated() where index < screenBefore.count && screenBefore[index] != screenFlags[index] {
-            flips.append((item.source, screenFlags[index]))
+            flips.append((item.source, screenFlags[index], reasons[index] ?? ""))
         }
-        screenVisible = screen.isEmpty ? [] : screenFlags
+        // "Ekranı çevir"in bütün öğeleri kalktı (sayfa değişti): çeviri biter, düğme yeniden "Ekranı çevir" olur
+        // (`onScreenGone`); yazı geri gelse de eski çeviri dönmez. Önceden düğme "Çevirileri kaldır"da kalıyor, kullanıcı
+        // iki kez basmak zorunda kalıyordu (CS-K8SY6V).
+        let screenGone = screenChange?.isEmpty == true
+        if screenGone {
+            screenEpoch += 1
+            screenShown = nil
+        }
+        screenVisible = screen.isEmpty || screenGone ? [] : screenFlags
         var regionChanges: [(String, String, TextBox?, Double?, [IconPlacement]?, [ScreenTranslation.Item])] = []
         var offset = screen.count
         var flagsById: [String: [Bool]] = [:]
@@ -964,7 +978,7 @@ public final class SubtitleServer: @unchecked Sendable {
             flagsById[id] = flags
             let before = regionVisible[id] ?? blocks.map { _ in true }
             for (index, block) in blocks.enumerated() where index < before.count && before[index] != flags[index] {
-                flips.append((block.source, flags[index]))
+                flips.append((block.source, flags[index], reasons[offset - blocks.count + index] ?? ""))
             }
             if flags != before {
                 let kept = zip(blocks, flags).filter(\.1).map(\.0)
@@ -975,16 +989,28 @@ public final class SubtitleServer: @unchecked Sendable {
         let until = screenShown?.until ?? now
         screenStyleGuard.unlock()
         for flip in flips {
-            presenceDrops.note("ScreenPresence", flip.visible ? "özgün yazı geri geldi, çeviri yeniden gösterildi"
-                               : "özgün yazının izi kaçtı, çeviri kaldırıldı", flip.source)
+            presenceDrops.note("ScreenPresence", Self.presenceReason(visible: flip.visible, why: flip.why), flip.source)
         }
-        if let screenChange, screenStyleGuard.withLock({ screenEpoch == epoch }) {
+        if screenGone {
+            // Sunucu kuşağı kilit altında ilerletildi; arada yeni `sendScreen` gelmediyse kalkış gönderilir.
+            if screenStyleGuard.withLock({ screenEpoch == epoch + 1 }) {
+                emitScreen([], durationMs: 1)
+                onScreenGone?()
+            }
+        } else if let screenChange, screenStyleGuard.withLock({ screenEpoch == epoch }) {
             emitScreen(screenChange, durationMs: max(1, until - now))
         }
         for change in regionChanges {
             emitRegion(id: change.0, text: change.1, box: change.2, lineHeight: change.3, icons: change.4,
                        blocks: change.5.isEmpty ? nil : change.5)
         }
+    }
+
+    /// `ScreenPresence` günlük satırının nedeni: "özgün yazının izi kaçtı, çeviri kaldırıldı (çoğunluk 3/3, 5 kare; ilinti
+    /// 0,12, iz sapması 3,4)" (Windows/Android aynı).
+    static func presenceReason(visible: Bool, why: String) -> String {
+        let base = visible ? "özgün yazı geri geldi, çeviri yeniden gösterildi" : "özgün yazının izi kaçtı, çeviri kaldırıldı"
+        return why.isEmpty ? base : "\(base) (\(why))"
     }
 
     func steadied(_ items: [ScreenTranslation.Item]) -> [ScreenTranslation.Item] {

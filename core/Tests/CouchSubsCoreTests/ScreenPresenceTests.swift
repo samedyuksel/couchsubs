@@ -26,9 +26,10 @@ final class ScreenPresenceTests: XCTestCase {
                 Self.item(entry["source"] as! String, tracked: entry["tracked"] as! Bool, left: 0.1 + 0.25 * Double(i))
             }
             var presence = ScreenPresence()
+            let oneShot = vector["oneShot"] as? Int ?? 0
             for (f, frame) in (vector["frames"] as! [[String: Any]]).enumerated() {
                 let patches = frame["patches"] as! [Any]
-                let got = presence.visible(items) { box in
+                let got = presence.visible(items, oneShot: oneShot) { box in
                     let index = items.firstIndex { $0.box == box }!
                     return patches[index] as? [Int]
                 }
@@ -37,24 +38,73 @@ final class ScreenPresenceTests: XCTestCase {
         }
     }
 
-    /// Sunucu: özgün yazısı kalkan öğe TV'ye giden `screen` olayından aynı karede düşer, geri gelince döner.
-    func testServerDropsTranslationWhoseTextLeft() {
+    static let text = (0..<(ScreenPresence.cols * ScreenPresence.rows)).map { $0 % 5 == 0 ? 230 : 30 }
+    static let other = (0..<(ScreenPresence.cols * ScreenPresence.rows)).map { $0 % 7 < 2 ? 230 : 30 }
+    static let flat = [Int](repeating: 30, count: text.count)
+
+    /// Sunucu: "Ekranı çevir" öğeleri tek öğenin izi kaçınca kalkmaz (çoğu yerinde); çoğunluk ~1 sn bozuk kalınca bozuk
+    /// olanlar aynı karede düşer, geri gelince döner (CS-K8SY6V). Günlük satırı nedeni taşır.
+    func testServerDropsScreenTranslationsOnlyWithTheMajority() {
+        var lines: [String] = []
         let server = SubtitleServer(port: 0)
+        server.presenceDrops = DropLog(sink: { lines.append($0) })
         var events: [[ScreenTranslation.Item]] = []
         server.onEvent = { event in if case let .screen(_, _, items) = event { events.append(items) } }
-        let items = [Self.item("MAP", tracked: true), Self.item("BRIEF", tracked: true, left: 0.4)]
+        let items = [Self.item("MAP", tracked: true), Self.item("BRIEF", tracked: true, left: 0.4),
+                     Self.item("EXIT", tracked: true, left: 0.7)]
         server.sendScreen(items, durationMs: 10_000)
-        let text = (0..<(ScreenPresence.cols * ScreenPresence.rows)).map { $0 % 5 == 0 ? 230 : 30 }
-        let flat = [Int](repeating: 30, count: text.count)
-        server.observe { _ in text }
+        server.observe { _ in Self.text }
         XCTAssertEqual(events.count, 1)
-        server.observe { box in box.left < 0.3 ? flat : text }
-        XCTAssertEqual(events.last?.map(\.source), ["BRIEF"])
-        // Aynı çeviriler yeniden gönderilse de (süre uzatma) kalkan öğe dönmez.
+        // Yalnız MAP'in izi kaçtı (karanlıkta düz): kalmaz.
+        for _ in 0..<8 { server.observe { box in box.left < 0.3 ? Self.flat : Self.text } }
+        XCTAssertEqual(events.count, 1)
+        // MAP ve BRIEF bozuk: dördüncü karede hâlâ yerinde, beşinci karede ikisi birlikte kalkar.
+        for _ in 0..<4 { server.observe { box in box.left < 0.6 ? Self.other : Self.text } }
+        XCTAssertEqual(events.count, 1)
+        server.observe { box in box.left < 0.6 ? Self.other : Self.text }
+        XCTAssertEqual(events.last?.map(\.source), ["EXIT"])
+        XCTAssertTrue(lines.contains { $0.contains("çoğunluk 2/3, 5 kare; ilinti") && $0.contains("iz sapması") }, "\(lines)")
+        // Aynı çeviriler yeniden gönderilse de (süre uzatma) kalkan öğe dönmez; yazı geri gelince döner.
         server.sendScreen(items, durationMs: 10_000)
-        XCTAssertEqual(events.last?.map(\.source), ["BRIEF"])
-        server.observe { _ in text }
-        server.observe { _ in text }
-        XCTAssertEqual(events.last?.map(\.source), ["MAP", "BRIEF"])
+        XCTAssertEqual(events.last?.map(\.source), ["EXIT"])
+        server.observe { _ in Self.text }
+        server.observe { _ in Self.text }
+        XCTAssertEqual(events.last?.map(\.source), ["MAP", "BRIEF", "EXIT"])
+    }
+
+    /// Bütün "Ekranı çevir" öğeleri kalkınca çeviri biter: `onScreenGone` bir kez çağrılır, yazı geri gelse de eski çeviri
+    /// dönmez (düğme yeniden "Ekranı çevir"; CS-K8SY6V).
+    func testServerEndsScreenTranslationWhenEveryItemLeft() {
+        let server = SubtitleServer(port: 0)
+        var events: [[ScreenTranslation.Item]] = []
+        var gone = 0
+        server.onEvent = { event in if case let .screen(_, _, items) = event { events.append(items) } }
+        server.onScreenGone = { gone += 1 }
+        server.sendScreen([Self.item("MAP", tracked: true), Self.item("BRIEF", tracked: true, left: 0.4)], durationMs: 10_000)
+        server.observe { _ in Self.text }
+        for _ in 0..<ScreenPresence.oneShotSettleFrames { server.observe { _ in Self.other } }
+        XCTAssertEqual(events.last?.map(\.source), [])
+        XCTAssertEqual(gone, 1)
+        for _ in 0..<4 { server.observe { _ in Self.text } }
+        XCTAssertEqual(events.last?.map(\.source), [])
+        XCTAssertEqual(gone, 1)
+    }
+
+    /// Ek alan blokları (otomatik ekran yazısı) eskisi gibi: yazı kalkınca aynı karede düşer.
+    func testServerDropsRegionBlockOnTheSameFrame() {
+        let server = SubtitleServer(port: 0)
+        var regions: [[ScreenTranslation.Item]] = []
+        server.onEvent = { event in if case let .screenText(_, items) = event { regions.append(items) } }
+        let blocks = [Self.item("MAP", tracked: true), Self.item("BRIEF", tracked: true, left: 0.4)]
+        server.sendRegion(id: "auto-1", text: "TR", box: nil, lineHeight: nil, icons: nil, blocks: blocks)
+        server.observe { _ in Self.text }
+        server.observe { box in box.left < 0.3 ? Self.flat : Self.text }
+        XCTAssertEqual(regions.last?.map(\.source), ["BRIEF"])
+    }
+
+    func testNoteFormat() {
+        XCTAssertEqual(ScreenPresence.note(kind: "çoğunluk 2/3, 5 kare", score: 0.123, deviation: 3.44),
+                       "çoğunluk 2/3, 5 kare; ilinti 0,12, iz sapması 3,4")
+        XCTAssertEqual(ScreenPresence.note(kind: nil, score: nil, deviation: 0), "ilinti yok, iz sapması 0,0")
     }
 }

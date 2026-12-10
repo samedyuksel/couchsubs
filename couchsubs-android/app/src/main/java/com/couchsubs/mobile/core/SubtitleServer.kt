@@ -603,6 +603,12 @@ class SubtitleServer(
     /** Altyazı ve temizleme olayları gönderildiği anda buraya da verilir (telefon ekranındaki görünüm için). */
     @Volatile var onEvent: ((SubtitleEvent) -> Unit)? = null
 
+    /**
+     * "Ekranı çevir"in bütün çevirileri özgün yazı ekrandan kalktığı için kalktı ([ScreenPresence]; çağıranın iş
+     * parçacığında). Uygulama ekran çevirisini bitmiş sayar, düğme yeniden "Ekranı çevir" olur (Mac/Windows aynı).
+     */
+    @Volatile var onScreenGone: (() -> Unit)? = null
+
     /** false ise altyazı olayları TV'lere gitmez (altyazı yalnız telefon ekranında). */
     @Volatile var sendsToTv: Boolean = true
     /** "Konuşan adını renklendir": altyazı olayına konuşanların renkleri eklenir (`speakerNames`). */
@@ -855,7 +861,7 @@ class SubtitleServer(
     /** Ekrandaki çeviriler ve özgün yazılarının takibi ([ScreenPresence]). */
     private val presence = ScreenPresence()
     /** [ScreenPresence]'ın kaldırma ve geri getirme kararları altyazı günlüğüne ([DropLog]; sınırlı, tekrarsız). */
-    private val presenceDrops = DropLog()
+    internal var presenceDrops = DropLog()
     private var screenShown: Pair<List<ScreenTranslation.Item>, Long>? = null
     /**
      * Her [sendScreen] ve [clearScreen] bir üst numara verir. [observe] değişikliği kilidin dışında gönderir; arada
@@ -880,8 +886,9 @@ class SubtitleServer(
         var screenChange: List<ScreenTranslation.Item>? = null
         val regionChanges = mutableListOf<Triple<String, RegionSent, List<ScreenTranslation.Item>>>()
         var until = now
-        val flips = mutableListOf<Pair<String, Boolean>>()
+        val flips = mutableListOf<Triple<String, Boolean, String>>()
         var epoch = 0L
+        var screenGone = false
         synchronized(screenStyle) {
             epoch = screenEpoch
             screenShown?.let { if (it.second <= now) screenShown = null }
@@ -889,13 +896,24 @@ class SubtitleServer(
             val regions = regionShown.entries.map { it.key to it.value }
             val all = screen + regions.flatMap { it.second.blocks }
             if (all.none { ScreenPresence.tracks(it) } && screenVisible.isEmpty() && regionVisible.isEmpty()) return
-            val visible = presence.visible(all, patch)
+            val visible = presence.visible(all, screen.size, patch)
+            val reasons = presence.reasons
             val flags = visible.take(screen.size)
             val before = if (screenVisible.isEmpty()) screen.map { true } else screenVisible
             if (screen.isNotEmpty() && flags != before) screenChange = screen.filterIndexed { i, _ -> flags[i] }
-            // Kaldırma ya da geri getirme kararı günlüğe ([DropLog]): periyodik kopmalarda hangi yazının izinin kaçtığı görünsün.
-            for (i in screen.indices) if (i < before.size && before[i] != flags[i]) flips.add(screen[i].source to flags[i])
-            screenVisible = if (screen.isEmpty()) emptyList() else flags
+            // Kaldırma ya da geri getirme kararı günlüğe ([DropLog]) nedeniyle (anlık/yerleşik/çoğunluk, ilinti, iz sapması):
+            // periyodik kopmalarda hangi yazının izinin kaçtığı görünsün.
+            for (i in screen.indices) {
+                if (i < before.size && before[i] != flags[i]) flips.add(Triple(screen[i].source, flags[i], reasons[i] ?: ""))
+            }
+            // "Ekranı çevir"in bütün öğeleri kalktı (sayfa değişti): çeviri biter ([onScreenGone]), yazı geri gelse de eski
+            // çeviri dönmez; önceden düğme "Çevirileri kaldır"da kalıyordu (CS-K8SY6V, Mac ile aynı).
+            screenGone = screenChange?.isEmpty() == true
+            if (screenGone) {
+                screenEpoch += 1
+                screenShown = null
+            }
+            screenVisible = if (screen.isEmpty() || screenGone) emptyList() else flags
             var offset = screen.size
             val previous = regionVisible.toMap()
             regionVisible.clear()
@@ -904,23 +922,41 @@ class SubtitleServer(
                 offset += sent.blocks.size
                 regionVisible[id] = part
                 val was = previous[id] ?: sent.blocks.map { true }
-                for (i in sent.blocks.indices) if (i < was.size && was[i] != part[i]) flips.add(sent.blocks[i].source to part[i])
+                for (i in sent.blocks.indices) {
+                    if (i < was.size && was[i] != part[i]) {
+                        flips.add(Triple(sent.blocks[i].source, part[i], reasons[offset - sent.blocks.size + i] ?: ""))
+                    }
+                }
                 if (part != was) {
                     regionChanges.add(Triple(id, sent, sent.blocks.filterIndexed { i, _ -> part[i] }))
                 }
             }
             until = screenShown?.second ?: now
         }
-        for ((source, shown) in flips) {
-            presenceDrops.note("ScreenPresence",
-                if (shown) "özgün yazı geri geldi, çeviri yeniden gösterildi" else "özgün yazının izi kaçtı, çeviri kaldırıldı", source)
-        }
-        screenChange?.let { items ->
-            if (synchronized(screenStyle) { screenEpoch == epoch }) emitScreen(items, maxOf(1L, until - now).toInt())
+        for ((source, shown, why) in flips) presenceDrops.note("ScreenPresence", presenceReason(shown, why), source)
+        if (screenGone) {
+            // Kuşak kilit altında ilerletildi; arada yeni sendScreen gelmediyse kalkış gönderilir.
+            if (synchronized(screenStyle) { screenEpoch == epoch + 1 }) {
+                emitScreen(emptyList(), 1)
+                onScreenGone?.invoke()
+            }
+        } else {
+            screenChange?.let { items ->
+                if (synchronized(screenStyle) { screenEpoch == epoch }) emitScreen(items, maxOf(1L, until - now).toInt())
+            }
         }
         for ((id, sent, kept) in regionChanges) {
             emitRegion(id, if (kept.isEmpty()) "" else sent.text, sent.box, sent.lineHeight, sent.icons, kept.ifEmpty { null })
         }
+    }
+
+    /**
+     * [ScreenPresence] günlük satırının nedeni: "özgün yazının izi kaçtı, çeviri kaldırıldı (çoğunluk 3/3, 5 kare; ilinti 0,12,
+     * iz sapması 3,4)" (Mac/Windows aynı).
+     */
+    internal fun presenceReason(visible: Boolean, why: String): String {
+        val text = if (visible) "özgün yazı geri geldi, çeviri yeniden gösterildi" else "özgün yazının izi kaçtı, çeviri kaldırıldı"
+        return if (why.isEmpty()) text else "$text ($why)"
     }
 
     /** "Ekranı çevir" sonuçlarını TV'ye (ve telefon ekranına) gönderir. */

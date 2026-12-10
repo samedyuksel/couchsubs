@@ -11,6 +11,8 @@ public enum ScreenTranslateLog {
     public static let started = "ekranı çevir: başladı"
     /// Çeviri sürerken ya da sonuçlar ekrandayken düğmeye yeniden basıldı: çeviriler kaldırıldı.
     public static let removed = "ekranı çevir: kaldırıldı"
+    /// Özgün yazı ekrandan kalktığı için bütün çeviriler kalktı (`SubtitleServer.onScreenGone`); düğme yeniden "Ekranı çevir".
+    public static let textLeft = "ekranı çevir: özgün yazı ekrandan kalktı, çeviriler kaldırıldı"
     public static let vision = "vision"
     public static let liveText = "canlı metin"
     /// Hata metninin en çok uzunluğu (tek satır).
