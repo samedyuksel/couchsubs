@@ -6,10 +6,23 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **GTA 6 mesaj kartı** (#1762): beta.124'te sağ alttaki telefon mesajı kartı okunmuyor, mesajlar çevrilmeden kayboluyordu; düzeltildi.
-- **GTA 6 harita tuş çubuğu** (#1762): Harita açıkken tuş çubuğunun Türkçesi üst üste binmiyor, komşu tuşları kapatmıyor.
-- **GTA 6 harita yer adları** (#1760): Yan panelsiz haritada yer adları altyazı sanılıp çevrilmiyor; konuşan adından sonra bölünen "Y o" birleşiyor.
-- **Bozuk okunan konuşan adları** (#1761): "I .utia:" gibi bozuk okunan adlar çeviriye gitmiyor, TV'de çevirinin başında harf kalmıyor.
+- **Ekranı çevir** (#1808, #1806): Çeviriler yazı ekrandayken kalkmıyor; hepsi kalkınca düğme yeniden "Ekranı çevir" oluyor.
+- **"Üstünü örtsün"** (#1800): Yeni satırın çevirisi beklenirken İngilizce yanlardan görünmüyor.
+- **Görev yazısı** (#1768): Görev yazısı her geri gelişinde yeniden altyazı olarak çıkmıyor, görev kutusunda kalıyor.
+- **Bozuk okunan satırlar** (#1793, #1798, #1799, #1805, #1764, #1807): İnce yazı tipindeki harf karışmaları onarılıyor; bozuk okunan konuşan adı bilinen ada düzeltiliyor; César, Andrés gibi aksanlı adlar ve oyunun uydurma adları altyazıyı bekletmiyor, okunur altyazı atılmıyor; satır sonuna yapışan ")" ve satır başındaki "[I" kalmıyor.
+- **GTA 6 haritası** (#1767, #1770): Harita açıkken mesaj alanı tuş çubuğunu yer adlarıyla karıştırmıyor; simgeli alt başlıklı harita kartları kart olarak tanınıyor, haritaya taşmıyor.
+- **GTA 6 telefonu ve menü** (#1778, #1771, #1812): İkiye bölünen "notifications turned off" notu "Defol!" diye çevrilmiyor; duraklatma menüsünde "Store" artık "Mağaza" ve simgesi örtülmüyor; R1 tuş simgesi ve bir harfi yanlış okunan tuş komutları doğru çevriliyor.
+- **Araç yazıları** (#1780, #1784): Araç rozeti ve taksinin arkasındaki yazı konuşma sanılıp çevrilmiyor.
+- **Lies of P** (#1781): Envanter ve seviye ekranındaki tek sözcüklü başlıklar çevriliyor.
+- **PS5 bağlantısı** (#1773): PS5 akışı kapatınca beklemeden yeniden bağlanılıyor.
+- **Yavaş telefonlar** (#1804): Görüntü çözmeye yetişemeyen telefonda oturum bir kez 720p'ye geçiyor.
+- **Android TV** (#1795, #1797, #1796): TV yeni adres ya da yeni kablosuz hata ayıklama portu alınca bulunup kayıt güncelleniyor; TV uygulaması bağlantı fırtınasına karşı korunuyor, katman kapanırsa kendiliğinden geri geliyor.
+- **LG kurulumu** (#1789): "Kur ve aç" basılamıyorsa nedeni altında yazıyor.
+- **Windows** (#1783, #1779, #1787): Yazım denetimi konuşan adını aramıyor; serbest alan çeviri balonu ekrandan taşmıyor (Mac'te de); küçük pencerede ana ekran kartları ve sürüm notları düzgün.
+- **iPad** (#1794): Alt sekme çubuğu ortada.
+- **Günlük** (#1792, #1806): Uzun oturumda bellek özeti ve "Ekranı çevir" satırları günlüğe yazılıyor.
+
+**beta.125'te gelenler:** GTA 6 mesaj kartı, harita tuş çubuğu ve yer adları, bozuk okunan konuşan adları.
 
 **beta.124'te gelenler:** GTA 6 mesajları ve telefon, harita kartı ve ipucu kutusu, "Üstünü örtsün" örtüsü, Souls terimleri, bozuk Türkçe harfler, yapay zekâ anahtarı, PSN hesabı değiştirme, yazı tanıma takılması, TV bağlantısı, OBS.
 
