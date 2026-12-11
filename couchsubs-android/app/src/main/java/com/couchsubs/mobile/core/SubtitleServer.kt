@@ -879,10 +879,12 @@ class SubtitleServer(
     /**
      * Her karede çağrılır: çevirisi gösterilen yazılar hâlâ yerinde mi ([ScreenPresence]). Özgün yazısı kalkan öğe TV'den ve
      * telefon ekranından aynı karede kalkar; geri gelirse yeniden gösterilir (Mac: SubtitleServer.observe, Windows:
-     * SubtitleServer.Observe). [patch]: kutunun bu karedeki izi ([ScreenPresence.patch]).
+     * SubtitleServer.Observe). [patch]: kutunun bu karedeki izi ([ScreenPresence.patch]). [time]: karenin zamanı
+     * ([monotonicClock] saati; yoksa şimdi): [ScreenPresence] bekleme sürelerini kare sayısıyla değil bununla ölçer (CS-5NXRMB).
      */
-    fun observe(patch: (TextBox) -> List<Int>?) {
+    fun observe(time: Long? = null, patch: (TextBox) -> List<Int>?) {
         val now = monotonicClock()
+        val frameTime = time ?: now
         var screenChange: List<ScreenTranslation.Item>? = null
         val regionChanges = mutableListOf<Triple<String, RegionSent, List<ScreenTranslation.Item>>>()
         var until = now
@@ -896,7 +898,7 @@ class SubtitleServer(
             val regions = regionShown.entries.map { it.key to it.value }
             val all = screen + regions.flatMap { it.second.blocks }
             if (all.none { ScreenPresence.tracks(it) } && screenVisible.isEmpty() && regionVisible.isEmpty()) return
-            val visible = presence.visible(all, screen.size, patch)
+            val visible = presence.visible(all, screen.size, frameTime, patch)
             val reasons = presence.reasons
             val flags = visible.take(screen.size)
             val before = if (screenVisible.isEmpty()) screen.map { true } else screenVisible

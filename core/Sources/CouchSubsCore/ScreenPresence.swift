@@ -8,17 +8,20 @@ import Foundation
 /// Türkçesi oyunun üstünde asılı kalıyordu. Her karede, çevirisi gösterilen her öğenin kutusunun küçük gri izi (`cols` x
 /// `rows`) ilk görüldüğü izle karşılaştırılır (Pearson ilintisinin büyüklüğü; seçim gezince ters dönen renk aynı yazıdır):
 /// - İz düzleşti ya da ilinti `instantCorrelation`'ın altında (yerinde başka yazı): çeviri aynı karede kalkar.
-/// - İlinti `goneCorrelation`'ın altına düşüp `settleFrames` kare öyle kalırsa (belirsiz sapma) yazı yok sayılır.
-/// - Kalkan yazının izi yeniden `backCorrelation`'a çıkıp `settleFrames` kare öyle kalırsa (geçiş efekti bitti) geri gelir.
+/// - İlinti `goneCorrelation`'ın altına düşüp `settleMs` öyle kalırsa (belirsiz sapma) yazı yok sayılır.
+/// - Kalkan yazının izi yeniden `backCorrelation`'a çıkıp `settleMs` öyle kalırsa (geçiş efekti bitti) geri gelir.
 ///   İki eşik arası değişmez: titreme olmaz.
 /// - İlk izi düz (yazısız) olan öğe hemen yok sayılır: yazı okunduğu karede vardı, bu karede yok.
-/// "Ekranı çevir" (tek seferlik) öğeleri (`visible(_:oneShot:patch:)`'in ilk `oneShot` öğesi) bunlardan ayrıdır, anında
+/// "Ekranı çevir" (tek seferlik) öğeleri (`visible(_:oneShot:at:patch:)`'in ilk `oneShot` öğesi) bunlardan ayrıdır, anında
 /// kalkmaz. Karanlık sahnede soluk yazının izi ara ara düzleşiyor, geçiş efekti bir iki kare başka yazı gösteriyordu: görev
 /// brifinginde sekmeler kalkıp geri gelmiyor, haritada öğeler titriyordu (CS-K8SY6V). Bu öğeler yalnız sayfa değişince
-/// kalkar: başvuru izi yazılı görünür öğelerin çoğunluğu en az `oneShotSettleFrames` kare (~1 sn) üst üste bozuk kaldıysa,
+/// kalkar: başvuru izi yazılı görünür öğelerin çoğunluğu en az `oneShotSettleMs` (1 sn) üst üste bozuk kaldıysa,
 /// o karede izi bozuk olan bütün "Ekranı çevir" öğeleri birlikte kalkar. Çoğu yerindeyken tek öğe kalkmaz; ilk izi düz
 /// öğe hemen yok sayılmaz, yalnız bu çoğunlukla kalkar. Geri gelme otomatik alanlarla aynı.
 /// Telefon kartı, balonlar, sohbet paneli ve özgün stili olmayan öğe izlenmez (yerleri özgün yazının yeri değil).
+/// Bekleme kare sayısıyla değil karelerin zamanıyla ölçülür: `SubtitleServer.observe` her karede çağrılıyor, kare hızı
+/// akışa göre değişiyor; "5 kare (~1 sn)" 20 kare/sn akışta 0,25 sn ediyordu (CS-5NXRMB). Süre bozulmadan önceki son
+/// karenin zamanından (en çok `frameGapMs` geriden) ölçülür; tek karelik sapma hiçbir hızda karar vermez (`settleFrames`).
 /// Windows (ScreenPresence.cs) ve Android (ScreenPresence.kt) aynı kuralı, aynı eşikleri kullanır; ortak deneme dosyası
 /// Fixtures/screen-presence.json.
 public struct ScreenPresence: Sendable {
@@ -28,9 +31,15 @@ public struct ScreenPresence: Sendable {
     /// İlinti bundan da düşükse (iz düz ya da yerinde başka yazı) çeviri beklemeden, aynı karede kalkar.
     public static let instantCorrelation = 0.3
     public static let backCorrelation = 0.8
+    /// Belirsiz sapma ya da geri gelme bu kadar (ms) sürmeden karar verilmez (eskiden 2 kare; 20 kare/sn akışta 100 ms).
+    public static let settleMs = 100
+    /// Karar en az bu kadar karede görülmeli: tek karelik sapma hiçbir kare hızında karar vermez.
     public static let settleFrames = 2
-    /// "Ekranı çevir" öğelerinin çoğunluğu bu kadar kare (~1 sn) üst üste bozuk kalmadan hiçbiri kalkmaz.
-    public static let oneShotSettleFrames = 5
+    /// "Ekranı çevir" öğelerinin çoğunluğu bu kadar süre (ms) üst üste bozuk kalmadan hiçbiri kalkmaz.
+    public static let oneShotSettleMs = 1000
+    /// Bozulmanın başlangıcı önceki karenin zamanıdır, ama en çok bu kadar (ms) geriden: kare arası uzunsa (kutu karenin
+    /// dışındaydı, kare işlenmedi) süre şişmesin.
+    public static let frameGapMs = 200
     /// İzin parlaklık sapması bundan küçükse düzdür (yazı yok).
     public static let flatDeviation = 6.0
 
@@ -40,7 +49,19 @@ public struct ScreenPresence: Sendable {
         var streak = 0
         /// "Ekranı çevir" öğesinin ilk izi düz (karanlıkta soluk yazı): ilintisi ölçülemez, çoğunlukta sayılmaz.
         var flatReference = false
+        /// İzin en son ölçüldüğü karenin zamanı (ms).
+        var seenAt = 0
+        /// Bozulmanın (ya da geri gelmenin) başladığı an: önceki karenin zamanı, en çok `frameGapMs` geriden.
+        var since = 0
     }
+
+    /// Bozukluk (ya da geri gelme) en az `ms` ve en az `settleFrames` karedir sürüyor mu.
+    static func lasted(_ entry: Entry, _ ms: Int, at time: Int) -> Bool {
+        entry.streak >= settleFrames && time - entry.since >= ms
+    }
+
+    /// Kararın günlükteki süresi: "1000 ms, 5 kare".
+    static func span(_ entry: Entry, at time: Int) -> String { "\(time - entry.since) ms, \(entry.streak) kare" }
 
     private var entries: [String: Entry] = [:]
     /// Son `visible` çağrısında görünürlüğü değişen öğelerin (sırasıyla) nedeni: kaldırma türü (anlık, yerleşik, çoğunluk),
@@ -86,7 +107,7 @@ public struct ScreenPresence: Sendable {
         a.isEmpty || deviation(a) < flatDeviation
     }
 
-    /// Günlük notu: "çoğunluk 3/3, 5 kare; ilinti 0,12, iz sapması 3,4" (Windows ve Android aynı biçim).
+    /// Günlük notu: "çoğunluk 3/3, 1000 ms, 5 kare; ilinti 0,12, iz sapması 3,4" (Windows ve Android aynı biçim).
     public static func note(kind: String?, score: Double?, deviation: Double) -> String {
         func number(_ v: Double, _ format: String) -> String {
             String(format: format, v).replacingOccurrences(of: ".", with: ",")
@@ -98,7 +119,9 @@ public struct ScreenPresence: Sendable {
     /// Bu karede görünür olan öğeler. `patch`: öğenin kutusunun bu karedeki izi (`cols` x `rows` parlaklık, satır satır);
     /// kutu karenin dışındaysa nil (öğe görünür kalır). Önceki karelerde izlenip artık listede olmayan öğeler unutulur.
     /// `oneShot`: listenin başındaki bu kadar öğe "Ekranı çevir" sonucudur (anında kalkmaz, çoğunlukla kalkar).
-    public mutating func visible(_ items: [ScreenTranslation.Item], oneShot: Int = 0, patch: (TextBox) -> [Int]?) -> [Bool] {
+    /// `time`: karenin zamanı (ms, tekdüze saat); bekleme süreleri bununla ölçülür.
+    public mutating func visible(_ items: [ScreenTranslation.Item], oneShot: Int = 0, at time: Int,
+                                 patch: (TextBox) -> [Int]?) -> [Bool] {
         struct Look {
             var key: String
             var entry: Entry
@@ -126,7 +149,8 @@ public struct ScreenPresence: Sendable {
             }
             guard var entry = kept[key] ?? entries[key] else {
                 let flat = Self.flat(now)
-                let entry = Entry(reference: now, visible: index < oneShot || !flat, flatReference: index < oneShot && flat)
+                let entry = Entry(reference: now, visible: index < oneShot || !flat, flatReference: index < oneShot && flat,
+                                  seenAt: time)
                 kept[key] = entry
                 looks.append(nil)
                 result.append(entry.visible)
@@ -135,7 +159,9 @@ public struct ScreenPresence: Sendable {
             let measured = Self.correlation(entry.reference, now)
             let score = measured ?? 0
             let flips = entry.visible ? score < Self.goneCorrelation : score >= Self.backCorrelation
+            if flips, entry.streak == 0 { entry.since = max(entry.seenAt, time - Self.frameGapMs) }
             entry.streak = flips ? entry.streak + 1 : 0
+            entry.seenAt = time
             kept[key] = entry
             looks.append(Look(key: key, entry: entry, score: measured, deviation: Self.deviation(now),
                               bad: entry.visible && score < Self.goneCorrelation))
@@ -146,7 +172,7 @@ public struct ScreenPresence: Sendable {
         for index in 0..<min(oneShot, looks.count) {
             guard let look = looks[index], look.entry.visible, !look.entry.flatReference else { continue }
             voters += 1
-            if look.bad && look.entry.streak >= Self.oneShotSettleFrames { settled += 1 }
+            if look.bad && Self.lasted(look.entry, Self.oneShotSettleMs, at: time) { settled += 1 }
         }
         let pageGone = voters > 0 && settled * 2 > voters
         // 3. Kararlar.
@@ -156,16 +182,16 @@ public struct ScreenPresence: Sendable {
             if look.entry.visible {
                 if index < oneShot {
                     guard pageGone, look.bad else { continue }
-                    kind = "çoğunluk \(settled)/\(voters), \(look.entry.streak) kare"
+                    kind = "çoğunluk \(settled)/\(voters), \(Self.span(look.entry, at: time))"
                 } else if (look.score ?? 0) < Self.instantCorrelation {
                     // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
                     kind = "anlık"
-                } else if look.entry.streak >= Self.settleFrames {
-                    kind = "yerleşik, \(look.entry.streak) kare"
+                } else if Self.lasted(look.entry, Self.settleMs, at: time) {
+                    kind = "yerleşik, \(Self.span(look.entry, at: time))"
                 } else {
                     continue
                 }
-            } else if look.entry.streak < Self.settleFrames {
+            } else if !Self.lasted(look.entry, Self.settleMs, at: time) {
                 continue
             }
             look.entry.visible.toggle()

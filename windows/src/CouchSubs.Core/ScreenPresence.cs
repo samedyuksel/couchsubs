@@ -9,11 +9,14 @@ namespace CouchSubs.Core;
 /// eşikler): her karede, çevirisi gösterilen her öğenin kutusunun küçük gri izi (<see cref="Cols"/> x <see cref="Rows"/>) ilk
 /// görüldüğü izle karşılaştırılır (Pearson ilintisinin büyüklüğü; seçim gezince ters dönen renk aynı yazıdır). İz düzleşti
 /// ya da ilinti <see cref="InstantCorrelation"/>'ın altında: çeviri aynı karede kalkar. <see cref="GoneCorrelation"/>'ın altında
-/// <see cref="SettleFrames"/> kare kalırsa da kalkar; <see cref="BackCorrelation"/>'a <see cref="SettleFrames"/> kare çıkarsa geri
+/// <see cref="SettleMs"/> kalırsa da kalkar; <see cref="BackCorrelation"/>'a <see cref="SettleMs"/> çıkarsa geri
 /// gelir. İlk izi düz öğe hemen yok sayılır. "Ekranı çevir" (tek seferlik) öğeleri anında kalkmaz (CS-K8SY6V): başvuru izi
-/// yazılı görünür öğelerin çoğunluğu en az <see cref="OneShotSettleFrames"/> kare (~1 sn) bozuk kaldıysa o karede izi bozuk
+/// yazılı görünür öğelerin çoğunluğu en az <see cref="OneShotSettleMs"/> (1 sn) bozuk kaldıysa o karede izi bozuk
 /// olan bütün "Ekranı çevir" öğeleri birlikte kalkar; çoğu yerindeyken tek öğe kalkmaz, ilk izi düz öğe yalnız bu çoğunlukla
-/// kalkar. Telefon kartı, balonlar, sohbet paneli ve özgün stili olmayan öğe izlenmez.
+/// kalkar. Telefon kartı, balonlar, sohbet paneli ve özgün stili olmayan öğe izlenmez. Bekleme kare sayısıyla değil karelerin
+/// zamanıyla ölçülür (SubtitleServer.Observe her karede çağrılıyor; "5 kare (~1 sn)" 20 kare/sn akışta 0,25 sn ediyordu,
+/// CS-5NXRMB): süre bozulmadan önceki son karenin zamanından (en çok <see cref="FrameGapMs"/> geriden) ölçülür, tek karelik
+/// sapma hiçbir hızda karar vermez (<see cref="SettleFrames"/>).
 /// Ortak deneme dosyası core/Tests/CouchSubsCoreTests/Fixtures/screen-presence.json.
 /// </summary>
 public sealed class ScreenPresence
@@ -23,15 +26,28 @@ public sealed class ScreenPresence
     public const double GoneCorrelation = 0.5;
     public const double InstantCorrelation = 0.3;
     public const double BackCorrelation = 0.8;
+    /// <summary>Belirsiz sapma ya da geri gelme bu kadar (ms) sürmeden karar verilmez (eskiden 2 kare; 20 kare/sn akışta 100 ms).</summary>
+    public const long SettleMs = 100;
+    /// <summary>Karar en az bu kadar karede görülmeli: tek karelik sapma hiçbir kare hızında karar vermez.</summary>
     public const int SettleFrames = 2;
-    /// <summary>"Ekranı çevir" öğelerinin çoğunluğu bu kadar kare (~1 sn) üst üste bozuk kalmadan hiçbiri kalkmaz.</summary>
-    public const int OneShotSettleFrames = 5;
+    /// <summary>"Ekranı çevir" öğelerinin çoğunluğu bu kadar süre (ms) üst üste bozuk kalmadan hiçbiri kalkmaz.</summary>
+    public const long OneShotSettleMs = 1000;
+    /// <summary>Bozulmanın başlangıcı önceki karenin zamanıdır, ama en çok bu kadar (ms) geriden (kare arası uzunsa süre şişmesin).</summary>
+    public const long FrameGapMs = 200;
     public const double FlatDeviation = 6.0;
     /// <summary>Bir hücreden en çok bu kadar x bu kadar piksel örneklenir (büyük kutuda maliyet sınırı).</summary>
     private const int CellSamples = 8;
 
-    private sealed class Entry(int[] reference, bool visible, bool flatReference)
+    private sealed class Entry(int[] reference, bool visible, bool flatReference, long seenAt)
     {
+        /// <summary>İzin en son ölçüldüğü karenin zamanı (ms).</summary>
+        internal long SeenAt { get; set; } = seenAt;
+        /// <summary>Bozulmanın (ya da geri gelmenin) başladığı an: önceki karenin zamanı, en çok <see cref="FrameGapMs"/> geriden.</summary>
+        internal long Since { get; set; }
+        /// <summary>Bozukluk (ya da geri gelme) en az <paramref name="ms"/> ve en az <see cref="SettleFrames"/> karedir sürüyor mu.</summary>
+        internal bool Lasted(long ms, long time) => Streak >= SettleFrames && time - Since >= ms;
+        /// <summary>Kararın günlükteki süresi: "1000 ms, 5 kare".</summary>
+        internal string Span(long time) => $"{time - Since} ms, {Streak} kare";
         internal int[] Reference { get; } = reference;
         internal bool Visible { get; set; } = visible;
         internal int Streak { get; set; }
@@ -83,7 +99,7 @@ public sealed class ScreenPresence
 
     private static bool Flat(IReadOnlyList<int> a) => a.Count == 0 || Deviation(a) < FlatDeviation;
 
-    /// <summary>Günlük notu: "çoğunluk 3/3, 5 kare; ilinti 0,12, iz sapması 3,4" (Mac/Android aynı biçim).</summary>
+    /// <summary>Günlük notu: "çoğunluk 3/3, 1000 ms, 5 kare; ilinti 0,12, iz sapması 3,4" (Mac/Android aynı biçim).</summary>
     public static string Note(string? kind, double? score, double deviation)
     {
         static string Number(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture).Replace('.', ',');
@@ -94,10 +110,11 @@ public sealed class ScreenPresence
     /// <summary>
     /// Bu karede görünür olan öğeler. <paramref name="patch"/>: öğenin kutusunun bu karedeki izi (null: kutu karenin dışında,
     /// öğe görünür kalır). Listede olmayan öğeler unutulur. <paramref name="oneShot"/>: listenin başındaki bu kadar öğe
-    /// "Ekranı çevir" sonucudur (anında kalkmaz, çoğunlukla kalkar).
+    /// "Ekranı çevir" sonucudur (anında kalkmaz, çoğunlukla kalkar). <paramref name="time"/>: karenin zamanı (ms, tekdüze
+    /// saat); bekleme süreleri bununla ölçülür.
     /// </summary>
     public IReadOnlyList<bool> Visible(IReadOnlyList<ScreenTranslation.Item> items, Func<TextBox, IReadOnlyList<int>?> patch,
-                                       int oneShot = 0)
+                                       long time, int oneShot = 0)
     {
         var kept = new Dictionary<string, Entry>();
         var looks = new List<Look?>(items.Count);
@@ -120,7 +137,7 @@ public sealed class ScreenPresence
             if (!kept.TryGetValue(key, out var entry) && !entries.TryGetValue(key, out entry))
             {
                 var flat = Flat(now);
-                entry = new Entry([.. now], index < oneShot || !flat, index < oneShot && flat);
+                entry = new Entry([.. now], index < oneShot || !flat, index < oneShot && flat, time);
                 kept[key] = entry;
                 looks.Add(null);
                 result.Add(entry.Visible);
@@ -129,7 +146,9 @@ public sealed class ScreenPresence
             var measured = Correlation(entry.Reference, now);
             var score = measured ?? 0;
             var flips = entry.Visible ? score < GoneCorrelation : score >= BackCorrelation;
+            if (flips && entry.Streak == 0) entry.Since = Math.Max(entry.SeenAt, time - FrameGapMs);
             entry.Streak = flips ? entry.Streak + 1 : 0;
+            entry.SeenAt = time;
             kept[key] = entry;
             looks.Add(new Look(key, entry, measured, Deviation(now), entry.Visible && score < GoneCorrelation));
             result.Add(entry.Visible);
@@ -140,7 +159,7 @@ public sealed class ScreenPresence
         {
             if (looks[index] is not { } look || !look.Entry.Visible || look.Entry.FlatReference) continue;
             voters++;
-            if (look.Bad && look.Entry.Streak >= OneShotSettleFrames) settled++;
+            if (look.Bad && look.Entry.Lasted(OneShotSettleMs, time)) settled++;
         }
         var pageGone = voters > 0 && settled * 2 > voters;
         // 3. Kararlar.
@@ -154,14 +173,14 @@ public sealed class ScreenPresence
                 if (index < oneShot)
                 {
                     if (!pageGone || !look.Bad) continue;
-                    kind = $"çoğunluk {settled}/{voters}, {entry.Streak} kare";
+                    kind = $"çoğunluk {settled}/{voters}, {entry.Span(time)}";
                 }
                 // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
                 else if ((look.Score ?? 0) < InstantCorrelation) kind = "anlık";
-                else if (entry.Streak >= SettleFrames) kind = $"yerleşik, {entry.Streak} kare";
+                else if (entry.Lasted(SettleMs, time)) kind = $"yerleşik, {entry.Span(time)}";
                 else continue;
             }
-            else if (entry.Streak < SettleFrames) continue;
+            else if (!entry.Lasted(SettleMs, time)) continue;
             entry.Visible = !entry.Visible;
             entry.Streak = 0;
             result[index] = entry.Visible;

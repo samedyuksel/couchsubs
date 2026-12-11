@@ -822,12 +822,15 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// <summary>
     /// Her karede çağrılır: çevirisi gösterilen yazılar hâlâ yerinde mi (<see cref="ScreenPresence"/>). Özgün yazısı kalkan öğe
     /// TV'den ve masaüstünden aynı karede kalkar; geri gelirse yeniden gösterilir (Mac: SubtitleServer.observe).
+    /// <paramref name="capturedAt"/>: karenin zamanı (<see cref="Environment.TickCount64"/>; yoksa şimdi):
+    /// <see cref="ScreenPresence"/> bekleme sürelerini kare sayısıyla değil bununla ölçer (CS-5NXRMB).
     /// </summary>
-    public void Observe(Frame frame) => Observe(box => ScreenPresence.Patch(frame, box));
+    public void Observe(Frame frame, long? capturedAt = null) => Observe(box => ScreenPresence.Patch(frame, box), capturedAt);
 
-    internal void Observe(Func<TextBox, IReadOnlyList<int>?> patch)
+    internal void Observe(Func<TextBox, IReadOnlyList<int>?> patch, long? time = null)
     {
         var now = Environment.TickCount64;
+        var frameTime = time ?? now;
         List<ScreenTranslation.Item>? screenChange = null;
         var regionChanges = new List<(string Id, RegionSent Sent, List<ScreenTranslation.Item> Kept)>();
         long until;
@@ -842,7 +845,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             var regions = regionShown.ToList();
             var all = screen.Concat(regions.SelectMany(r => r.Value.Blocks)).ToList();
             if (!all.Any(ScreenPresence.Tracks) && screenVisible.Count == 0 && regionVisible.Count == 0) return;
-            var visible = presence.Visible(all, patch, oneShot: screen.Count);
+            var visible = presence.Visible(all, patch, frameTime, oneShot: screen.Count);
             var reasons = presence.Reasons;
             string Why(int index) => reasons.TryGetValue(index, out var why) ? why : "";
             var flags = visible.Take(screen.Count).ToList();

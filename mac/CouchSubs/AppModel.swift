@@ -4420,7 +4420,7 @@ final class AppModel: ObservableObject {
         lastFrameAt = Date()
         // Çevirisi gösterilen ekran yazıları hâlâ yerinde mi: özgün yazı kalkınca çevirisi de bu karede kalkar
         // (`ScreenPresence`; Windows/Android aynı).
-        server.observe(frame)
+        server.observe(frame, capturedAt: capturedAt)
         subtitleOffTip.frameArrived(at: Date(), streaming: sessionState == .streaming)
         updateSubtitleOffTip()
         // Num 0 ile duraklatıldı: altyazı da ek alanlar da okunmaz (kare yine alınır: kısayolla tek seferlik okuma ve

@@ -10,12 +10,15 @@ import kotlin.math.sqrt
  * Ekran yazısı çevirisinin takibi (Mac/iPhone: ScreenPresence.swift, Windows: ScreenPresence.cs; aynı kural, aynı eşikler):
  * her karede, çevirisi gösterilen her öğenin kutusunun küçük gri izi ([COLS] x [ROWS]) ilk görüldüğü izle karşılaştırılır
  * (Pearson ilintisinin büyüklüğü; seçim gezince ters dönen renk aynı yazıdır). İz düzleşti ya da ilinti
- * [INSTANT_CORRELATION]'ın altında: çeviri aynı karede kalkar. [GONE_CORRELATION]'ın altında [SETTLE_FRAMES] kare kalırsa da
- * kalkar; [BACK_CORRELATION]'a [SETTLE_FRAMES] kare çıkarsa geri gelir. İlk izi düz öğe hemen yok sayılır. "Ekranı çevir"
+ * [INSTANT_CORRELATION]'ın altında: çeviri aynı karede kalkar. [GONE_CORRELATION]'ın altında [SETTLE_MS] kalırsa da
+ * kalkar; [BACK_CORRELATION]'a [SETTLE_MS] çıkarsa geri gelir. İlk izi düz öğe hemen yok sayılır. "Ekranı çevir"
  * (tek seferlik) öğeleri anında kalkmaz (CS-K8SY6V): başvuru izi yazılı görünür öğelerin çoğunluğu en az
- * [ONE_SHOT_SETTLE_FRAMES] kare (~1 sn) bozuk kaldıysa o karede izi bozuk olan bütün "Ekranı çevir" öğeleri birlikte kalkar;
+ * [ONE_SHOT_SETTLE_MS] (1 sn) bozuk kaldıysa o karede izi bozuk olan bütün "Ekranı çevir" öğeleri birlikte kalkar;
  * çoğu yerindeyken tek öğe kalkmaz, ilk izi düz öğe yalnız bu çoğunlukla kalkar. Telefon kartı, balonlar, sohbet paneli ve
- * özgün stili olmayan öğe izlenmez. Ortak deneme dosyası fixtures/screen-presence.json.
+ * özgün stili olmayan öğe izlenmez. Bekleme kare sayısıyla değil karelerin zamanıyla ölçülür ([SubtitleServer.observe] her
+ * karede çağrılıyor; "5 kare (~1 sn)" 20 kare/sn akışta 0,25 sn ediyordu, CS-5NXRMB): süre bozulmadan önceki son karenin
+ * zamanından (en çok [FRAME_GAP_MS] geriden) ölçülür, tek karelik sapma hiçbir hızda karar vermez ([SETTLE_FRAMES]).
+ * Ortak deneme dosyası fixtures/screen-presence.json.
  */
 class ScreenPresence {
     companion object {
@@ -24,9 +27,14 @@ class ScreenPresence {
         const val GONE_CORRELATION = 0.5
         const val INSTANT_CORRELATION = 0.3
         const val BACK_CORRELATION = 0.8
+        /** Belirsiz sapma ya da geri gelme bu kadar (ms) sürmeden karar verilmez (eskiden 2 kare; 20 kare/sn akışta 100 ms). */
+        const val SETTLE_MS = 100L
+        /** Karar en az bu kadar karede görülmeli: tek karelik sapma hiçbir kare hızında karar vermez. */
         const val SETTLE_FRAMES = 2
-        /** "Ekranı çevir" öğelerinin çoğunluğu bu kadar kare (~1 sn) üst üste bozuk kalmadan hiçbiri kalkmaz. */
-        const val ONE_SHOT_SETTLE_FRAMES = 5
+        /** "Ekranı çevir" öğelerinin çoğunluğu bu kadar süre (ms) üst üste bozuk kalmadan hiçbiri kalkmaz. */
+        const val ONE_SHOT_SETTLE_MS = 1000L
+        /** Bozulmanın başlangıcı önceki karenin zamanıdır, ama en çok bu kadar (ms) geriden (kare arası uzunsa süre şişmesin). */
+        const val FRAME_GAP_MS = 200L
         const val FLAT_DEVIATION = 6.0
         /** Bir hücreden en çok bu kadar x bu kadar piksel örneklenir (büyük kutuda maliyet sınırı). */
         private const val CELL_SAMPLES = 8
@@ -68,7 +76,7 @@ class ScreenPresence {
 
         private fun flat(a: List<Int>): Boolean = a.isEmpty() || deviation(a) < FLAT_DEVIATION
 
-        /** Günlük notu: "çoğunluk 3/3, 5 kare; ilinti 0,12, iz sapması 3,4" (Mac/Windows aynı biçim). */
+        /** Günlük notu: "çoğunluk 3/3, 1000 ms, 5 kare; ilinti 0,12, iz sapması 3,4" (Mac/Windows aynı biçim). */
         fun note(kind: String?, score: Double?, deviation: Double): String {
             fun number(v: Double, format: String) = String.format(Locale.ROOT, format, v).replace('.', ',')
             val measured = "ilinti ${score?.let { number(it, "%.2f") } ?: "yok"}, iz sapması ${number(deviation, "%.1f")}"
@@ -113,8 +121,18 @@ class ScreenPresence {
         }
     }
 
-    private class Entry(val reference: List<Int>, var visible: Boolean, val flatReference: Boolean = false) {
+    private class Entry(
+        val reference: List<Int>, var visible: Boolean, val flatReference: Boolean = false, var seenAt: Long = 0L,
+    ) {
         var streak = 0
+        /** Bozulmanın (ya da geri gelmenin) başladığı an: önceki karenin zamanı, en çok [FRAME_GAP_MS] geriden. */
+        var since = 0L
+
+        /** Bozukluk (ya da geri gelme) en az [ms] ve en az [SETTLE_FRAMES] karedir sürüyor mu. */
+        fun lasted(ms: Long, time: Long) = streak >= SETTLE_FRAMES && time - since >= ms
+
+        /** Kararın günlükteki süresi: "1000 ms, 5 kare". */
+        fun span(time: Long) = "${time - since} ms, $streak kare"
     }
 
     private class Look(val entry: Entry, val score: Double?, val deviation: Double, val bad: Boolean)
@@ -131,9 +149,9 @@ class ScreenPresence {
     /**
      * Bu karede görünür olan öğeler. [patch]: öğenin kutusunun bu karedeki izi (null: kutu karenin dışında, öğe görünür kalır).
      * Listede olmayan öğeler unutulur. [oneShot]: listenin başındaki bu kadar öğe "Ekranı çevir" sonucudur (anında kalkmaz,
-     * çoğunlukla kalkar).
+     * çoğunlukla kalkar). [time]: karenin zamanı (ms, tekdüze saat); bekleme süreleri bununla ölçülür.
      */
-    fun visible(items: List<ScreenTranslation.Item>, oneShot: Int = 0, patch: (TextBox) -> List<Int>?): List<Boolean> {
+    fun visible(items: List<ScreenTranslation.Item>, oneShot: Int = 0, time: Long, patch: (TextBox) -> List<Int>?): List<Boolean> {
         val kept = mutableMapOf<String, Entry>()
         val looks = ArrayList<Look?>(items.size)
         val result = ArrayList<Boolean>(items.size)
@@ -156,7 +174,7 @@ class ScreenPresence {
             val entry = kept[key] ?: entries[key]
             if (entry == null) {
                 val flat = flat(now)
-                val fresh = Entry(now, index < oneShot || !flat, index < oneShot && flat)
+                val fresh = Entry(now, index < oneShot || !flat, index < oneShot && flat, time)
                 kept[key] = fresh
                 looks.add(null)
                 result.add(fresh.visible)
@@ -165,7 +183,9 @@ class ScreenPresence {
             val measured = correlation(entry.reference, now)
             val score = measured ?: 0.0
             val flips = if (entry.visible) score < GONE_CORRELATION else score >= BACK_CORRELATION
+            if (flips && entry.streak == 0) entry.since = maxOf(entry.seenAt, time - FRAME_GAP_MS)
             entry.streak = if (flips) entry.streak + 1 else 0
+            entry.seenAt = time
             kept[key] = entry
             looks.add(Look(entry, measured, deviation(now), entry.visible && score < GONE_CORRELATION))
             result.add(entry.visible)
@@ -177,7 +197,7 @@ class ScreenPresence {
             val look = looks[index] ?: continue
             if (!look.entry.visible || look.entry.flatReference) continue
             voters++
-            if (look.bad && look.entry.streak >= ONE_SHOT_SETTLE_FRAMES) settled++
+            if (look.bad && look.entry.lasted(ONE_SHOT_SETTLE_MS, time)) settled++
         }
         val pageGone = voters > 0 && settled * 2 > voters
         // 3. Kararlar.
@@ -187,14 +207,14 @@ class ScreenPresence {
             val kind: String?
             if (entry.visible) {
                 kind = when {
-                    index < oneShot -> if (pageGone && look.bad) "çoğunluk $settled/$voters, ${entry.streak} kare" else continue
+                    index < oneShot -> if (pageGone && look.bad) "çoğunluk $settled/$voters, ${entry.span(time)}" else continue
                     // Yazı silindi (iz düz) ya da yerinde bambaşka yazı var: beklemeden, bu karede kalkar.
                     (look.score ?: 0.0) < INSTANT_CORRELATION -> "anlık"
-                    entry.streak >= SETTLE_FRAMES -> "yerleşik, ${entry.streak} kare"
+                    entry.lasted(SETTLE_MS, time) -> "yerleşik, ${entry.span(time)}"
                     else -> continue
                 }
             } else {
-                if (entry.streak < SETTLE_FRAMES) continue
+                if (!entry.lasted(SETTLE_MS, time)) continue
                 kind = null
             }
             entry.visible = !entry.visible

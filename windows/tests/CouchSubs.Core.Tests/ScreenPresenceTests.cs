@@ -41,7 +41,7 @@ public class ScreenPresenceTests
                 {
                     var patch = patches[items.FindIndex(item => item.Box == box)];
                     return patch.ValueKind == JsonValueKind.Null ? null : [.. patch.EnumerateArray().Select(v => v.GetInt32())];
-                }, oneShot);
+                }, frame.GetProperty("t").GetInt64(), oneShot);
                 var expect = frame.GetProperty("expect").EnumerateArray().Select(v => v.GetBoolean()).ToList();
                 Assert.True(expect.SequenceEqual(got), $"{name} #{f}");
                 f++;
@@ -54,8 +54,8 @@ public class ScreenPresenceTests
     private static readonly int[] Flat = [.. Enumerable.Repeat(30, ScreenPresence.Cols * ScreenPresence.Rows)];
 
     /// <summary>
-    /// Sunucu: "Ekranı çevir" öğeleri tek öğenin izi kaçınca kalkmaz (çoğu yerinde); çoğunluk ~1 sn bozuk kalınca bozuk olanlar
-    /// aynı karede düşer, geri gelince döner (CS-K8SY6V). Günlük satırı nedeni taşır (Mac/Android ile aynı vaka).
+    /// Sunucu: "Ekranı çevir" öğeleri tek öğenin izi kaçınca kalkmaz (çoğu yerinde); çoğunluk 1 sn bozuk kalınca bozuk olanlar
+    /// aynı karede düşer, geri gelince döner (CS-K8SY6V). Günlük satırı nedeni taşır (Mac/Android ile aynı vaka). Kareler 5/sn.
     /// </summary>
     [Fact]
     public void ServerDropsScreenTranslationsOnlyWithTheMajority()
@@ -66,23 +66,29 @@ public class ScreenPresenceTests
         var events = new List<IReadOnlyList<ScreenTranslation.Item>>();
         server.EventSent += e => { if (e.Kind == SubtitleEventKind.Screen && e.Blocks is { } items) events.Add(items); };
         ScreenTranslation.Item[] items = [Item("MAP", true), Item("BRIEF", true, 0.4), Item("EXIT", true, 0.7)];
+        long time = 0;
+        void Frame(Func<TextBox, IReadOnlyList<int>?> patch)
+        {
+            server.Observe(patch, time);
+            time += 200;
+        }
         server.SendScreen(items, 10_000);
-        server.Observe(_ => Text);
+        Frame(_ => Text);
         Assert.Single(events);
         // Yalnız MAP'in izi kaçtı (karanlıkta düz): kalmaz.
-        for (var i = 0; i < 8; i++) server.Observe(box => box.Left < 0.3 ? Flat : Text);
+        for (var i = 0; i < 8; i++) Frame(box => box.Left < 0.3 ? Flat : Text);
         Assert.Single(events);
-        // MAP ve BRIEF bozuk: dördüncü karede hâlâ yerinde, beşinci karede ikisi birlikte kalkar.
-        for (var i = 0; i < 4; i++) server.Observe(box => box.Left < 0.6 ? Other : Text);
+        // MAP ve BRIEF bozuk: 0,8 sn'de hâlâ yerinde, 1 sn'de ikisi birlikte kalkar.
+        for (var i = 0; i < 4; i++) Frame(box => box.Left < 0.6 ? Other : Text);
         Assert.Single(events);
-        server.Observe(box => box.Left < 0.6 ? Other : Text);
+        Frame(box => box.Left < 0.6 ? Other : Text);
         Assert.Equal(["EXIT"], events[^1].Select(i => i.Source));
-        Assert.Contains(lines, line => line.Contains("çoğunluk 2/3, 5 kare; ilinti") && line.Contains("iz sapması"));
+        Assert.Contains(lines, line => line.Contains("çoğunluk 2/3, 1000 ms, 5 kare; ilinti") && line.Contains("iz sapması"));
         // Aynı çeviriler yeniden gönderilse de kalkan öğe dönmez; yazı geri gelince döner.
         server.SendScreen(items, 10_000);
         Assert.Equal(["EXIT"], events[^1].Select(i => i.Source));
-        server.Observe(_ => Text);
-        server.Observe(_ => Text);
+        Frame(_ => Text);
+        Frame(_ => Text);
         Assert.Equal(["MAP", "BRIEF", "EXIT"], events[^1].Select(i => i.Source));
     }
 
@@ -99,11 +105,11 @@ public class ScreenPresenceTests
         server.EventSent += e => { if (e.Kind == SubtitleEventKind.Screen && e.Blocks is { } items) events.Add(items); };
         server.ScreenGone += () => gone++;
         server.SendScreen([Item("MAP", true), Item("BRIEF", true, 0.4)], 10_000);
-        server.Observe(_ => Text);
-        for (var i = 0; i < ScreenPresence.OneShotSettleFrames; i++) server.Observe(_ => Other);
+        server.Observe(_ => Text, 0);
+        for (var step = 1; step <= 5; step++) server.Observe(_ => Other, step * 200);
         Assert.Empty(events[^1]);
         Assert.Equal(1, gone);
-        for (var i = 0; i < 4; i++) server.Observe(_ => Text);
+        for (var step = 6; step <= 9; step++) server.Observe(_ => Text, step * 200);
         Assert.Empty(events[^1]);
         Assert.Equal(1, gone);
     }
@@ -116,15 +122,37 @@ public class ScreenPresenceTests
         var regions = new List<IReadOnlyList<ScreenTranslation.Item>>();
         server.EventSent += e => { if (e.Kind == SubtitleEventKind.Region && e.Blocks is { } items) regions.Add(items); };
         server.SendRegion("auto-1", "TR", null, null, null, [Item("MAP", true), Item("BRIEF", true, 0.4)]);
-        server.Observe(_ => Text);
-        server.Observe(box => box.Left < 0.3 ? Flat : Text);
+        server.Observe(_ => Text, 0);
+        server.Observe(box => box.Left < 0.3 ? Flat : Text, 50);
         Assert.Equal(["BRIEF"], regions[^1].Select(i => i.Source));
+    }
+
+    /// <summary>
+    /// Sunucu her karede çağrılıyor: 20 kare/sn akışta da "Ekranı çevir" öğeleri 1 sn bozuk kalmadan kalkmaz (5 kare 0,25 sn
+    /// ediyordu, CS-5NXRMB); 5 kare/sn akışta aynı anda kalkar (Mac/Android ile aynı vaka).
+    /// </summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(5)]
+    public void ServerKeepsScreenTranslationForOneSecondAtAnyFrameRate(int fps)
+    {
+        using var server = new SubtitleServer(0);
+        var events = new List<IReadOnlyList<ScreenTranslation.Item>>();
+        server.EventSent += e => { if (e.Kind == SubtitleEventKind.Screen && e.Blocks is { } items) events.Add(items); };
+        server.SendScreen([Item("MAP", true)], 10_000);
+        server.Observe(_ => Text, 0);
+        var step = 1000 / fps;
+        for (long time = step; time < 1000; time += step) server.Observe(_ => Other, time);
+        Assert.Single(events);
+        server.Observe(_ => Other, 1000);
+        Assert.Empty(events[^1]);
     }
 
     [Fact]
     public void NoteFormat()
     {
-        Assert.Equal("çoğunluk 2/3, 5 kare; ilinti 0,12, iz sapması 3,4", ScreenPresence.Note("çoğunluk 2/3, 5 kare", 0.123, 3.44));
+        Assert.Equal("çoğunluk 2/3, 1000 ms, 5 kare; ilinti 0,12, iz sapması 3,4",
+                     ScreenPresence.Note("çoğunluk 2/3, 1000 ms, 5 kare", 0.123, 3.44));
         Assert.Equal("ilinti yok, iz sapması 0,0", ScreenPresence.Note(null, null, 0));
     }
 
@@ -151,17 +179,17 @@ public class ScreenPresenceTests
         server.SendScreen(items, 10_000);
         var text = Enumerable.Range(0, ScreenPresence.Cols * ScreenPresence.Rows).Select(i => i % 5 == 0 ? 230 : 30).ToArray();
         var flat = Enumerable.Repeat(30, text.Length).ToArray();
-        server.Observe(_ => text);
+        server.Observe(_ => text, 0);
         // Takip bu karede MAP'in kalktığını görürken çeviri kaldırılıyor.
         server.Observe(box =>
         {
             if (box.Left >= 0.3) return text;
             server.ClearScreen();
             return flat;
-        });
+        }, 200);
         Assert.Equal(SubtitleEventKind.ScreenClear, kinds[^1]);
-        server.Observe(_ => text);
-        server.Observe(_ => text);
+        server.Observe(_ => text, 400);
+        server.Observe(_ => text, 600);
         Assert.Equal(SubtitleEventKind.ScreenClear, kinds[^1]);
     }
 }

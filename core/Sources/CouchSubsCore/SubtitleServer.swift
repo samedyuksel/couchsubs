@@ -928,13 +928,15 @@ public final class SubtitleServer: @unchecked Sendable {
 
     /// Her karede çağrılır: çevirisi gösterilen yazılar hâlâ yerinde mi (`ScreenPresence`). Özgün yazısı kalkan öğe TV'den
     /// ve masaüstünden aynı karede kalkar; geri gelirse yeniden gösterilir. Windows: SubtitleServer.Observe, Android:
-    /// SubtitleServer.observe.
-    public func observe(_ frame: CGImage) {
-        observe { box in ScreenPresence.patch(frame, box: box) }
+    /// SubtitleServer.observe. `capturedAt`: karenin zamanı (`uptimeMs` saati); `ScreenPresence` bekleme sürelerini kare
+    /// sayısıyla değil bununla ölçer (kare hızından bağımsız; CS-5NXRMB).
+    public func observe(_ frame: CGImage, capturedAt: Int? = nil) {
+        observe(at: capturedAt) { box in ScreenPresence.patch(frame, box: box) }
     }
 
-    func observe(patch: (TextBox) -> [Int]?) {
+    func observe(at frameTime: Int? = nil, patch: (TextBox) -> [Int]?) {
         let now = Self.uptimeMs()
+        let frameTime = frameTime ?? now
         screenStyleGuard.lock()
         let epoch = screenEpoch
         if let shown = screenShown, shown.until <= now { screenShown = nil }
@@ -945,7 +947,7 @@ public final class SubtitleServer: @unchecked Sendable {
             screenStyleGuard.unlock()
             return
         }
-        let visible = presence.visible(all, oneShot: screen.count, patch: patch)
+        let visible = presence.visible(all, oneShot: screen.count, at: frameTime, patch: patch)
         let reasons = presence.reasons
         var screenChange: [ScreenTranslation.Item]?
         let screenFlags = Array(visible.prefix(screen.count))

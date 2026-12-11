@@ -2106,7 +2106,7 @@ final class PhoneModel: ObservableObject {
         guard memory.takes else { return }
         // Çevirisi gösterilen ekran yazıları hâlâ yerinde mi: özgün yazı kalkınca çevirisi de bu karede kalkar
         // (`ScreenPresence`; Mac/Windows/Android aynı).
-        server.observe(frame)
+        server.observe(frame, capturedAt: capturedAt)
         subtitleOffTip.frameArrived(at: Date(), streaming: sessionState == .streaming)
         updateSubtitleOffTip()
         guard let current = pipeline else { return }
