@@ -72,7 +72,7 @@ final class ButtonBarSwitchTests: XCTestCase {
 
     /// RegionWatcher'ın okuma yolu: kapalı türün alanı okunmaz, tuş çubuğu atılır, aday kurulur, türü kapalıysa çizilmez.
     /// Çizilen alanların paragrafları.
-    private func drawn(buttonPrompts: Bool) throws -> [String: [String]] {
+    private func drawn(buttonPrompts: Bool, map: Bool = false, untitled: Bool = false) throws -> [String: [String]] {
         let allows: (ScreenTextKind) -> Bool = { kind in
             switch kind {
             case .help: buttonPrompts
@@ -83,8 +83,10 @@ final class ButtonBarSwitchTests: XCTestCase {
         let (image, areas) = try mapAreas()
         let screen = RegionWatcher.ScreenFrame(image)
         var drawn: [String: [String]] = [:]
-        for (area, original) in areas {
+        for (area, read) in areas {
             guard ScreenTextKind.reads(area, allows: allows) else { continue }
+            // Kartın başlığı okumaya girmedi (CS-8H8GWC): yalnız açıklama ve ayrıntı satırları.
+            let original = untitled && area.id == "auto-1" ? Reading(lines: read.lines.filter { $0.text != "LEROY'S" }) : read
             // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz (#1717, CS-YE6CTV); RegionWatcher ile aynı.
             let source = ScreenTextKind.dropsMapBar(area, lines: original.lines.map(\.text)) ? Reading(lines: []) : original
             let reading = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(source) : source
@@ -92,7 +94,7 @@ final class ButtonBarSwitchTests: XCTestCase {
             let made = RegionWatcher.candidate(reading, in: area.region, frame: crop, auto: area.auto, menu: area.menu,
                                                styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: false)
             if made.paragraphs.isEmpty { continue }
-            if area.auto, let kind = RegionWatcher.kind(area, made), !allows(kind) { continue }
+            if area.auto, let kind = RegionWatcher.kind(area, made, map: map), !allows(kind) { continue }
             drawn[area.id] = made.paragraphs
         }
         return drawn
@@ -120,6 +122,21 @@ final class ButtonBarSwitchTests: XCTestCase {
         // Gerçek karede mesaj alanı tuş çubuğunu ("RECENTER L3", "2D VIEW") ve kartın kesik satırlarını okuyor; çizilmez,
         // tuş çubuğu yalnız otomatik alandan (#1717, CS-YE6CTV).
         XCTAssertNil(drawn[GameAreaPresets.phoneId])
+    }
+
+    /// CS-8H8GWC (Android beta.126, GTA 6, "Tuş ipuçlarını da çevir" kapalı): kartın başlığı okumaya girmeyince kart
+    /// tanınmıyor, açıklama uzunluğu yüzünden yardım sayılıp "kapalı tür (HELP)" ile atılıyordu. Harita açıkken kart
+    /// sütunundaki düz yazı görevdir, çevrilir; sekmeler ve tuş çubuğu yine çevrilmez. Harita kapalıyken davranış aynı.
+    func testUntitledCardDescriptionIsTranslatedWhileTheMapIsShown() throws {
+        let shown = try drawn(buttonPrompts: false, map: true, untitled: true)
+        let card = try XCTUnwrap(shown["auto-1"], "\(shown.keys)")
+        XCTAssertTrue(card.contains { $0.contains("summer wear.") }, "\(card)")
+        XCTAssertNil(shown["auto-bar"])
+        XCTAssertNil(shown["auto-2"])
+        for (id, paragraphs) in shown {
+            XCTAssertFalse(paragraphs.contains { p in Self.barWords.contains { p.contains($0) } }, "\(id): \(paragraphs)")
+        }
+        XCTAssertNil(try drawn(buttonPrompts: false, map: false, untitled: true)["auto-1"])
     }
 
     private struct MapBarMessages: Decodable { let dropped: [[String]]; let kept: [[String]] }

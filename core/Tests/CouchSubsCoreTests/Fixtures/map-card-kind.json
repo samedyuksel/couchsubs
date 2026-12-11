@@ -1,0 +1,27 @@
+{
+  "about": "Harita açıkken menü dışı otomatik alanın türü (ScreenTextKind.ofParagraphs(paragraphs, box, map)). CS-8H8GWC (Android beta.126, GTA 6, 'Tuş ipuçlarını da çevir' kapalı): kartın başlığı okumaya girmeyince açıklama uzunluğu yüzünden HELP sayılıp atılıyordu. Kutular karede oran [sol, üst, sağ, alt]; kart izlerindeki satır kutularından (10-11 Ara günlüğü). Metinlerin günlükte kesik kalan sonları tamamlandı.",
+  "cases": [
+    {"name": "kartın açıklaması başlıksız (10 Ara 23:33:46)", "map": true, "expected": "MISSION",
+     "paragraphs": ["A damaged van pulled into this lot near a guarded old building."], "box": [0.548, 0.502, 0.790, 0.559]},
+    {"name": "Kyle kartının açıklama sonu (11 Ara 19:35:45)", "map": true, "expected": "MISSION",
+     "paragraphs": ["help delivering product for customers across the county."], "box": [0.548, 0.519, 0.798, 0.594]},
+    {"name": "iki parçalı açıklama (11 Ara 19:35:56)", "map": true, "expected": "MISSION",
+     "paragraphs": ["All key valuables found", "Clean up the place before the cops arrive."], "box": [0.548, 0.483, 0.790, 0.573]},
+    {"name": "harita kapalıyken aynı yazı yardım kalır", "map": false, "expected": "HELP",
+     "paragraphs": ["A damaged van pulled into this lot near a guarded old building."], "box": [0.548, 0.502, 0.790, 0.559]},
+    {"name": "sekmeler (büyük harf) yardım kalır", "map": true, "expected": "HELP",
+     "paragraphs": ["JASON & LUCIA", "MAP", "BRIEF", "PROGRESS"], "box": [0.300, 0.060, 0.700, 0.095]},
+    {"name": "sütundaki büyük harfli sekme yazısı yardım kalır", "map": true, "expected": "HELP",
+     "paragraphs": ["JASON & LUCIA MAP BRIEF PROGRESS STATS GALLERY"], "box": [0.550, 0.400, 0.800, 0.430]},
+    {"name": "sütun dışındaki uzun yazı yardım kalır", "map": true, "expected": "HELP",
+     "paragraphs": ["Collect Chemicals for Kyle", "Join a Street Race"], "box": [0.083, 0.302, 0.222, 0.379]},
+    {"name": "tuş ipuçlu satır yardım kalır", "map": true, "expected": "HELP",
+     "paragraphs": ["Press X to set a waypoint on the map for this job."], "box": [0.548, 0.502, 0.790, 0.559]},
+    {"name": "tuş çubuğu yardım kalır", "map": true, "expected": "HELP",
+     "paragraphs": ["RECENTER", "ADD MARKER", "SET DESTINATION"], "box": [0.600, 0.930, 0.980, 0.960]},
+    {"name": "kısa tek cümle zaten görev", "map": true, "expected": "MISSION",
+     "paragraphs": ["Meet Raul."], "box": [0.549, 0.502, 0.700, 0.522]},
+    {"name": "kısa başlık diğer kalır", "map": true, "expected": "OTHER",
+     "paragraphs": ["Vice City"], "box": [0.466, 0.398, 0.583, 0.442]}
+  ]
+}

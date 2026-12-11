@@ -57,6 +57,36 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
         return words >= 2 && paragraphs.count == 1 && last.last.map { ".!?".contains($0) } == true ? .mission : .other
     }
 
+    /// Haritanın görev kartı sütunu (karede oran): GTA 6 haritasında kart sağ ortada durur (başlık x≈0,55-0,58, açıklama
+    /// satırları x 0,548-0,80, y 0,36-0,60; CS-8H8GWC kart izleri). Sekmeler (üstte) ve tuş çubuğu (altta) dışında kalır.
+    static let cardLeft = 0.48
+    static let cardRight = 0.84
+    static let cardTop = 0.33
+    static let cardBottom = 0.68
+
+    /// Harita açıkken kartın sütununda okunan düz yazı kartın açıklamasıdır (CS-8H8GWC, Android beta.126 realme, GTA 6;
+    /// "Tuş ipuçlarını da çevir" kapalı): kartın başlığı okumaya girmeyince `MissionCard` tanınmıyor, açıklama ("A damaged
+    /// van pulled into this…", "help delivering product for c…", "All key valuables found…") yalnız uzunluğu ya da parça
+    /// sayısı yüzünden `of(paragraphs:)`'ta yardım sayılıp "kapalı tür (HELP)" ile atılıyordu; ayarın notu "görev kartları
+    /// çevrilir" diyor. Tuş simgeli/tuş ipuçlu ya da tuş çubuğu satırı, küçük harfsiz yazı (sekmeler "JASON & LUCIA MAP
+    /// BRIEF", tuş çubuğu) ve sütun dışındaki yazı sayılmaz. Windows (IsMapCardText) ve Android (isMapCardText) aynı; ortak
+    /// deneme dosyası Fixtures/map-card-kind.json.
+    public static func isMapCardText(_ paragraphs: [String], box: TextBox?) -> Bool {
+        guard let box, !paragraphs.isEmpty else { return false }
+        if box.left < cardLeft || box.right > cardRight || box.top < cardTop || box.bottom > cardBottom { return false }
+        if paragraphs.contains(where: {
+            $0.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain($0)) || isButtonBarLine($0)
+        }) { return false }
+        return paragraphs.contains { IconText.plain($0).contains(where: \.isLowercase) }
+    }
+
+    /// Menü dışındaki otomatik alanın türü, harita açıkken (`map`): `of(paragraphs:)` yalnız uzunluk ya da parça sayısı
+    /// yüzünden yardım dediyse ve yazı kartın açıklamasıysa (`isMapCardText`) görevdir. Harita dışında `of(paragraphs:)`.
+    public static func of(paragraphs: [String], box: TextBox?, map: Bool) -> ScreenTextKind {
+        let kind = of(paragraphs: paragraphs)
+        return map && kind == .help && isMapCardText(paragraphs, box: box) ? .mission : kind
+    }
+
     /// Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da
     /// tuş ipucu kalıbında satır ("RECENTER L3", "R3", "Press ✕ to jump"; `ButtonPrompts.isPrompt`, `isBarPiece`) ya da
     /// simgesi okunmamış BÜYÜK HARFLİ tuş çubuğu komutu ("ADD MARKER", "SET DESTINATION X", "EXIT ("; `UiCommands.translateCommand`).

@@ -286,6 +286,8 @@ public final class RegionWatcher {
     private var mapAreas = Set<String>()
     /// `mapTextAt`'in altyazı hattından okunan kopyası (`mapRecentlyRead`; başka iş parçacığından okunur).
     private var mapSeenAt: Int?
+    /// Haritanın görev kartı en son ne zaman tanındı (`mapShown`).
+    private var cardSeenAt: Int?
     private let mapLock = NSLock()
     public var onLog: ((String) -> Void)?
 
@@ -1826,10 +1828,11 @@ public final class RegionWatcher {
 
     /// Otomatik alandaki yazının türü: haritanın görev kartı (menüde de) görevdir; yoksa alanın yerinden (hazır alan, görev
     /// satırı, menü) ya da okunan yazıdan çıkar. Kullanıcının kendi alanı nil (her zaman çevrilir).
-    static func kind(_ area: ExtraArea, _ candidate: Candidate) -> ScreenTextKind? {
+    /// `map`: harita açık (`mapShown`); kartın başlıksız okunan açıklaması görevdir (`ScreenTextKind.isMapCardText`).
+    static func kind(_ area: ExtraArea, _ candidate: Candidate, map: Bool = false) -> ScreenTextKind? {
         if area.auto, candidate.missionCard { return .mission }
         if let kind = ScreenTextKind.of(area) { return kind }
-        return area.auto ? ScreenTextKind.of(paragraphs: candidate.paragraphs) : nil
+        return area.auto ? ScreenTextKind.of(paragraphs: candidate.paragraphs, box: candidate.box, map: map) : nil
     }
 
     /// Kararlı yazı: öncekinden farklıysa çevrilip gönderilir, boşsa kutu kalkar.
@@ -1844,7 +1847,10 @@ public final class RegionWatcher {
         // Menü dışındaki otomatik alanın türü okunan yazıdan çıkar (yardım/eylem ya da diğer); kapalı tür gürültü gibi
         // çizilmez, dedektöre bildirilir.
         if area.auto, area.menu, !candidate.missionCard, ScreenTextKind.isHud(candidate.paragraphs) { onAutoHud?(area.id) }
-        let unwanted = area.auto && (Self.kind(area, candidate).map { !allows($0) } ?? false)
+        // Harita açık mı (CS-8H8GWC): kartın başlıksız okunan açıklaması yardım değil görevdir.
+        if area.auto, candidate.missionCard { cardSeenAt = now() }
+        let map = area.auto && mapShown(area)
+        let unwanted = area.auto && (Self.kind(area, candidate, map: map).map { !allows($0) } ?? false)
         // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa olsa da
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
@@ -1860,7 +1866,7 @@ public final class RegionWatcher {
             } else if !area.menu && isWorldText(candidate) {
                 rejected = "dünya yazısı (yeri ya da boyu değişti)"
             } else if unwanted {
-                rejected = "kapalı tür (\(Self.kind(area, candidate).map { "\($0)" } ?? "?"))"
+                rejected = "kapalı tür (\(Self.kind(area, candidate, map: map).map { "\($0)" } ?? "?"))"
             }
         }
         if let rejected {
@@ -2148,6 +2154,21 @@ public final class RegionWatcher {
     public var mapRecentlyRead: Bool {
         let time = now()
         return mapLock.withLock { mapSeenAt.map { time - $0 <= Self.mapTextHoldMs } ?? false }
+    }
+
+    /// Haritanın görev kartı tanındıktan sonra bu kadar süre harita açık sayılır (`mapShown`; ms). CS-8H8GWC: kart
+    /// 19:35:41'de tanındı, aynı kartın açıklaması başlıksız 19:35:45 ve 19:35:56'da okundu.
+    static let mapCardHoldMs = 20_000
+
+    /// Ekranda harita var mı (CS-8H8GWC): alan harita düzeninde (`ExtraArea.map`), bir alan haritanın yazısını okuyor ya da
+    /// son `mapTextHoldMs` içinde okudu (`mapText`) ya da son `mapCardHoldMs` içinde haritanın görev kartı tanındı. Yalnız
+    /// türü seçmek için; `mapText`'in süresini uzatmaz. Windows (MapShown) ve Android (mapShown) aynı.
+    func mapShown(_ area: ExtraArea) -> Bool {
+        let time = now()
+        if area.map || !mapAreas.isEmpty { return true }
+        if let at = mapTextAt, time - at <= Self.mapTextHoldMs { return true }
+        if let at = cardSeenAt, time - at <= Self.mapCardHoldMs { return true }
+        return false
     }
 
     /// Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (`mapText`).
@@ -2549,6 +2570,7 @@ public final class RegionWatcher {
         rowPaints.removeAll()
         mapTextAt = nil
         mapLock.withLock { mapSeenAt = nil }
+        cardSeenAt = nil
         mapAreas.removeAll()
         observed.removeAll()
         rejectedKeys.removeAll()

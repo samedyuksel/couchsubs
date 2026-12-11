@@ -2170,11 +2170,13 @@ public sealed partial class RegionWatcher
     /// Otomatik alandaki yazının türü: haritanın görev kartı (menüde de) görevdir; yoksa alanın yerinden (hazır alan, görev
     /// satırı, menü) ya da okunan yazıdan çıkar. Kullanıcının kendi alanı null (her zaman çevrilir).
     /// </summary>
-    internal static ScreenTextKind? Kind(WatchedArea area, Candidate candidate)
+    /// <remarks><paramref name="map"/>: harita açık (<see cref="MapShown"/>); kartın başlıksız okunan açıklaması görevdir
+    /// (<see cref="ScreenTextKinds.IsMapCardText"/>).</remarks>
+    internal static ScreenTextKind? Kind(WatchedArea area, Candidate candidate, bool map = false)
     {
         if (area.Auto && candidate.MissionCard) return ScreenTextKind.Mission;
         if (ScreenTextKinds.Of(area) is { } kind) return kind;
-        return area.Auto ? ScreenTextKinds.Of(candidate.Paragraphs) : null;
+        return area.Auto ? ScreenTextKinds.Of(candidate.Paragraphs, candidate.Box, map) : null;
     }
 
     private async Task CommitAsync(Candidate candidate, WatchedArea area, State state, int started)
@@ -2189,7 +2191,10 @@ public sealed partial class RegionWatcher
         if (area.Auto && area.Menu && !candidate.MissionCard && ScreenTextKinds.IsHud(candidate.Paragraphs)
             && Volatile.Read(ref session) == started)
             Hud?.Invoke(area.Id);
-        var unwanted = area.Auto && Allows is { } allows && Kind(area, candidate) is { } kind && !allows(kind);
+        // Harita açık mı (CS-8H8GWC): kartın başlıksız okunan açıklaması yardım değil görevdir.
+        if (area.Auto && candidate.MissionCard) Interlocked.Exchange(ref cardSeenAt, now());
+        var map = area.Auto && MapShown(area);
+        var unwanted = area.Auto && Allows is { } allows && Kind(area, candidate, map) is { } kind && !allows(kind);
         // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa olsa da
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
@@ -2200,7 +2205,7 @@ public sealed partial class RegionWatcher
             : candidate.Key.Length == 0 ? "yazı okunmadı"
             : ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), labelLike) ? "gürültü ya da kısa yazı"
             : !area.Menu && IsWorldText(candidate) ? "dünya yazısı (yeri ya da boyu değişti)"
-            : unwanted ? $"kapalı tür ({Kind(area, candidate)})"
+            : unwanted ? $"kapalı tür ({Kind(area, candidate, map)})"
             : null;
         if (rejected is not null)
         {
@@ -2584,6 +2589,33 @@ public sealed partial class RegionWatcher
         {
             lock (rowPaints) return mapTextAt is { } at && now() - at <= MapTextHoldMs;
         }
+    }
+
+    /// <summary>
+    /// Haritanın görev kartı tanındıktan sonra bu kadar süre harita açık sayılır (<see cref="MapShown"/>; ms). CS-8H8GWC: kart
+    /// 19:35:41'de tanındı, aynı kartın açıklaması başlıksız 19:35:45 ve 19:35:56'da okundu.
+    /// </summary>
+    internal const long MapCardHoldMs = 20_000;
+
+    /// <summary>Haritanın görev kartı en son ne zaman tanındı (<see cref="MapShown"/>; yoksa <see cref="long.MinValue"/>).</summary>
+    private long cardSeenAt = long.MinValue;
+
+    /// <summary>
+    /// Ekranda harita var mı (CS-8H8GWC): alan harita düzeninde (<see cref="WatchedArea.Map"/>), bir alan haritanın yazısını
+    /// okuyor ya da son <see cref="MapTextHoldMs"/> içinde okudu (<see cref="MapText"/>) ya da son <see cref="MapCardHoldMs"/>
+    /// içinde haritanın görev kartı tanındı. Yalnız türü seçmek için; <see cref="MapText"/>'in süresini uzatmaz. Mac/iPhone
+    /// (mapShown) ve Android (mapShown) aynı.
+    /// </summary>
+    internal bool MapShown(WatchedArea area)
+    {
+        if (area.Map) return true;
+        var time = now();
+        lock (rowPaints)
+        {
+            if (mapAreas.Count > 0 || (mapTextAt is { } at && time - at <= MapTextHoldMs)) return true;
+        }
+        var card = Interlocked.Read(ref cardSeenAt);
+        return card != long.MinValue && time - card <= MapCardHoldMs;
     }
 
     /// <summary>Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (<see cref="MapText"/>).</summary>
@@ -3135,6 +3167,7 @@ public sealed partial class RegionWatcher
             rowPaints.Clear();
             mapTextAt = null;
             mapAreas.Clear();
+            Interlocked.Exchange(ref cardSeenAt, long.MinValue);
         }
         lock (observedBlocks)
         {

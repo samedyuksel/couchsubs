@@ -502,10 +502,11 @@ class RegionWatcher(
             return candidate.paragraphs.all { UiCommands.translateLabelLoosely(IconText.plain(it)) != null }
         }
 
-        fun kind(area: ExtraArea, candidate: Candidate): ScreenTextKind? {
+        /** [map]: harita açık ([mapShown]); kartın başlıksız okunan açıklaması görevdir ([ScreenTextKind.isMapCardText]). */
+        fun kind(area: ExtraArea, candidate: Candidate, map: Boolean = false): ScreenTextKind? {
             if (area.auto && candidate.missionCard) return ScreenTextKind.MISSION
             ScreenTextKind.of(area)?.let { return it }
-            return if (area.auto) ScreenTextKind.ofParagraphs(candidate.paragraphs) else null
+            return if (area.auto) ScreenTextKind.ofParagraphs(candidate.paragraphs, candidate.box, map) else null
         }
 
         /**
@@ -1102,6 +1103,11 @@ class RegionWatcher(
 
         /** Haritanın yazısı okunduktan sonra kendi alanlar bu kadar süre harita sayılır ([mapText]; ms). */
         const val MAP_TEXT_HOLD_MS = 3000L
+        /**
+         * Haritanın görev kartı tanındıktan sonra bu kadar süre harita açık sayılır ([mapShown]; CS-8H8GWC: kart 19:35:41'de
+         * tanındı, aynı kartın açıklaması başlıksız 19:35:45 ve 19:35:56'da okundu).
+         */
+        const val MAP_CARD_HOLD_MS = 20_000L
 
         /**
          * Satır başına sabit çizim kipi (#1365 beta.105, #1364'ün satır farkının devamı): kip her okumada boş alana bakılarak
@@ -1594,6 +1600,18 @@ class RegionWatcher(
             return clock() - at <= MAP_TEXT_HOLD_MS
         }
 
+    /**
+     * Ekranda harita var mı (CS-8H8GWC): alan harita düzeninde ([ExtraArea.map]), bir alan haritanın yazısını okuyor ya da
+     * son [MAP_TEXT_HOLD_MS] içinde okudu ([mapText]) ya da son [MAP_CARD_HOLD_MS] içinde haritanın görev kartı tanındı.
+     * Yalnız türü seçmek için; [mapText]'in süresini uzatmaz. Mac/iPhone (mapShown) ve Windows (MapShown) aynı.
+     */
+    internal fun mapShown(area: ExtraArea): Boolean {
+        if (area.map || mapRecentlyRead) return true
+        if (synchronized(mapAreas) { mapAreas.isNotEmpty() }) return true
+        val at = cardSeenAt ?: return false
+        return clock() - at <= MAP_CARD_HOLD_MS
+    }
+
     /** Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar ([mapText]). */
     internal fun keepMapAreas(ids: Set<String>) {
         synchronized(mapAreas) { mapAreas.retainAll(ids) }
@@ -1699,6 +1717,8 @@ class RegionWatcher(
     @Volatile var translatesUiCommands = false
     /** Bir alanın haritanın yazısını son okuduğu an ([mapText]). */
     @Volatile private var mapTextAt: Long? = null
+    /** Haritanın görev kartı en son ne zaman tanındı ([mapShown]). */
+    @Volatile private var cardSeenAt: Long? = null
     /** Son okuması haritanın yazısı olan alanlar ([mapText]); alan başka yazı okuyunca ya da kalkınca çıkar. */
     private val mapAreas = HashSet<String>()
     /**
@@ -2279,7 +2299,10 @@ class RegionWatcher(
             if (area.menu && !candidate.missionCard && ScreenTextKind.isHud(candidate.paragraphs)) onAutoHud?.invoke(area.id)
             // Menü dışındaki otomatik alanın türü okunan yazıdan çıkar (yardım/eylem ya da diğer); kapalı tür gürültü gibi
             // çizilmez, bulucuya bildirilir.
-            val unwanted = kind(area, candidate)?.let { !allows(it) } ?: false
+            // Harita açık mı (CS-8H8GWC): kartın başlıksız okunan açıklaması yardım değil görevdir.
+            if (candidate.missionCard) cardSeenAt = clock()
+            val map = mapShown(area)
+            val unwanted = kind(area, candidate, map)?.let { !allows(it) } ?: false
             // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa
             // olsa da menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre
             // kaçınca onları atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı; Mac ve Windows aynı).
@@ -2290,7 +2313,7 @@ class RegionWatcher(
                 candidate.key.isEmpty() -> "yazı okunmadı"
                 ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, labelLike) -> "gürültü ya da kısa yazı"
                 !area.menu && isWorldText(candidate) -> "dünya yazısı (yeri ya da boyu değişti)"
-                unwanted -> "kapalı tür (${kind(area, candidate)})"
+                unwanted -> "kapalı tür (${kind(area, candidate, map)})"
                 else -> null
             }
             if (rejected != null) {
@@ -2950,6 +2973,7 @@ class RegionWatcher(
         synchronized(steadiness) { steadiness.clear() }
         synchronized(rowPaints) { rowPaints.clear() }
         mapTextAt = null
+        cardSeenAt = null
         synchronized(mapAreas) { mapAreas.clear() }
         if (anyShown) sender.clearRegions()
     }

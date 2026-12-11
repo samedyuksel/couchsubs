@@ -70,6 +70,41 @@ public static class ScreenTextKinds
         return words >= 2 && last.Length > 0 && ".!?".Contains(last[^1]) ? ScreenTextKind.Mission : ScreenTextKind.Other;
     }
     /// <summary>
+    /// Haritanın görev kartı sütunu (karede oran): GTA 6 haritasında kart sağ ortada durur (başlık x≈0,55-0,58, açıklama
+    /// satırları x 0,548-0,80, y 0,36-0,60; CS-8H8GWC kart izleri). Sekmeler (üstte) ve tuş çubuğu (altta) dışında kalır.
+    /// </summary>
+    internal const double CardLeft = 0.48, CardRight = 0.84, CardTop = 0.33, CardBottom = 0.68;
+
+    /// <summary>
+    /// Harita açıkken kartın sütununda okunan düz yazı kartın açıklamasıdır (CS-8H8GWC, Android beta.126 realme, GTA 6;
+    /// "Tuş ipuçlarını da çevir" kapalı): kartın başlığı okumaya girmeyince <see cref="MissionCard"/> tanınmıyor, açıklama
+    /// ("A damaged van pulled into this…", "help delivering product for c…", "All key valuables found…") yalnız uzunluğu ya
+    /// da parça sayısı yüzünden <see cref="Of(IReadOnlyList{string})"/>'ta yardım sayılıp "kapalı tür (Help)" ile atılıyordu;
+    /// ayarın notu "görev kartları çevrilir" diyor. Tuş simgeli/tuş ipuçlu ya da tuş çubuğu satırı, küçük harfsiz yazı
+    /// (sekmeler "JASON &amp; LUCIA MAP BRIEF", tuş çubuğu) ve sütun dışındaki yazı sayılmaz. Mac/iPhone (isMapCardText) ve
+    /// Android (isMapCardText) aynı; ortak deneme dosyası map-card-kind.json.
+    /// </summary>
+    public static bool IsMapCardText(IReadOnlyList<string> paragraphs, TextBox? box)
+    {
+        if (box is not { } b || paragraphs.Count == 0) return false;
+        if (b.Left < CardLeft || b.Right > CardRight || b.Top < CardTop || b.Bottom > CardBottom) return false;
+        if (paragraphs.Any(item => item.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(item)) || IsButtonBarLine(item)))
+            return false;
+        return paragraphs.Any(item => IconText.Plain(item).Any(char.IsLower));
+    }
+
+    /// <summary>
+    /// Menü dışındaki otomatik alanın türü, harita açıkken (<paramref name="map"/>): <see cref="Of(IReadOnlyList{string})"/>
+    /// yalnız uzunluk ya da parça sayısı yüzünden yardım dediyse ve yazı kartın açıklamasıysa (<see cref="IsMapCardText"/>)
+    /// görevdir. Harita dışında <see cref="Of(IReadOnlyList{string})"/>.
+    /// </summary>
+    public static ScreenTextKind Of(IReadOnlyList<string> paragraphs, TextBox? box, bool map)
+    {
+        var kind = Of(paragraphs);
+        return map && kind == ScreenTextKind.Help && IsMapCardText(paragraphs, box) ? ScreenTextKind.Mission : kind;
+    }
+
+    /// <summary>
     /// Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da tuş
     /// ipucu kalıbında satır ("RECENTER L3", "R3", "Press ✕ to jump"; <see cref="ButtonPrompts.IsPrompt"/>,
     /// <see cref="ButtonPrompts.IsBarPiece"/>) ya da simgesi okunmamış BÜYÜK HARFLİ tuş çubuğu komutu ("ADD MARKER",

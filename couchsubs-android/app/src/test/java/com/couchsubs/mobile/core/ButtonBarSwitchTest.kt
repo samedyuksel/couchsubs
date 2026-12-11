@@ -114,7 +114,7 @@ class ButtonBarSwitchTest {
     }
 
     /** RegionWatcher'ın okuma yolu: kapalı türün alanı okunmaz, tuş çubuğu atılır, aday kurulur, türü kapalıysa çizilmez. */
-    private fun drawn(buttonPrompts: Boolean): Map<String, List<String>> {
+    private fun drawn(buttonPrompts: Boolean, map: Boolean = false, untitled: Boolean = false): Map<String, List<String>> {
         val allows: (ScreenTextKind) -> Boolean = { kind ->
             when (kind) {
                 ScreenTextKind.HELP -> buttonPrompts
@@ -124,8 +124,10 @@ class ButtonBarSwitchTest {
         }
         val image = load(File(directory, "gta6-harita-kart.jpg"))
         val drawn = mutableMapOf<String, List<String>>()
-        for ((area, original) in mapAreas()) {
+        for ((area, read) in mapAreas()) {
             if (!ScreenTextKind.reads(area, allows)) continue
+            // Kartın başlığı okumaya girmedi (CS-8H8GWC): yalnız açıklama ve ayrıntı satırları.
+            val original = if (untitled && area.id == "auto-1") Reading(read.lines.filter { it.text != "LEROY'S" }) else read
             // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz (#1717, CS-YE6CTV); RegionWatcher ile aynı.
             val source = if (ScreenTextKind.dropsMapBar(area, original.lines.map { it.text })) Reading(emptyList()) else original
             val reading = if (ScreenTextKind.dropsButtonBar(area, allows)) ScreenTextKind.withoutButtonBar(source) else source
@@ -133,7 +135,7 @@ class ButtonBarSwitchTest {
             val made = RegionWatcher.candidate(reading, area.region, part.gray, keepPrompts = area.menu, auto = area.auto, styled = true,
                 color = part.color, menu = area.menu, kind = ScreenTextKind.of(area))
             if (made.paragraphs.isEmpty()) continue
-            if (area.auto && RegionWatcher.kind(area, made)?.let { !allows(it) } == true) continue
+            if (area.auto && RegionWatcher.kind(area, made, map)?.let { !allows(it) } == true) continue
             drawn[area.id] = made.paragraphs
         }
         return drawn
@@ -163,6 +165,24 @@ class ButtonBarSwitchTest {
         // Gerçek karede mesaj alanı tuş çubuğunu ("RECENTER L3", "2D VIEW") ve kartın kesik satırlarını okuyor; çizilmez,
         // tuş çubuğu yalnız otomatik alandan (#1717, CS-YE6CTV).
         assertFalse(drawn.keys.toString(), GameAreaPresets.PHONE_ID in drawn)
+    }
+
+    /**
+     * CS-8H8GWC (Android beta.126, GTA 6, "Tuş ipuçlarını da çevir" kapalı): kartın başlığı okumaya girmeyince kart
+     * tanınmıyor, açıklama uzunluğu yüzünden yardım sayılıp "kapalı tür (HELP)" ile atılıyordu. Harita açıkken kart
+     * sütunundaki düz yazı görevdir, çevrilir; sekmeler ve tuş çubuğu yine çevrilmez. Harita kapalıyken davranış aynı.
+     */
+    @Test
+    fun untitledCardDescriptionIsTranslatedWhileTheMapIsShown() {
+        val shown = drawn(buttonPrompts = false, map = true, untitled = true)
+        val card = shown["auto-1"]
+        assertNotNull(shown.keys.toString(), card)
+        assertTrue(card.toString(), card!!.any { it.contains("summer wear.") })
+        assertFalse(shown.keys.toString(), "auto-bar" in shown)
+        assertFalse(shown.keys.toString(), "auto-2" in shown)
+        for ((id, paragraphs) in shown) assertFalse("$id: $paragraphs", paragraphs.any { p -> barWords.any { p.contains(it) } })
+        assertFalse(drawn(buttonPrompts = false, map = false, untitled = true).keys.toString(),
+            "auto-1" in drawn(buttonPrompts = false, map = false, untitled = true))
     }
 
     /**
