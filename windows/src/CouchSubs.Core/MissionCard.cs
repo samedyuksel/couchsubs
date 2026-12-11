@@ -47,14 +47,23 @@ internal static class MissionCard
                                 IReadOnlyList<int> Details, bool Place = false)
     {
         public IReadOnlyList<int> All => [.. Title, .. Subtitles, .. Body, .. Details];
+
+        /// <summary>Kart sütununun solundaki harita yazısı kırpılan açıklama satırları (<see cref="Clipped"/>): satırın
+        /// sırası → kırpılmış satır.</summary>
+        public IReadOnlyDictionary<int, TextLine> Cuts { get; init; } = new Dictionary<int, TextLine>();
+
+        /// <summary>Satırlar, kırpılanlar kırpılmış haliyle (<see cref="Groups"/>, <see cref="Trace"/>).</summary>
+        public IReadOnlyList<TextLine> Applied(IReadOnlyList<TextLine> lines) =>
+            Cuts.Count == 0 ? lines : lines.Select((line, i) => Cuts.TryGetValue(i, out var cut) ? cut : line).ToList();
     }
 
     /// <summary>
     /// Satırlardaki kartlar. <paramref name="lines"/> kareye oranla yerleşmiş (kutusu olmayan satır atlanır);
     /// <paramref name="place"/> verilirse kutular o alana oranlıdır ve önce kareye taşınır.
     /// </summary>
-    internal static List<Card> Find(IReadOnlyList<TextLine> lines, TextBox? place = null)
+    internal static List<Card> Find(IReadOnlyList<TextLine> source, TextBox? place = null)
     {
+        var lines = source.ToList();
         var boxes = lines.Select(line => line.Box is { } b ? (place is { } p ? b.PlacedIn(p) : b) : (TextBox?)null).ToList();
         var order = Enumerable.Range(0, lines.Count).Where(i => boxes[i] is not null)
             .OrderBy(i => boxes[i]!.Value.Top).ToList();
@@ -156,6 +165,27 @@ internal static class MissionCard
             last = first;
             opened = true;
             Take(first);
+            // Yazı tanıma açıklamanın satırını kartın solundaki harita yazısıyla tek satır okuyabiliyor (CS-J2BUG2, Android
+            // beta.126, GTA 6: "VCI guarded old buil…" x 0,494, açıklama 0,548): satır hizalı sayılmıyor, açıklama ilk
+            // satırında kesiliyordu. Sütunun solunda kalan baş sözcükler sözcük kutularıyla kırpılır (Clipped); kart
+            // tanınmazsa ya da satır karta girmezse eski haline döner.
+            var originals = new Dictionary<int, (TextLine Line, TextBox? Box)>();
+            foreach (var i in rest)
+            {
+                if (Clipped(lines[i], B(first).Left, line * Alignment * 9 / 16, place) is not { } cut) continue;
+                originals[i] = (lines[i], boxes[i]);
+                lines[i] = cut;
+                boxes[i] = cut.Box is { } b ? (place is { } p ? b.PlacedIn(p) : b) : null;
+            }
+            // Sözcük kutusu yoksa: bitmemiş cümlenin altındaki, çoğu kart sütununda kalan cümle satırı solundaki harita
+            // yazısıyla okunmuş açıklama devamıdır.
+            bool Spills(int i)
+            {
+                if (UsableWords(lines[i]) is not null || B(i).Left >= B(first).Left) return false;
+                var width = B(i).Right - B(i).Left;
+                return B(i).Right - B(first).Left >= width * SpillShare && IsSentence(lines[i].Text)
+                       && !SubtitleStabilizer.EndsSentence(lines[last].Text.Trim());
+            }
             // Alt satır cümlenin devamı: yazı boyu benzer; küçük harfle başlayan kısa son satır ("treasure.") harfleri kısa
             // diye daha alçak okunabilir. Sıradaki görevin BÜYÜK HARFLİ başlığı açıklamaya katılmaz (görev listesi).
             // Bitmemiş cümlenin altındaki bir iki sözcüklük kısa satır ("No", "and") harfleri kısa diye daha alçak okunsa da
@@ -167,7 +197,7 @@ internal static class MissionCard
             // uzun cümle satırı da devamdır; açıklama ilk satırında kesilip kalanı ayrı çevriliyordu.
             bool MultiRow(int next) => Height(next) <= line * MultiRows && IsSentence(lines[next].Text)
                                        && !SubtitleStabilizer.EndsSentence(lines[last].Text.Trim());
-            while (Front(out var next) && Aligned(next, first, line) && !IsTitle(lines[next].Text)
+            while (Front(out var next) && (Aligned(next, first, line) || Spills(next)) && !IsTitle(lines[next].Text)
                    && (Math.Abs(Height(next) - line) <= line * 0.3 || ShortTail(next) || MultiRow(next)
                        || (lines[next].Text.Length > 0 && char.IsLower(lines[next].Text[0]) && Height(next) <= line * 1.5
                            && !SubtitleStabilizer.EndsSentence(lines[last].Text.Trim()))))
@@ -201,11 +231,60 @@ internal static class MissionCard
             var card = new Card(title, subtitles, body, details,
                 IsPlaceTitle(string.Join(' ', title.Select(i => lines[i].Text))));
             var span = card.All.Select(B).ToList();
-            if (body.Sum(i => Words(lines[i].Text)) < BodyWords || span.Max(b => b.Right) - span.Min(b => b.Left) > MaxWidth) continue;
+            var found = body.Sum(i => Words(lines[i].Text)) >= BodyWords && span.Max(b => b.Right) - span.Min(b => b.Left) <= MaxWidth;
+            var cuts = new Dictionary<int, TextLine>();
+            foreach (var (i, original) in originals)
+            {
+                if (found && card.All.Contains(i))
+                {
+                    cuts[i] = lines[i];
+                }
+                else
+                {
+                    lines[i] = original.Line;
+                    boxes[i] = original.Box;
+                }
+            }
+            if (!found) continue;
+            card = card with { Cuts = cuts };
             used.UnionWith(card.All);
             cards.Add(card);
         }
         return cards;
+    }
+
+    /// <summary>Kırpılan satırın en az bu kadarı kart sütununda kalır; sözcük kutusu yoksa satırın bu kadarı sütundaysa devamdır.</summary>
+    internal const double SpillShare = 0.6;
+
+    /// <summary>Satırın sözcük kutuları, sözcükleri metinle birebir eşleşiyorsa (simgesiz satır); yoksa null.</summary>
+    internal static IReadOnlyList<TextWord>? UsableWords(TextLine line) =>
+        line.Words is { Count: > 0 } words && !line.Text.Contains(ButtonIcons.Marker)
+        && words.Count == line.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length ? words : null;
+
+    /// <summary>
+    /// Kart sütununun (<paramref name="column"/>, kareye oranla sol kenar) solundan başlayan satırın sütunda kalan kısmı
+    /// (CS-J2BUG2): baş sözcükleri sütunun solunda biten, kalan ilk sözcüğü sütunla hizalı (en çok <paramref name="slack"/>)
+    /// satır o sözcükten kırpılır. Kutu kalan sözcüklerin kutusudur (satırın kendi oranlarında). Sözcük kutusu yoksa,
+    /// kırpılacak bir şey yoksa ya da kalan kısım hizalı değilse null. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static TextLine? Clipped(TextLine line, double column, double slack, TextBox? place = null)
+    {
+        if (line.Box is not { } box || UsableWords(line) is not { } words) return null;
+        TextBox Placed(TextBox b) => place is { } p ? b.PlacedIn(p) : b;
+        if (Placed(box).Left >= column - slack) return null;
+        var keep = -1;
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (Placed(words[i].Box).Left < column - slack) continue;
+            keep = i;
+            break;
+        }
+        if (keep <= 0 || Math.Abs(Placed(words[keep].Box).Left - column) > slack) return null;
+        var kept = words.Skip(keep).ToList();
+        var tokens = line.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var cut = kept.Skip(1).Aggregate(kept[0].Box, (acc, word) => acc.Union(word.Box));
+        if (Placed(cut).Right - Placed(cut).Left < (Placed(box).Right - Placed(box).Left) * SpillShare) return null;
+        return line with { Text = string.Join(' ', tokens.Skip(keep)), Box = cut, Words = kept, Icons = null };
     }
 
     /// <summary>
@@ -311,6 +390,13 @@ internal static class MissionCard
     /// <summary><see cref="Trace"/>: en çok bu kadar satır ve blok yazılır; satırın metni en çok <see cref="TraceText"/> karakter.</summary>
     internal const int TraceRows = 10, TraceText = 20;
 
+    /// <summary>Kutunun tanı biçimi (oranla "x,y g×y", üç basamak; kart izi ve "kapalı tür" ret satırı).</summary>
+    internal static string BoxText(TextBox b)
+    {
+        static string N(double value) => value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        return $"{N(b.Left)},{N(b.Top)} {N(b.Right - b.Left)}×{N(b.Bottom - b.Top)}";
+    }
+
     /// <summary>
     /// Harita kartının tanı satırı (#1717, Windows beta.123, Xbox): kart satırlarının karedeki kutuları (oranla x,y g×y),
     /// her satırın kartta ne olduğu (B başlık, A alt başlık, G açıklama, Y ayrıntı, - kart dışı), kartın tanınıp tanınmadığı
@@ -320,14 +406,14 @@ internal static class MissionCard
     /// yalnız ilk <see cref="TraceText"/> karakteri. Kutular <paramref name="place"/> verilirse önce kareye taşınır. Mac/iPhone
     /// (MissionCard.trace) ve Android (MissionCard.trace) aynı biçim.
     /// </summary>
-    internal static string? Trace(IReadOnlyList<TextLine> lines, IReadOnlyList<Card> cards,
+    internal static string? Trace(IReadOnlyList<TextLine> source, IReadOnlyList<Card> cards,
                                   IReadOnlyList<ScreenTranslation.Group> groups, TextBox? place = null)
     {
+        var lines = cards.Aggregate(source, (acc, card) => card.Applied(acc));
         if (lines.Count == 0 || lines.Any(line => line.Box is null)) return null;
         if (cards.Count == 0 && !(lines.Any(line => IsTitle(line.Text)) && lines.Any(line => IsSentence(line.Text)))) return null;
-        static string N(double value) => value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
         TextBox Placed(TextBox box) => place is { } p ? box.PlacedIn(p) : box;
-        static string Box(TextBox b) => $"{N(b.Left)},{N(b.Top)} {N(b.Right - b.Left)}×{N(b.Bottom - b.Top)}";
+        static string Box(TextBox b) => BoxText(b);
         static string Short(string text)
         {
             var plain = IconText.Plain(text).Replace('"', '\'').Trim();
@@ -375,8 +461,9 @@ internal static class MissionCard
     }
 
     /// <summary>Kartın çeviri grupları: başlık (sarılmışsa tek parça), alt başlıklar ve ayrıntılar tek tek, açıklama paragraflarıyla.</summary>
-    internal static List<ScreenTranslation.Group> Groups(Card card, IReadOnlyList<TextLine> lines)
+    internal static List<ScreenTranslation.Group> Groups(Card card, IReadOnlyList<TextLine> source)
     {
+        var lines = card.Applied(source);
         ScreenTranslation.Group Make(IReadOnlyList<int> indices, bool joined)
         {
             var own = indices.Select(i => lines[i]).ToList();

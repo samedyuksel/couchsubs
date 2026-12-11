@@ -1,5 +1,5 @@
 {
-  "about": "Harita açıkken menü dışı otomatik alanın türü (ScreenTextKind.ofParagraphs(paragraphs, box, map)). CS-8H8GWC (Android beta.126, GTA 6, 'Tuş ipuçlarını da çevir' kapalı): kartın başlığı okumaya girmeyince açıklama uzunluğu yüzünden HELP sayılıp atılıyordu. Kutular karede oran [sol, üst, sağ, alt]; kart izlerindeki satır kutularından (10-11 Ara günlüğü). Metinlerin günlükte kesik kalan sonları tamamlandı.",
+  "about": "Harita açıkken menü dışı otomatik alanın türü (ScreenTextKind.ofParagraphs(paragraphs, box, map)). CS-8H8GWC (Android beta.126, GTA 6, 'Tuş ipuçlarını da çevir' kapalı): kartın başlığı okumaya girmeyince açıklama uzunluğu yüzünden HELP sayılıp atılıyordu. Kutular karede oran [sol, üst, sağ, alt]; kart izlerindeki satır kutularından (10-11 Ara günlüğü). Metinlerin günlükte kesik kalan sonları tamamlandı. CS-J2BUG2: harita dışında noktalamasız görev hedefi ('Get in the van') görev fiiliyle (objectiveVerbs, dört platformda aynı liste) MISSION; GPS yönü, bildirim, büyük harfli menü yazısı değil.",
   "cases": [
     {"name": "kartın açıklaması başlıksız (10 Ara 23:33:46)", "map": true, "expected": "MISSION",
      "paragraphs": ["A damaged van pulled into this lot near a guarded old building."], "box": [0.548, 0.502, 0.790, 0.559]},
@@ -22,6 +22,37 @@
     {"name": "kısa tek cümle zaten görev", "map": true, "expected": "MISSION",
      "paragraphs": ["Meet Raul."], "box": [0.549, 0.502, 0.700, 0.522]},
     {"name": "kısa başlık diğer kalır", "map": true, "expected": "OTHER",
-     "paragraphs": ["Vice City"], "box": [0.466, 0.398, 0.583, 0.442]}
-  ]
+     "paragraphs": ["Vice City"], "box": [0.466, 0.398, 0.583, 0.442]},
+    {"name": "noktalamasız görev hedefi (CS-J2BUG2 19:43:30)", "map": false, "expected": "MISSION",
+     "paragraphs": ["Get in the van"], "box": [0.452, 0.880, 0.548, 0.905]},
+    {"name": "noktalamasız görev hedefi: çanta (CS-J2BUG2)", "map": false, "expected": "MISSION",
+     "paragraphs": ["Retrieve the cash bag"], "box": [0.436, 0.880, 0.564, 0.905]},
+    {"name": "noktalamasız görev hedefi: duman (CS-J2BUG2 20:39:58)", "map": false, "expected": "MISSION",
+     "paragraphs": ["Enter the smoke"], "box": [0.452, 0.880, 0.548, 0.905]},
+    {"name": "noktalamasız görev hedefi: ad (CS-J2BUG2 20:29:13)", "map": false, "expected": "MISSION",
+     "paragraphs": ["Follow Boot"], "box": [0.465, 0.880, 0.535, 0.905]},
+    {"name": "GPS yönü diğer kalır", "map": false, "expected": "OTHER",
+     "paragraphs": ["Keep Left"], "box": [0.470, 0.120, 0.530, 0.140]},
+    {"name": "GPS yönü diğer kalır (Turn)", "map": false, "expected": "OTHER",
+     "paragraphs": ["Turn Right"], "box": [0.470, 0.120, 0.530, 0.140]},
+    {"name": "görev fiili + yalnız yön diğer kalır", "map": false, "expected": "OTHER",
+     "paragraphs": ["Head Left"], "box": [0.470, 0.120, 0.530, 0.140]},
+    {"name": "bildirim diğer kalır", "map": false, "expected": "OTHER",
+     "paragraphs": ["Map updated"], "box": [0.420, 0.100, 0.580, 0.125]},
+    {"name": "bildirim diğer kalır (Workout)", "map": false, "expected": "OTHER",
+     "paragraphs": ["Workout complete"], "box": [0.420, 0.100, 0.580, 0.125]},
+    {"name": "büyük harfli menü yazısı görev değil", "map": false, "expected": "OTHER",
+     "paragraphs": ["TAKE VALUE"], "box": [0.548, 0.594, 0.602, 0.613]},
+    {"name": "küçük harfle başlayan kırıntı görev değil", "map": false, "expected": "OTHER",
+     "paragraphs": ["get in the van"], "box": [0.452, 0.880, 0.548, 0.905]},
+    {"name": "iki noktalı satır görev değil", "map": false, "expected": "OTHER",
+     "paragraphs": ["Get: in the van"], "box": [0.452, 0.880, 0.548, 0.905]},
+    {"name": "tuş ipucu görev değil, yardım", "map": false, "expected": "HELP",
+     "paragraphs": ["Press X to enter"], "box": [0.452, 0.880, 0.548, 0.905]}
+  ],
+  "objectiveVerbs": ["approach", "board", "break", "bring", "catch", "chase", "check", "climb", "collect", "defend", "deliver",
+    "destroy", "drive", "eliminate", "enter", "escape", "evade", "exit", "find", "follow", "get", "go", "grab", "head", "help",
+    "hide", "inspect", "investigate", "kill", "leave", "locate", "lose", "meet", "open", "park", "pick", "protect", "pursue",
+    "reach", "rescue", "retrieve", "return", "search", "shoot", "speak", "steal", "survive", "tail", "take", "talk", "track",
+    "wait"]
 }

@@ -1858,6 +1858,7 @@ public final class RegionWatcher {
         // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
         // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Windows ve Android aynı.
         var rejected: String?
+        var rejectedBox: String?
         if area.auto {
             if candidate.key.isEmpty {
                 rejected = "yazı okunmadı"
@@ -1867,6 +1868,8 @@ public final class RegionWatcher {
                 rejected = "dünya yazısı (yeri ya da boyu değişti)"
             } else if unwanted {
                 rejected = "kapalı tür (\(Self.kind(area, candidate, map: map).map { "\($0)" } ?? "?"))"
+                // Kutunun yeri de (CS-J2BUG2): görev hedefi mi, haritanın kartı mı, yer adı mı günlükten ayrılsın.
+                rejectedBox = candidate.box.map { "kutu \(MissionCard.boxText($0))" }
             }
         }
         if let rejected {
@@ -1880,7 +1883,7 @@ public final class RegionWatcher {
                 }
             } else {
                 drops.note("RegionWatcher", "\(area.name): otomatik alan çevrilmedi, \(rejected)\(area.menu ? ", menü" : "")",
-                           IconText.plain(candidate.paragraphs.joined(separator: " ")), log: onLog)
+                           IconText.plain(candidate.paragraphs.joined(separator: " ")), detail: rejectedBox, log: onLog)
             }
             // Kendiliğinden bulunan alanda yazı yok ya da gürültü (sayaç, harita, kısa etiket): çevrilmez, dedektöre
             // bildirilir; o görüntü değişmedikçe alan yeniden önerilmez.

@@ -1,0 +1,48 @@
+{
+  "about": "Harita kartının açıklama satırı kartın solundaki harita yazısıyla tek satır okununca (MissionCard.clipped / spills). CS-J2BUG2 (Android beta.126, GTA 6, 11 Ara 19:56:30 kart izi): 'VCI guarded old buil…' x 0,494, açıklama sütunu 0,548; satır hizalı sayılmadığı için açıklama ilk satırında kesiliyordu. Kutular karede oran [sol, üst, sağ, alt]; 'words' sözcük kutuları (yoksa okuyucu sözcük kutusu vermemiş). 'body': açıklama grubunun paragrafları boşlukla birleşik; 'bodyLeft': açıklama kutusunun sol kenarı en az bu. Mac/iPhone, Windows ve Android aynı dosyayı okur.",
+  "cases": [
+    {"name": "sözcük kutularıyla harita yazısı kırpılır (19:56:30)",
+     "lines": [
+       {"text": "Atl", "box": [0.857, 0.330, 0.872, 0.347]},
+       {"text": "ROBBERY OPPORTUNITY", "box": [0.578, 0.448, 0.725, 0.472]},
+       {"text": "A damaged van pulled into this lot near a", "box": [0.548, 0.496, 0.790, 0.518]},
+       {"text": "VCI guarded old building and its", "box": [0.494, 0.523, 0.743, 0.556],
+        "words": [
+          {"text": "VCI", "box": [0.494, 0.523, 0.530, 0.556]},
+          {"text": "guarded", "box": [0.549, 0.528, 0.610, 0.550]},
+          {"text": "old", "box": [0.616, 0.528, 0.640, 0.550]},
+          {"text": "building", "box": [0.646, 0.528, 0.712, 0.550]},
+          {"text": "and", "box": [0.717, 0.528, 0.735, 0.550]},
+          {"text": "its", "box": [0.738, 0.528, 0.743, 0.550]}
+        ]},
+       {"text": "loading dock.", "box": [0.548, 0.560, 0.640, 0.580]}
+     ],
+     "title": "ROBBERY OPPORTUNITY",
+     "body": "A damaged van pulled into this lot near a guarded old building and its loading dock.",
+     "bodyLeft": 0.540},
+    {"name": "sözcük kutusu yoksa çoğu sütunda kalan cümle satırı devamdır",
+     "lines": [
+       {"text": "ROBBERY OPPORTUNITY", "box": [0.578, 0.448, 0.725, 0.472]},
+       {"text": "A damaged van pulled into this lot near a", "box": [0.548, 0.496, 0.790, 0.518]},
+       {"text": "VCI guarded old building and its", "box": [0.494, 0.523, 0.743, 0.556]},
+       {"text": "loading dock.", "box": [0.548, 0.560, 0.640, 0.580]}
+     ],
+     "title": "ROBBERY OPPORTUNITY",
+     "body": "A damaged van pulled into this lot near a VCI guarded old building and its loading dock.",
+     "bodyLeft": 0.490},
+    {"name": "kalan sözcükler sütunla hizalı değilse kırpılmaz, kart bitmiş cümlede kalır",
+     "lines": [
+       {"text": "ROBBERY OPPORTUNITY", "box": [0.578, 0.448, 0.725, 0.472]},
+       {"text": "A man slipped into this store.", "box": [0.548, 0.502, 0.782, 0.521]},
+       {"text": "VCI Little Haiti", "box": [0.490, 0.530, 0.640, 0.552],
+        "words": [
+          {"text": "VCI", "box": [0.490, 0.530, 0.520, 0.552]},
+          {"text": "Little", "box": [0.524, 0.530, 0.566, 0.552]},
+          {"text": "Haiti", "box": [0.572, 0.530, 0.640, 0.552]}
+        ]}
+     ],
+     "title": "ROBBERY OPPORTUNITY",
+     "body": "A man slipped into this store.",
+     "bodyLeft": 0.540}
+  ]
+}

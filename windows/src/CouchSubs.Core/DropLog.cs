@@ -32,8 +32,12 @@ public sealed class DropLog(Func<long>? clock = null, Action<string>? sink = nul
     private int written;
     private int suppressed;
 
-    /// <summary>Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa null.</summary>
-    public string? Line(string component, string reason, string text)
+    /// <summary>
+    /// Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa null.
+    /// <paramref name="detail"/> (kutunun yeri gibi her okumada biraz değişen ek bilgi) satırın sonuna yazılır, tekrar
+    /// denetimine girmez.
+    /// </summary>
+    public string? Line(string component, string reason, string text, string? detail = null)
     {
         var excerpt = SubtitleLog.Excerpt(text, ExcerptLength);
         var key = $"{component}|{reason}|{excerpt}";
@@ -66,6 +70,7 @@ public sealed class DropLog(Func<long>? clock = null, Action<string>? sink = nul
                 }
             }
             var line = $"düşen satır [{component}] {reason}: {excerpt}";
+            if (detail is not null) line += $" {detail}";
             if (suppressed > 0)
             {
                 line += $" (+{suppressed} satır sınır yüzünden yazılmadı)";
@@ -76,8 +81,8 @@ public sealed class DropLog(Func<long>? clock = null, Action<string>? sink = nul
     }
 
     /// <summary>Satırı (yazılacaksa) <paramref name="log"/>'a, yoksa kurulurken verilen günlüğe yazar.</summary>
-    public void Note(string component, string reason, string text, Action<string>? log = null)
+    public void Note(string component, string reason, string text, Action<string>? log = null, string? detail = null)
     {
-        if (Line(component, reason, text) is { } line) (log ?? sink)(line);
+        if (Line(component, reason, text, detail) is { } line) (log ?? sink)(line);
     }
 }

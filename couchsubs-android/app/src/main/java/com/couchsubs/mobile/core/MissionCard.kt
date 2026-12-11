@@ -45,22 +45,29 @@ object MissionCard {
 
     /** Bulunan kart: satırların sırası (verilen listede), yukarıdan aşağı. */
     /** [place]: konum kartı (#1391: dükkân, garaj; başlığı yer adı, [isPlaceTitle]): başlık çevrilmez, açıklama tek paragraf. */
+    /** [cuts]: kart sütununun solundaki harita yazısı kırpılan açıklama satırları ([clipped]): satırın sırası → kırpılmış satır. */
     data class Card(
         val title: List<Int>,
         val subtitles: List<Int>,
         val body: List<Int>,
         val details: List<Int>,
         val place: Boolean = false,
+        val cuts: Map<Int, TextLine> = emptyMap(),
     ) {
         val all: List<Int> get() = title + subtitles + body + details
+
+        /** Satırlar, kırpılanlar kırpılmış haliyle ([groups], [trace]). */
+        fun applied(lines: List<TextLine>): List<TextLine> =
+            if (cuts.isEmpty()) lines else lines.mapIndexed { i, line -> cuts[i] ?: line }
     }
 
     /**
      * Satırlardaki kartlar. [lines] kareye oranla yerleşmiş (kutusu olmayan satır atlanır); [place] verilirse kutular o
      * alana oranlıdır ve önce kareye taşınır.
      */
-    fun find(lines: List<TextLine>, place: TextBox? = null): List<Card> {
-        val boxes = lines.map { line -> line.box?.let { if (place != null) it.placedIn(place) else it } }
+    fun find(source: List<TextLine>, place: TextBox? = null): List<Card> {
+        val lines = source.toMutableList()
+        val boxes = lines.map { line -> line.box?.let { if (place != null) it.placedIn(place) else it } }.toMutableList()
         val order = lines.indices.filter { boxes[it] != null }.sortedBy { boxes[it]!!.top }
         val used = mutableSetOf<Int>()
         val cards = mutableListOf<Card>()
@@ -156,6 +163,25 @@ object MissionCard {
             last = first
             opened = true
             take(first)
+            // Yazı tanıma açıklamanın satırını kartın solundaki harita yazısıyla tek satır okuyabiliyor (CS-J2BUG2, Android
+            // beta.126, GTA 6: "VCI guarded old buil…" x 0,494, açıklama 0,548): satır hizalı sayılmıyor, açıklama ilk
+            // satırında kesiliyordu. Sütunun solunda kalan baş sözcükler sözcük kutularıyla kırpılır ([clipped]); kart
+            // tanınmazsa ya da satır karta girmezse eski haline döner.
+            val originals = mutableMapOf<Int, Pair<TextLine, TextBox?>>()
+            for (i in rest) {
+                val cut = clipped(lines[i], boxes[first]!!.left, line * ALIGNMENT * 9 / 16, place) ?: continue
+                originals[i] = lines[i] to boxes[i]
+                lines[i] = cut
+                boxes[i] = cut.box?.let { if (place != null) it.placedIn(place) else it }
+            }
+            // Sözcük kutusu yoksa: bitmemiş cümlenin altındaki, çoğu kart sütununda kalan cümle satırı solundaki harita
+            // yazısıyla okunmuş açıklama devamıdır.
+            fun spills(i: Int): Boolean {
+                if (usableWords(lines[i]) != null || boxes[i]!!.left >= boxes[first]!!.left) return false
+                val width = boxes[i]!!.right - boxes[i]!!.left
+                return boxes[i]!!.right - boxes[first]!!.left >= width * SPILL_SHARE && isSentence(lines[i].text) &&
+                    !SubtitleStabilizer.endsSentence(lines[last].text.trim())
+            }
             while (true) {
                 val next = front() ?: break
                 // Alt satır cümlenin devamı: yazı boyu benzer; küçük harfle başlayan kısa son satır ("treasure.") harfleri
@@ -171,7 +197,7 @@ object MissionCard {
                 val multiRow = height(next) <= line * MULTI_ROWS && isSentence(lines[next].text) && unfinished
                 val continuation = shortTail || multiRow ||
                     (lines[next].text.firstOrNull()?.isLowerCase() == true && height(next) <= line * 1.5 && unfinished)
-                if (!aligned(next, first, line) || isTitle(lines[next].text) ||
+                if (!(aligned(next, first, line) || spills(next)) || isTitle(lines[next].text) ||
                     (abs(height(next) - line) > line * 0.3 && !continuation)) break
                 val gap = boxes[next]!!.top - boxes[last]!!.bottom
                 // Satır ya cümlenin devamı (dar boşluk) ya da yeni bir açıklama paragrafı: daha geniş boşluk, önceki satır
@@ -199,13 +225,55 @@ object MissionCard {
                 last = next
                 take(next)
             }
-            val card = Card(title, subtitles, body, details, isPlaceTitle(title.joinToString(" ") { lines[it].text }))
-            val span = card.all.map { boxes[it]!! }
-            if (body.sumOf { words(lines[it].text) } < BODY_WORDS || span.maxOf { it.right } - span.minOf { it.left } > MAX_WIDTH) continue
+            val plain = Card(title, subtitles, body, details, isPlaceTitle(title.joinToString(" ") { lines[it].text }))
+            val span = plain.all.map { boxes[it]!! }
+            val found = body.sumOf { words(lines[it].text) } >= BODY_WORDS && span.maxOf { it.right } - span.minOf { it.left } <= MAX_WIDTH
+            val cuts = mutableMapOf<Int, TextLine>()
+            for ((i, original) in originals) {
+                if (found && i in plain.all) {
+                    cuts[i] = lines[i]
+                } else {
+                    lines[i] = original.first
+                    boxes[i] = original.second
+                }
+            }
+            if (!found) continue
+            val card = plain.copy(cuts = cuts)
             used.addAll(card.all)
             cards.add(card)
         }
         return cards
+    }
+
+    /** Kırpılan satırın en az bu kadarı kart sütununda kalır; sözcük kutusu yoksa satırın bu kadarı sütundaysa devamdır. */
+    const val SPILL_SHARE = 0.6
+
+    /** Satırın sözcük kutuları, sözcükleri metinle birebir eşleşiyorsa (simgesiz satır); yoksa null. */
+    fun usableWords(line: TextLine): List<TextWord>? {
+        val words = line.words ?: return null
+        if (words.isEmpty() || line.text.contains(ButtonIcons.MARKER) ||
+            words.size != line.text.split(Regex("\\s+")).count { it.isNotEmpty() }) return null
+        return words
+    }
+
+    /**
+     * Kart sütununun ([column], kareye oranla sol kenar) solundan başlayan satırın sütunda kalan kısmı (CS-J2BUG2): baş
+     * sözcükleri sütunun solunda biten, kalan ilk sözcüğü sütunla hizalı (en çok [slack]) satır o sözcükten kırpılır. Kutu
+     * kalan sözcüklerin kutusudur (satırın kendi oranlarında). Sözcük kutusu yoksa, kırpılacak bir şey yoksa ya da kalan
+     * kısım hizalı değilse null. Mac/iPhone ve Windows aynı.
+     */
+    fun clipped(line: TextLine, column: Double, slack: Double, place: TextBox? = null): TextLine? {
+        val box = line.box ?: return null
+        val words = usableWords(line) ?: return null
+        fun placed(b: TextBox) = if (place != null) b.placedIn(place) else b
+        if (placed(box).left >= column - slack) return null
+        val keep = words.indexOfFirst { placed(it.box).left >= column - slack }
+        if (keep <= 0 || abs(placed(words[keep].box).left - column) > slack) return null
+        val kept = words.drop(keep)
+        val tokens = line.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val cut = kept.drop(1).fold(kept[0].box) { acc, word -> acc.union(word.box) }
+        if (placed(cut).right - placed(cut).left < (placed(box).right - placed(box).left) * SPILL_SHARE) return null
+        return line.copy(text = tokens.drop(keep).joinToString(" "), box = cut, words = kept, icons = null)
     }
 
     /**
@@ -306,6 +374,12 @@ object MissionCard {
     /** [trace]: satırın metni en çok bu kadar karakter. */
     const val TRACE_TEXT = 20
 
+    /** Kutunun tanı biçimi (oranla "x,y g×y", üç basamak; kart izi ve "kapalı tür" ret satırı). */
+    fun boxText(b: TextBox): String {
+        fun n(value: Double) = String.format(java.util.Locale.ROOT, "%.3f", value)
+        return "${n(b.left)},${n(b.top)} ${n(b.right - b.left)}×${n(b.bottom - b.top)}"
+    }
+
     /**
      * Harita kartının tanı satırı (#1717, Windows beta.123, Xbox): kart satırlarının karedeki kutuları (oranla x,y g×y),
      * her satırın kartta ne olduğu (B başlık, A alt başlık, G açıklama, Y ayrıntı, - kart dışı), kartın tanınıp
@@ -315,12 +389,12 @@ object MissionCard {
      * Satır metninin yalnız ilk [TRACE_TEXT] karakteri. Kutular [place] verilirse önce kareye taşınır. Windows
      * (MissionCard.Trace) ve Mac/iPhone (MissionCard.trace) aynı biçim.
      */
-    fun trace(lines: List<TextLine>, cards: List<Card>, groups: List<ScreenTranslation.Group>, place: TextBox? = null): String? {
+    fun trace(source: List<TextLine>, cards: List<Card>, groups: List<ScreenTranslation.Group>, place: TextBox? = null): String? {
+        val lines = cards.fold(source) { acc, card -> card.applied(acc) }
         if (lines.isEmpty() || lines.any { it.box == null }) return null
         if (cards.isEmpty() && !(lines.any { isTitle(it.text) } && lines.any { isSentence(it.text) })) return null
-        fun n(value: Double) = String.format(java.util.Locale.ROOT, "%.3f", value)
         fun placed(box: TextBox) = if (place != null) box.placedIn(place) else box
-        fun box(b: TextBox) = "${n(b.left)},${n(b.top)} ${n(b.right - b.left)}×${n(b.bottom - b.top)}"
+        fun box(b: TextBox) = boxText(b)
         fun short(text: String): String {
             val plain = IconText.plain(text).replace('"', '\'').trim()
             return if (plain.length <= TRACE_TEXT) plain else plain.take(TRACE_TEXT).trimEnd()
@@ -371,7 +445,8 @@ object MissionCard {
     }
 
     /** Kartın çeviri grupları: başlık (sarılmışsa tek parça), alt başlıklar ve ayrıntılar tek tek, açıklama paragraflarıyla. */
-    fun groups(card: Card, lines: List<TextLine>): List<ScreenTranslation.Group> {
+    fun groups(card: Card, source: List<TextLine>): List<ScreenTranslation.Group> {
+        val lines = card.applied(source)
         fun group(indices: List<Int>, joined: Boolean): ScreenTranslation.Group {
             val own = indices.map { lines[it] }
             val boxes = own.map { it.box!! }

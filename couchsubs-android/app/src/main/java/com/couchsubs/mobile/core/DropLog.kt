@@ -17,9 +17,12 @@ class DropLog(private val clock: () -> Long = monotonicClock, private val sink: 
     private var written = 0
     private var suppressed = 0
 
-    /** Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa null. */
+    /**
+     * Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa null. [detail] (kutunun
+     * yeri gibi her okumada biraz değişen ek bilgi) satırın sonuna yazılır, tekrar denetimine girmez.
+     */
     @Synchronized
-    fun line(component: String, reason: String, text: String): String? {
+    fun line(component: String, reason: String, text: String, detail: String? = null): String? {
         val excerpt = logExcerpt(text, EXCERPT_LENGTH)
         val key = "$component|$reason|$excerpt"
         val time = clock()
@@ -44,6 +47,7 @@ class DropLog(private val clock: () -> Long = monotonicClock, private val sink: 
             }
         }
         var line = "düşen satır [$component] $reason: $excerpt"
+        if (detail != null) line += " $detail"
         if (suppressed > 0) {
             line += " (+$suppressed satır sınır yüzünden yazılmadı)"
             suppressed = 0
@@ -52,8 +56,8 @@ class DropLog(private val clock: () -> Long = monotonicClock, private val sink: 
     }
 
     /** Satırı (yazılacaksa) [log]'a, yoksa kurulurken verilen ya da uygulamanın günlüğüne yazar. */
-    fun note(component: String, reason: String, text: String, log: ((String) -> Unit)? = null) {
-        val line = line(component, reason, text) ?: return
+    fun note(component: String, reason: String, text: String, log: ((String) -> Unit)? = null, detail: String? = null) {
+        val line = line(component, reason, text, detail) ?: return
         (log ?: sink ?: DropLog.sink)?.invoke(line)
     }
 

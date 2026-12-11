@@ -13,7 +13,11 @@ import org.junit.Test
 class MapCardKindTest {
     @Test
     fun sharedVectors() {
-        val cases = JSONObject(Fixtures.text("map-card-kind.json")).getJSONArray("cases")
+        val root = JSONObject(Fixtures.text("map-card-kind.json"))
+        // Görev fiilleri dört platformda aynı liste (CS-J2BUG2).
+        val verbs = root.getJSONArray("objectiveVerbs")
+        assertEquals((0 until verbs.length()).map { verbs.getString(it) }.toSet(), ScreenTextKind.OBJECTIVE_VERBS)
+        val cases = root.getJSONArray("cases")
         for (i in 0 until cases.length()) {
             val case = cases.getJSONObject(i)
             val list = case.getJSONArray("paragraphs")

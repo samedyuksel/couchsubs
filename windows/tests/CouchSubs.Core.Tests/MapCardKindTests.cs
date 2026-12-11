@@ -17,6 +17,9 @@ public class MapCardKindTests
     public void SharedVectors()
     {
         using var fixture = JsonDocument.Parse(File.ReadAllText(PackFixtures.Path("map-card-kind.json")));
+        // Görev fiilleri dört platformda aynı liste (CS-J2BUG2).
+        Assert.True(ScreenTextKinds.ObjectiveVerbs.SetEquals(
+            fixture.RootElement.GetProperty("objectiveVerbs").EnumerateArray().Select(item => item.GetString()!)));
         foreach (var vector in fixture.RootElement.GetProperty("cases").EnumerateArray())
         {
             List<string> paragraphs = [.. vector.GetProperty("paragraphs").EnumerateArray().Select(item => item.GetString()!)];

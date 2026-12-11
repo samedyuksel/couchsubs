@@ -9,6 +9,7 @@ final class MapCardKindTests: XCTestCase {
     private struct Vectors: Decodable {
         struct Case: Decodable { let name: String; let map: Bool; let expected: String; let paragraphs: [String]; let box: [Double] }
         let cases: [Case]
+        let objectiveVerbs: [String]
     }
 
     private static func kind(_ name: String) -> ScreenTextKind? {
@@ -24,7 +25,10 @@ final class MapCardKindTests: XCTestCase {
 
     func testSharedVectors() throws {
         let url = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("map-card-kind.json")
-        for vector in try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url)).cases {
+        let vectors = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
+        // Görev fiilleri dört platformda aynı liste (CS-J2BUG2).
+        XCTAssertEqual(ScreenTextKind.objectiveVerbs, Set(vectors.objectiveVerbs))
+        for vector in vectors.cases {
             let box = TextBox(left: vector.box[0], top: vector.box[1], right: vector.box[2], bottom: vector.box[3])
             XCTAssertEqual(ScreenTextKind.of(paragraphs: vector.paragraphs, box: box, map: vector.map), Self.kind(vector.expected),
                            vector.name)

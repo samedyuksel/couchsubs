@@ -58,16 +58,57 @@ public static class ScreenTextKinds
     /// <summary>
     /// Menü dışındaki otomatik alanın türü: tuş simgesi ya da tuş ipucu ("Press ✕ to jump", "R2 Aim") taşıyan, birden çok
     /// parçalı ya da uzun (en az <see cref="HelpWords"/> sözcük) yazı yardım/eylemdir; noktalamayla biten kısa tek cümle
-    /// ("Follow Paulie to the car.") görev/hedeftir; kısa başlık (yer adı) diğerdir.
+    /// ("Follow Paulie to the car.") ve görev fiiliyle başlayan noktalamasız hedef ("Get in the van", <see cref="IsObjective"/>)
+    /// görev/hedeftir; kısa başlık (yer adı) diğerdir.
     /// </summary>
-    public static ScreenTextKind Of(IReadOnlyList<string> paragraphs)
+    public static ScreenTextKind Of(IReadOnlyList<string> paragraphs) => Of(paragraphs, objectives: true);
+
+    /// <summary>
+    /// <paramref name="objectives"/>: noktalamasız görev hedefi (<see cref="IsObjective"/>) görev sayılır. Menü durumundaki
+    /// alanın HUD denetimi (<see cref="IsHud"/>) saymaz: menü satırı da fiille başlayabilir ("Return to Game").
+    /// </summary>
+    internal static ScreenTextKind Of(IReadOnlyList<string> paragraphs, bool objectives)
     {
         if (paragraphs.Any(item => item.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(item))))
             return ScreenTextKind.Help;
         var words = paragraphs.Sum(item => IconText.Plain(item).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length);
         if (paragraphs.Count >= 2 || words >= HelpWords) return ScreenTextKind.Help;
         var last = IconText.Plain(paragraphs.Count == 1 ? paragraphs[0] : "").TrimEnd(' ', '"', '\'', '\u201D', '\u2019');
-        return words >= 2 && last.Length > 0 && ".!?".Contains(last[^1]) ? ScreenTextKind.Mission : ScreenTextKind.Other;
+        if (words >= 2 && last.Length > 0 && ".!?".Contains(last[^1])) return ScreenTextKind.Mission;
+        return objectives && paragraphs.Count == 1 && IsObjective(paragraphs[0]) ? ScreenTextKind.Mission : ScreenTextKind.Other;
+    }
+
+    /// <summary>
+    /// Görev hedefini açan fiiller (GTA 6: "Get in the van", "Retrieve the cash bag", "Enter the smoke", "Follow Boot").
+    /// Dört platformda aynı liste; ortak deneme dosyası map-card-kind.json ("objectiveVerbs").
+    /// </summary>
+    internal static readonly HashSet<string> ObjectiveVerbs =
+    [
+        "approach", "board", "break", "bring", "catch", "chase", "check", "climb", "collect", "defend", "deliver", "destroy",
+        "drive", "eliminate", "enter", "escape", "evade", "exit", "find", "follow", "get", "go", "grab", "head", "help",
+        "hide", "inspect", "investigate", "kill", "leave", "locate", "lose", "meet", "open", "park", "pick", "protect",
+        "pursue", "reach", "rescue", "retrieve", "return", "search", "shoot", "speak", "steal", "survive", "tail", "take",
+        "talk", "track", "wait",
+    ];
+
+    /// <summary>GPS yön sözcükleri: "Head Left", "Go Straight" görev değildir ("Turn", "Keep" listede yok).</summary>
+    private static readonly HashSet<string> DirectionWords = ["left", "right", "ahead", "around", "straight", "back", "u-turn"];
+
+    /// <summary>
+    /// Noktalamasız görev hedefi (CS-J2BUG2, Android beta.126, GTA 6 Bölüm 3): büyük harfle başlayan, küçük harf taşıyan,
+    /// en az iki, <see cref="HelpWords"/>'ten az sözcüklü, görev fiiliyle (<see cref="ObjectiveVerbs"/>) başlayan tek satır.
+    /// GTA 6 hedefleri nokta koymuyor; "diğer" sayılıp kullanıcıda Diğer kapalıyken "kapalı tür (OTHER)" ile atılıyordu. GPS
+    /// yönleri ("Keep Left", "Turn Right"), bildirimler ("Map updated", "Workout complete"), iki nokta taşıyan satır ve tuş
+    /// ipucu sayılmaz. Mac/iPhone (isObjective) ve Android (isObjective) aynı.
+    /// </summary>
+    public static bool IsObjective(string text)
+    {
+        if (text.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(text))) return false;
+        var plain = IconText.Plain(text).Trim(' ', '"', '\'', '\u201C', '\u201D', '\u2018', '\u2019');
+        var words = plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(word => word.ToLowerInvariant()).ToList();
+        if (words.Count < 2 || words.Count >= HelpWords || plain.Contains(':') || !char.IsUpper(plain[0])
+            || !plain.Any(char.IsLower) || !ObjectiveVerbs.Contains(words[0])) return false;
+        return !words.Skip(1).All(DirectionWords.Contains);
     }
     /// <summary>
     /// Haritanın görev kartı sütunu (karede oran): GTA 6 haritasında kart sağ ortada durur (başlık x≈0,55-0,58, açıklama
@@ -156,5 +197,5 @@ public static class ScreenTextKinds
     public static bool IsHud(IReadOnlyList<string> paragraphs) =>
         paragraphs.Count > 0
         && (paragraphs.All(item => item.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(item)))
-            || Of(paragraphs) == ScreenTextKind.Mission);
+            || Of(paragraphs, objectives: false) == ScreenTextKind.Mission);
 }

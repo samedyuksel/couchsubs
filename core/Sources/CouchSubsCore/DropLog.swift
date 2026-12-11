@@ -33,8 +33,9 @@ public final class DropLog: @unchecked Sendable {
         self.sink = sink
     }
 
-    /// Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa nil.
-    public func line(_ component: String, _ reason: String, _ text: String) -> String? {
+    /// Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa nil. `detail` (kutunun
+    /// yeri gibi her okumada biraz değişen ek bilgi) satırın sonuna yazılır, tekrar denetimine girmez.
+    public func line(_ component: String, _ reason: String, _ text: String, detail: String? = nil) -> String? {
         let excerpt = SubtitleLog.excerpt(text, limit: Self.excerptLength)
         let key = "\(component)|\(reason)|\(excerpt)"
         return lock.withLock {
@@ -56,6 +57,7 @@ public final class DropLog: @unchecked Sendable {
                 if seen.count > Self.memory { seen = [key: time] }
             }
             var line = "düşen satır [\(component)] \(reason): \(excerpt)"
+            if let detail { line += " \(detail)" }
             if suppressed > 0 {
                 line += " (+\(suppressed) satır sınır yüzünden yazılmadı)"
                 suppressed = 0
@@ -65,8 +67,9 @@ public final class DropLog: @unchecked Sendable {
     }
 
     /// Satırı (yazılacaksa) `log`'a, yoksa kurulurken verilen günlüğe yazar.
-    public func note(_ component: String, _ reason: String, _ text: String, log: ((String) -> Void)? = nil) {
-        guard let line = line(component, reason, text) else { return }
+    public func note(_ component: String, _ reason: String, _ text: String, detail: String? = nil,
+                     log: ((String) -> Void)? = nil) {
+        guard let line = line(component, reason, text, detail: detail) else { return }
         (log ?? sink)(line)
     }
 }

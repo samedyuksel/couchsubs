@@ -2207,6 +2207,9 @@ public sealed partial class RegionWatcher
             : !area.Menu && IsWorldText(candidate) ? "dünya yazısı (yeri ya da boyu değişti)"
             : unwanted ? $"kapalı tür ({Kind(area, candidate, map)})"
             : null;
+        // Kutunun yeri de (CS-J2BUG2): görev hedefi mi, haritanın kartı mı, yer adı mı günlükten ayrılsın.
+        var rejectedBox = rejected?.StartsWith("kapalı tür", StringComparison.Ordinal) == true && candidate.Box is { } rejectedAt
+            ? $"kutu {MissionCard.BoxText(rejectedAt)}" : null;
         if (rejected is not null)
         {
             if (candidate.Key.Length == 0)
@@ -2219,7 +2222,7 @@ public sealed partial class RegionWatcher
             }
             else
                 drops.Note("RegionWatcher", $"{area.Name}: otomatik alan çevrilmedi, {rejected}{(area.Menu ? ", menü" : "")}",
-                           IconText.Plain(string.Join(' ', candidate.Paragraphs)), Log);
+                           IconText.Plain(string.Join(' ', candidate.Paragraphs)), Log, rejectedBox);
             // Kendiliğinden bulunan alanda yazı yok ya da gürültü (sayaç, harita, kısa etiket): çevrilmez, dedektöre
             // bildirilir; o görüntü değişmedikçe alan yeniden önerilmez.
             if (state.Shown.Length > 0 || !string.IsNullOrEmpty(state.RenderedText)) Emit(area.Id, "", null);
