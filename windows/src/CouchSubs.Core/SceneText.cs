@@ -58,7 +58,7 @@ public static class SceneText
         var words = WordCount(block.Text);
         var middle = (box.Top + box.Bottom) / 2;
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
-        if (IsSign(block)) return SignReason;
+        if (IsSign(block) || IsSlogan(block)) return SignReason;
         if (IsNumber(block.Text)) return NumberReason;
         if (IsCounter(block)) return CounterReason;
         // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
@@ -191,6 +191,25 @@ public static class SceneText
         var last = block.Lines[^1].Text;
         return !LooksSpoken(last) || WordCount(last) <= 1;
     }
+
+    /// <summary>
+    /// Slogan: büyük harfli, her sözcüğü tek başına noktayla biten, birbirinden farklı en az <see cref="SloganWords"/> sözcük
+    /// ("EAT. SLEEP. TRAIN. REPEAT."; #1606 CS-YYJAXG, GTA 6 spor salonu otomatı altyazı sanılıp çevriliyordu). Tekrarlı
+    /// bağırma ("GO. GO. GO."), ünlem/soru taşıyan ve küçük harfli satır altyazı kalır (Mac: SceneText.isSlogan, Android:
+    /// SceneText.isSlogan).
+    /// </summary>
+    internal static bool IsSlogan(Reading block)
+    {
+        var text = string.Join(' ', block.Lines.Select(line => line.Text));
+        if (text.Any(char.IsLower)) return false;
+        var tokens = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < SloganWords || tokens.Distinct().Count() != tokens.Length) return false;
+        return tokens.All(token => token.EndsWith('.') && !token.EndsWith("..") && token.Length - 1 >= 2
+            && token[..^1].All(c => char.IsLetter(c) && char.IsUpper(c)));
+    }
+
+    /// <summary>Sloganın en az sözcüğü (<see cref="IsSlogan"/>).</summary>
+    internal const int SloganWords = 3;
 
     /// <summary>
     /// Plaka/tabela satırı: kısa (en çok <see cref="SignLineLength"/> karakter ve en çok <see cref="ShortWords"/> sözcük),

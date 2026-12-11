@@ -2778,6 +2778,10 @@
     }
    ],
    "subtitle": "Everybody, down!"
-  }
+  },
+  {"name": "#1606 CS-YYJAXG otomatın sloganı altyazı değil (\"EAT. SLEEP. TRAIN. REPEAT.\")", "lines": [{"text": "EAT. SLEEP. TRAIN. REPEAT.", "box": [0.32, 0.86, 0.68, 0.95], "confidence": 1.0}], "subtitle": ""},
+  {"name": "#1606 slogan altyazının okunduğu yükseklikte de atılır", "before": [{"text": "Lucia: We need to get going before they come back.", "box": [0.2, 0.82, 0.8, 0.9], "confidence": 1.0}], "lines": [{"text": "MSLEEP. TRAIN. REPEAT.", "box": [0.35, 0.84, 0.66, 0.92], "confidence": 1.0}], "subtitle": ""},
+  {"name": "#1606 tekrarlı büyük harfli bağırma altyazıdır (\"GO. GO. GO.\")", "lines": [{"text": "GO. GO. GO.", "box": [0.42, 0.86, 0.58, 0.93], "confidence": 1.0}], "subtitle": "GO. GO. GO."},
+  {"name": "#1606 tek harfli sözcüklü büyük harfli replik altyazıdır (\"YES. I KNOW.\")", "lines": [{"text": "YES. I KNOW.", "box": [0.42, 0.86, 0.58, 0.93], "confidence": 1.0}], "subtitle": "YES. I KNOW."}
  ]
 }

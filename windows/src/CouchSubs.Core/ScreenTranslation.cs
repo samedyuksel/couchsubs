@@ -343,16 +343,44 @@ public static class ScreenTranslation
         while (start < end - 1 && IsEdgeMark(words[start].Text, leading: true)) start++;
         if (start == 0 && IsDigitMark(words)) start = 1;
         while (end - 1 > start && IsEdgeMark(words[end - 1].Text, leading: false)) end--;
-        if (start == 0 && end == words.Count) return line;
         var kept = words.Skip(start).Take(end - start).ToList();
+        var gluedLead = WithoutGluedMark(kept[0], leading: true);
+        if (gluedLead is not null) kept[0] = gluedLead;
+        var gluedTrail = WithoutGluedMark(kept[^1], leading: false);
+        if (gluedTrail is not null) kept[^1] = gluedTrail;
+        if (start == 0 && end == words.Count && gluedLead is null && gluedTrail is null) return line;
         if (kept.Sum(word => Letters(word.Text)) < 2) return line;
         return line with
         {
             Text = string.Join(' ', kept.Select(word => word.Text)),
-            Box = new TextBox(start > 0 ? kept[0].Box.Left : box.Left, box.Top,
-                              end < words.Count ? kept[^1].Box.Right : box.Right, box.Bottom),
+            Box = new TextBox(start > 0 || gluedLead is not null ? kept[0].Box.Left : box.Left, box.Top,
+                              end < words.Count || gluedTrail is not null ? kept[^1].Box.Right : box.Right, box.Bottom),
             Words = measured ? kept : null,
         };
+    }
+
+    /// <summary>Sözcüğe yapışık okunan simge: tuş simgesi yazı tanımada boş parantez olarak sözcüğün ucuna eklenir (#1606
+    /// CS-RJ7U4B, Android beta.126, GTA 6: sağ alttaki "LOCALS" ipucunun tuşu "LOCALS()" okunuyor, kutu tuşu da kapsadığı
+    /// için "BÖLGE SAKİNLERİ" tuşun üstüne çiziliyordu). Uçtaki "()", "[]", "{}" atılır, sözcüğün kutusu kalan harflere göre
+    /// (karakter payıyla) daralır; geriye iki harf kalmayacaksa dokunulmaz. Mac/iPhone ve Android aynı.</summary>
+    internal static TextWord? WithoutGluedMark(TextWord word, bool leading)
+    {
+        var text = word.Text;
+        var total = text.Length;
+        var cut = 0;
+        while (text.Length >= 2)
+        {
+            var pair = leading ? text[..2] : text[^2..];
+            if (pair is not ("()" or "[]" or "{}")) break;
+            text = leading ? text[2..] : text[..^2];
+            cut += 2;
+        }
+        if (cut == 0 || text.Count(char.IsLetter) < 2) return null;
+        var share = (word.Box.Right - word.Box.Left) * cut / total;
+        var box = leading
+            ? new TextBox(word.Box.Left + share, word.Box.Top, word.Box.Right, word.Box.Bottom)
+            : new TextBox(word.Box.Left, word.Box.Top, word.Box.Right - share, word.Box.Bottom);
+        return new TextWord(text, box);
     }
 
     /// <summary>Baştaki tek rakam simgeden okunmuş ve ardındaki yazı sözlükteki bir arayüz komutu ("9 Store") mu (#1606). Simge
@@ -385,7 +413,7 @@ public static class ScreenTranslation
     {
         var core = word.Trim("()[]{}".ToCharArray());
         if (word.Any(char.IsDigit) || word.Any(c => ButtonGlyphs.Contains(c)) || ButtonIcons.IsButtonName(core)
-            || (word.Length > 1 && word[0] == '(' && word[^1] == ')')) return false;
+            || (core.Length > 0 && word[0] == '(' && word[^1] == ')')) return false;
         if (!word.Any(char.IsLetter)) return !word.All(c => Punctuation.Contains(c));
         return leading && word.Length == 1 && word is not ("a" or "A" or "I");
     }

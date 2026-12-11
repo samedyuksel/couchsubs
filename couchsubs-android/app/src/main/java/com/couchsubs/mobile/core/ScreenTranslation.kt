@@ -311,16 +311,43 @@ object ScreenTranslation {
         while (start < end - 1 && isEdgeMark(words[start].text, leading = true)) start++
         if (start == 0 && isDigitMark(words)) start = 1
         while (end - 1 > start && isEdgeMark(words[end - 1].text, leading = false)) end--
-        if (start == 0 && end == words.size) return line
-        val kept = words.subList(start, end)
+        val kept = words.subList(start, end).toMutableList()
+        val gluedLead = withoutGluedMark(kept.first(), leading = true)?.also { kept[0] = it }
+        val gluedTrail = withoutGluedMark(kept.last(), leading = false)?.also { kept[kept.size - 1] = it }
+        if (start == 0 && end == words.size && gluedLead == null && gluedTrail == null) return line
         if (kept.sumOf { letters(it.text) } < 2) return line
         return line.copy(
             text = kept.joinToString(" ") { it.text },
-            box = TextBox(if (start > 0) kept.first().box.left else box.left, box.top,
-                if (end < words.size) kept.last().box.right else box.right, box.bottom),
+            box = TextBox(if (start > 0 || gluedLead != null) kept.first().box.left else box.left, box.top,
+                if (end < words.size || gluedTrail != null) kept.last().box.right else box.right, box.bottom),
             words = if (measured) kept.toList() else null,
         )
     }
+
+    /**
+     * Sözcüğe yapışık okunan simge: tuş simgesi yazı tanımada boş parantez olarak sözcüğün ucuna eklenir (#1606 CS-RJ7U4B,
+     * Android beta.126, GTA 6: sağ alttaki "LOCALS" ipucunun tuşu "LOCALS()" okunuyor, kutu tuşu da kapsadığı için
+     * "BÖLGE SAKİNLERİ" tuşun üstüne çiziliyordu). Uçtaki "()", "[]", "{}" atılır, sözcüğün kutusu kalan harflere göre
+     * (karakter payıyla) daralır; geriye iki harf kalmayacaksa dokunulmaz. Mac/iPhone ve Windows aynı.
+     */
+    internal fun withoutGluedMark(word: TextWord, leading: Boolean): TextWord? {
+        var text = word.text
+        val total = text.length
+        var cut = 0
+        while (text.length >= 2) {
+            val pair = if (leading) text.take(2) else text.takeLast(2)
+            if (pair !in GLUED_PAIRS) break
+            text = if (leading) text.drop(2) else text.dropLast(2)
+            cut += 2
+        }
+        if (cut == 0 || text.count { it.isLetter() } < 2) return null
+        val share = (word.box.right - word.box.left) * cut / total
+        val box = if (leading) TextBox(word.box.left + share, word.box.top, word.box.right, word.box.bottom)
+        else TextBox(word.box.left, word.box.top, word.box.right - share, word.box.bottom)
+        return TextWord(text, box)
+    }
+
+    private val GLUED_PAIRS = setOf("()", "[]", "{}")
 
     /**
      * Baştaki tek rakam simgeden okunmuş ve ardındaki yazı sözlükteki bir arayüz komutu ("9 Store") mu (#1606). Simge tek
@@ -353,7 +380,7 @@ object ScreenTranslation {
     internal fun isEdgeMark(word: String, leading: Boolean): Boolean {
         val core = word.trim { it in "()[]{}" }
         if (word.any { it.isDigit() } || word.any { it in BUTTON_GLYPHS } || ButtonIcons.isButtonName(core) ||
-            (word.length > 1 && word.first() == '(' && word.last() == ')')) return false
+            (core.isNotEmpty() && word.first() == '(' && word.last() == ')')) return false
         if (word.none { it.isLetter() }) return !word.all { it in PUNCTUATION }
         return leading && word.length == 1 && word !in setOf("a", "A", "I")
     }

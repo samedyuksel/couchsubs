@@ -53,7 +53,7 @@ object SceneText {
         val words = wordCount(block.text)
         val middle = (box.top + box.bottom) / 2
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
-        if (isSign(block)) return SIGN_REASON
+        if (isSign(block) || isSlogan(block)) return SIGN_REASON
         if (isNumber(block.text)) return NUMBER_REASON
         if (isCounter(block)) return COUNTER_REASON
         // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
@@ -182,6 +182,26 @@ object SceneText {
         val last = block.lines.last().text
         return !looksSpoken(last) || wordCount(last) <= 1
     }
+
+    /**
+     * Slogan: büyük harfli, her sözcüğü tek başına noktayla biten, birbirinden farklı en az [SLOGAN_WORDS] sözcük ("EAT.
+     * SLEEP. TRAIN. REPEAT."; #1606 CS-YYJAXG, GTA 6 spor salonu otomatı altyazı sanılıp çevriliyordu). Tekrarlı bağırma
+     * ("GO. GO. GO."), ünlem/soru taşıyan ve küçük harfli satır altyazı kalır (Mac: SceneText.isSlogan, Windows:
+     * SceneText.IsSlogan).
+     */
+    internal fun isSlogan(block: Reading): Boolean {
+        val text = block.lines.joinToString(" ") { it.text }
+        if (text.any { it.isLowerCase() }) return false
+        val tokens = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.size < SLOGAN_WORDS || tokens.toSet().size != tokens.size) return false
+        return tokens.all { token ->
+            token.endsWith(".") && !token.endsWith("..") && token.length - 1 >= 2 &&
+                token.dropLast(1).all { it.isLetter() && it.isUpperCase() }
+        }
+    }
+
+    /** Sloganın en az sözcüğü ([isSlogan]). */
+    const val SLOGAN_WORDS = 3
 
     /**
      * Plaka/tabela satırı: kısa (en çok [SIGN_LINE_LENGTH] karakter ve en çok [SHORT_WORDS] sözcük), küçük harfsiz, en az

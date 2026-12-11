@@ -54,7 +54,7 @@ public enum SceneText {
         let words = wordCount(block.text)
         let middle = (box.top + box.bottom) / 2
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
-        if isSign(block) { return signReason }
+        if isSign(block) || isSlogan(block) { return signReason }
         if isNumber(block.text) { return numberReason }
         if isCounter(block) { return counterReason }
         // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
@@ -224,6 +224,25 @@ public enum SceneText {
               block.lines.dropLast().allSatisfy({ !looksSpoken($0.text) }), let last = block.lines.last else { return false }
         return !looksSpoken(last.text) || wordCount(last.text) <= 1
     }
+
+    /// Slogan: büyük harfli, her sözcüğü tek başına noktayla biten, birbirinden farklı en az `sloganWords` sözcük ("EAT.
+    /// SLEEP. TRAIN. REPEAT."). Kullanıcı bildirimi (#1606 CS-YYJAXG, Android beta.126, GTA 6): spor salonundaki otomatın
+    /// altındaki yazı ortada ve altyazının yerinde durduğu, sözcükleri noktalı okunduğu için altyazı sanılıp "EAT. UYU.
+    /// EĞİTİM. TEKRAR." diye çevriliyordu. Tekrarlı bağırma ("GO. GO. GO."), ünlem/soru taşıyan ve küçük harfli satır altyazı
+    /// kalır; konuşan adlı blok hep altyazıdır. Windows (SceneText.IsSlogan) ve Android (SceneText.isSlogan) aynı.
+    static func isSlogan(_ block: Reading) -> Bool {
+        let text = block.lines.map(\.text).joined(separator: " ")
+        guard !text.contains(where: \.isLowercase) else { return false }
+        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard tokens.count >= sloganWords, Set(tokens).count == tokens.count else { return false }
+        return tokens.allSatisfy { token in
+            token.hasSuffix(".") && !token.hasSuffix("..") && token.dropLast().count >= 2
+                && token.dropLast().allSatisfy { $0.isLetter && $0.isUppercase }
+        }
+    }
+
+    /// Sloganın en az sözcüğü (`isSlogan`).
+    static let sloganWords = 3
 
     /// Plaka/tabela satırı: kısa (en çok `signLineLength` harf ve en çok `shortWords` sözcük), küçük harfsiz, en az bir
     /// büyük harf; soru işareti, tire ile başlayan karşılıklı konuşma ve konuşan adı yok. Büyük/küçük harfi olmayan yazıya
