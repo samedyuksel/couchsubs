@@ -207,6 +207,9 @@ public final class RegionWatcher {
     private var states: [String: State] = [:]
     private var lastPass: Int?
     private var phoneSession: PhoneRegionSession?
+    /// Telefon kapandı, kutusu tutuluyor (`PhoneRegionSession.closeHoldMs`): ne zamandan beri; telefonun son yeri.
+    private var phoneParkedAt: Int?
+    private var phonePlace: CropRegion?
     /// Açık telefonun kutusu (kareye oranla): bu alanda başka yolların okuduğu satırlar atılır (`PhoneShield`, #1443).
     /// Telefon kapalıyken nil.
     var phoneShield: CropRegion?
@@ -416,6 +419,17 @@ public final class RegionWatcher {
         if (pose == nil) != (phoneShield == nil) { shieldLogged.removeAll() }
         phoneShield = pose?.bounds
         if let pose {
+            // Kapanan telefon kutusu tutulurken aynı yerde yeniden açıldı: aynı oturum sürer, kutu kalkıp yeniden gönderilmez.
+            // Başka yerde açıldıysa eski kutu kalkar.
+            if phoneParkedAt != nil {
+                phoneParkedAt = nil
+                if let place = phonePlace, !place.isClose(to: pose.bounds, tolerance: GamePhoneTracker.strictMoveTolerance) {
+                    closePhone()
+                } else {
+                    onLog?("telefon aynı yerde yeniden açıldı: kutusu korundu")
+                }
+            }
+            phonePlace = pose.bounds
             if phoneSession == nil {
                 let session = PhoneRegionSession(reader: reader, translator: translator, server: server)
                 session.onLog = { [weak self] in self?.onLog?($0) }
@@ -427,8 +441,15 @@ public final class RegionWatcher {
                 clearScreenText()
             }
             phoneSession?.observe(frame, pose: pose, at: capturedAt ?? now())
-        } else if phoneSession != nil {
-            closePhone()
+        } else if let session = phoneSession {
+            // Telefon kapandı: kutusu `PhoneRegionSession.closeHoldMs` kalır (okuma durur), sonra kalkar.
+            let time = now()
+            if let parked = phoneParkedAt {
+                if time - parked >= PhoneRegionSession.closeHoldMs || time < parked { closePhone() }
+            } else {
+                session.park()
+                phoneParkedAt = time
+            }
         }
         guard running == nil else { return }
         let time = now()
@@ -2554,6 +2575,8 @@ public final class RegionWatcher {
     public func closePhone() {
         phoneSession?.close()
         phoneSession = nil
+        phoneParkedAt = nil
+        phonePlace = nil
     }
 
     /// Çeviri durdu ya da hat yeniden kuruldu: süren tur bırakılır, TV'deki ek alan kutuları kalkar.

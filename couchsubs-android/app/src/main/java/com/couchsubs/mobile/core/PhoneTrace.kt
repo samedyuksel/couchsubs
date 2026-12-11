@@ -42,6 +42,15 @@ object PhoneTrace {
     /** Telefon kapandı: ekran ışığıyla tutma süresi ([PhoneGlow.HOLD_MS], son gerçek gözlemden) doldu. */
     val GLOW_EXPIRED = "telefonun ekran ışığıyla tutma süresi doldu (${PhoneGlow.HOLD_MS} ms)"
 
+    /**
+     * Açık telefon aramada ve izde bulunamadı, olağan süre doldu; yerindeki sahne aynı olduğu için ([PhoneScene])
+     * [GamePhoneTracker.STEADY_GRACE_MS]'e dek tutuluyor.
+     */
+    val SCENE_HELD = "telefon aramada görünmedi, yerindeki sahne aynı, ${GamePhoneTracker.STEADY_GRACE_MS} ms tutuluyor"
+
+    /** Telefon kapandı: yerindeki sahne değişti (telefon indirildi); TV'deki kutusu beklemeden kalkar. */
+    const val SCENE_LOST = "telefonun yerindeki sahne değişti, kutusu beklemeden kalkıyor"
+
     private fun tone(value: Double): Int = value.roundToInt()
 
     fun moving(share: Double) = "telefon oynuyor, açılmadı (%${percent(share)} oynama)"

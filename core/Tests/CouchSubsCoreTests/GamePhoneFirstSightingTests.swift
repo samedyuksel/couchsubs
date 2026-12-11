@@ -259,6 +259,8 @@ final class GamePhoneFirstSightingTests: XCTestCase {
             let name = sequence["name"] as! String
             let tracker = GamePhoneTracker()
             var opened: Int?
+            var closed: Int?
+            var gone: Bool?
             var closedAfterOpening = false
             for (index, sample) in (sequence["samples"] as! [[String: Any]]).enumerated() {
                 let cover = (sample["cover"] as? [NSNumber])?.map(\.doubleValue)
@@ -266,10 +268,21 @@ final class GamePhoneFirstSightingTests: XCTestCase {
                 let frame = try Self.load(sample["frame"] as! String, sample["transform"] as! String, cover: cover, shift: shift)
                 let open = tracker.sample(frame, now: (sample["t"] as! NSNumber).intValue).pose != nil
                 if open, opened == nil { opened = index }
-                if !open, opened != nil { closedAfterOpening = true }
+                if !open, opened != nil {
+                    closedAfterOpening = true
+                    if closed == nil {
+                        closed = index
+                        gone = tracker.gone
+                    }
+                }
             }
             XCTAssertEqual(opened, expected(sequence), name)
             if sequence["staysOpen"] as? Bool == true { XCTAssertFalse(closedAfterOpening, "\(name): telefon kapandı") }
+            // Açılan telefonun kapandığı örnek ve o an yerindeki sahne değişmiş mi (#1385 CS-3XU7G3, CS-J2BUG2).
+            if let closesAt = sequence["closesAt"] as? NSNumber {
+                XCTAssertEqual(closed, closesAt.intValue, "\(name): kapanış")
+                XCTAssertEqual(gone, sequence["gone"] as? Bool, "\(name): gone")
+            }
         }
     }
 

@@ -237,6 +237,8 @@ class GamePhoneFirstSightingTest {
             val name = sequence.getString("name")
             val tracker = GamePhoneTracker()
             var opened: Int? = null
+            var closed: Int? = null
+            var gone: Boolean? = null
             var closedAfterOpening = false
             val samples = sequence.getJSONArray("samples")
             for (i in 0 until samples.length()) {
@@ -245,10 +247,21 @@ class GamePhoneFirstSightingTest {
                     sample.optJSONArray("shift")?.let(::doubles))
                 val open = tracker.sample(frame, sample.getLong("t")).pose != null
                 if (open && opened == null) opened = i
-                if (!open && opened != null) closedAfterOpening = true
+                if (!open && opened != null) {
+                    closedAfterOpening = true
+                    if (closed == null) {
+                        closed = i
+                        gone = tracker.gone
+                    }
+                }
             }
             assertEquals(name, expected(sequence), opened)
             if (sequence.optBoolean("staysOpen")) assertFalse("$name: telefon kapandı", closedAfterOpening)
+            // Açılan telefonun kapandığı örnek ve o an yerindeki sahne değişmiş mi (#1385 CS-3XU7G3, CS-J2BUG2).
+            if (sequence.has("closesAt")) {
+                assertEquals("$name: kapanış", sequence.getInt("closesAt"), closed)
+                assertEquals("$name: gone", sequence.getBoolean("gone"), gone)
+            }
         }
     }
 

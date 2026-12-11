@@ -31,6 +31,14 @@ internal class PhoneRegionSession(
         const val INTERVAL_MS = 450L
 
         /**
+         * İzleyici telefonu kapattıktan sonra TV'deki telefon kutusu bu kadar süre (ms) kalır: telefon aynı yerde yeniden
+         * açılırsa kutu kaldırılıp yeniden gönderilmez, aynı düzen yinelenmez (#1385 CS-3XU7G3, CS-J2BUG2: telefon 1,0–1,1 sn'de
+         * kapanıp 0,7 sn sonra yeniden açılıyor, kutu her seferinde silinip geri geliyordu). Telefonun yerindeki sahne
+         * değiştiyse ([GamePhoneTracker.gone], telefon indirildi) beklenmez. Mac/iPhone ve Windows ile aynı.
+         */
+        const val CLOSE_HOLD_MS = 1500L
+
+        /**
          * Gönderilecek düzen: Yanda Panel'de telefonun mesajları yanındaki sohbet panelinde ([ScreenPhoneCard.layout]; ana
          * ekran yazıları yerinde kalır), Balonların Üstünde'de her çeviri kendi balonunun yerinde (çevirisi aslıyla aynı
          * olanlar atılır). Telefonun yeri bilinmiyorsa balonlar yerinde kalır (Mac: PhoneRegionSession.arranged).
@@ -266,6 +274,14 @@ internal class PhoneRegionSession(
         return true
     }
 
+    /**
+     * Telefon kapandı, kutusu [CLOSE_HOLD_MS] tutuluyor: okuma durur, gönderilen düzen ekranda kalır. Telefon aynı yerde
+     * yeniden açılınca [observe] okumayı sürdürür; süre dolunca izleyici [close] çağırır.
+     */
+    fun park() {
+        latest = null
+    }
+
     fun close(): Unit = synchronized(this) {
         closed = true
         latest = null
@@ -365,7 +381,18 @@ internal class PhoneRegionSession(
         // okumada gelirse geçilir; arada aynı tür gelirse sayaç sıfırlanır. iPhone ile aynı.
         val list = PhoneSteady.pageKind(current.bubbles.map { it.group.phone?.role })
         val shownKind = shownList
-        if (fresh && current.bubbles.isNotEmpty() && shownKind != null && shownKind != list && rendered.isNotEmpty()) {
+        // Gösterilen tam düzenin yerine tek ana ekran bileşeni okundu (telefon sallanırken ya da indirilirken yarım okuma;
+        // CS-J2BUG2): gösterilen düzen hemen silinmez, [PhoneSteady.LONE_WIDGET_TURNS] okuma sürerse geçilir.
+        val lone = fresh && rendered.isNotEmpty() &&
+            PhoneSteady.loneWidget(current.bubbles.map { it.group.phone?.role }, rendered.map { it.phone?.role })
+        if (lone) {
+            kindVotes++
+            if (kindVotes < PhoneSteady.LONE_WIDGET_TURNS) {
+                note("PhoneSteady", "yalnız ana ekran bileşeni okundu, gösterilen düzen korunuyor", text(current))
+                page = null
+                return
+            }
+        } else if (fresh && current.bubbles.isNotEmpty() && shownKind != null && shownKind != list && rendered.isNotEmpty()) {
             kindVotes++
             // Sohbet listesinin yalnız kart okunuşu ve kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır:
             // daha uzun doğrulanır ([PhoneSteady.kindTurns]; X, 28 Kas, beta.107; #1385; Windows ve Mac ile aynı).

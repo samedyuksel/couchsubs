@@ -53,6 +53,11 @@ public sealed record WatchedArea(string Id, string Name, CropRegion Region)
     /// </summary>
     public bool RequiresPanel { get; init; }
     internal GamePhoneGeometry.Pose? PhonePose { get; init; }
+    /// <summary>
+    /// Kapanan telefonun paneli kısa süre tutuluyor (<see cref="RegionWatcher.PhoneCloseHoldMs"/>): okunmaz, telefon sayılmaz,
+    /// gönderilmiş kutusu ekranda kalır. Telefon aynı yerde yeniden açılınca aynı panel sürer, kutu yeniden gönderilmez.
+    /// </summary>
+    public bool Parked { get; init; }
 }
 
 /// <summary>
@@ -389,9 +394,9 @@ public sealed partial class RegionWatcher
     public void Offer(Frame frame, IReadOnlyList<WatchedArea> areas)
     {
         // Telefon paneli yeni açıldı: telefonun ekranına çizilmiş otomatik ekran yazısı kutuları beklemeden kalkar.
-        var phoneOpen = areas.Any(area => area.PanelLifetime.HasValue);
+        var phoneOpen = areas.Any(area => area.PanelLifetime.HasValue && !area.Parked);
         if (phoneOpen != phoneOffered) lock (shieldLogged) shieldLogged.Clear();
-        phoneShield = areas.FirstOrDefault(area => area.PanelLifetime.HasValue)?.PhonePose?.Bounds;
+        phoneShield = areas.FirstOrDefault(area => area.PanelLifetime.HasValue && !area.Parked)?.PhonePose?.Bounds;
         if (phoneOpen && !phoneOffered) ClearScreenText();
         phoneOffered = phoneOpen;
         var time = now();
@@ -405,7 +410,8 @@ public sealed partial class RegionWatcher
                 return;
             }
             if (areas.Count == 0 && !AnyShown() && !(locksScreen && screenLock.Holds)) return;
-            var hasPhone = areas.Any(area => area.PanelLifetime.HasValue);
+            // Tutulan (kapanmış) telefon paneli okunmaz (WatchedArea.Parked).
+            var hasPhone = areas.Any(area => area.PanelLifetime.HasValue && !area.Parked);
             var hasRegular = !hasPhone || areas.Any(area => !area.PanelLifetime.HasValue);
             // Altyazı okuması yavaşladıysa ek alanlar seyrek okunur: altyazı her zaman önce (ReadPressure).
             var interval = (areas.Any(area => area.Auto) ? Math.Min(intervalMs, AutoIntervalMs) : intervalMs)
@@ -604,7 +610,7 @@ public sealed partial class RegionWatcher
             var current = Latest();
             if (area.PanelLifetime.HasValue)
             {
-                if (!phoneDue) continue;
+                if (!phoneDue || area.Parked) continue;
                 var observed = current is null ? area : current.Value.Areas.FirstOrDefault(item => item.PanelLifetime == area.PanelLifetime);
                 if (observed is not null)
                 {

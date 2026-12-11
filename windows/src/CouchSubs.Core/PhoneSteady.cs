@@ -26,6 +26,17 @@ internal static class PhoneSteady
     /// </summary>
     internal const int KindTurns = 2;
 
+    /// <summary>Gösterilen tam düzenin yerine tek ana ekran bileşeni okunursa düzen ancak bu kadar ardışık okumada değişir (~1,35 sn).</summary>
+    internal const int LoneWidgetTurns = 3;
+
+    /// <summary>
+    /// Okuma yalnız tek ana ekran bileşeni (<see cref="ScreenPhoneCard.Role.Widget"/>) verdi, gösterilen düzende ise bileşen
+    /// dışında en az iki öğe var: telefon sallanırken ya da indirilirken yarım okuma (CS-J2BUG2, Android beta.126: kısmi
+    /// gönderiden sonra düzen tek "widget" öğesine atlıyor, sohbet paneli siliniyordu). Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    internal static bool LoneWidget(IReadOnlyList<ScreenPhoneCard.Role?> roles, IReadOnlyList<ScreenPhoneCard.Role?> shown) =>
+        roles.Count == 1 && roles[0] == ScreenPhoneCard.Role.Widget && shown.Count(role => role != ScreenPhoneCard.Role.Widget) >= 2;
+
     /// <summary>Okumanın grupları sohbet listesi mi (kişi adı, önizleme, bölüm başlığı).</summary>
     internal static bool IsList(IEnumerable<ScreenPhoneCard.Role?> roles) =>
         roles.Any(role => role is ScreenPhoneCard.Role.Contact or ScreenPhoneCard.Role.Preview or ScreenPhoneCard.Role.Heading);

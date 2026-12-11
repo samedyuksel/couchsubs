@@ -491,6 +491,31 @@ public partial class RegionWatcherTests
         Assert.Equal(0, server.Clears);
     }
 
+    /// <summary>
+    /// #1385 CS-3XU7G3, CS-J2BUG2: izleyici telefonu kapatınca panel RegionWatcher.PhoneCloseHoldMs tutulur
+    /// (WatchedArea.Parked): okunmaz, kutusu kalkmaz; telefon aynı yerde yeniden açılınca aynı çeviri yeniden gönderilmez
+    /// (Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    [Fact]
+    public async Task ParkedPhonePanelIsNotReadAndReopeningInPlaceDoesNotResend()
+    {
+        var reader = new Reader { Lines = [Line("Call me.")] };
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, new Translator(), server);
+        using var lifetime = new CancellationTokenSource();
+        var open = Phone with { PanelLifetime = lifetime.Token };
+        await watcher.PassAsync(Shade(10), [open]);
+        await watcher.PassAsync(Shade(10), [open]);
+        var reads = reader.Count;
+        await watcher.PassAsync(Shade(20), [open with { Parked = true }]);
+        await watcher.PassAsync(Shade(20), [open with { Parked = true }]);
+        Assert.Equal(reads, reader.Count);
+        await watcher.PassAsync(Shade(10), [open]);
+        await watcher.PassAsync(Shade(10), [open]);
+        Assert.Equal([("p", "TR: Call me.")], server.Sent.Select(s => (s.Id, s.Text)));
+        Assert.Equal(0, server.Clears);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

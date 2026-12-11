@@ -4189,6 +4189,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Görünen telefonun karedeki yeri (<see cref="phoneSeen"/> iken).</summary>
     private CropRegion? phoneBounds;
     private CancellationTokenSource? phoneLifetime;
+    /// <summary>Kapanan telefonun paneli tutuluyor (<see cref="RegionWatcher.PhoneCloseHoldMs"/>): ne zamandan beri; telefonun son yeri.</summary>
+    private long? phoneParkedAt;
+    private CropRegion? phonePlace;
     private bool watcherRequested;
     /// <summary>Ekran yazılarını kendiliğinden bulan (ayar açık ve çeviri sürerken var) ve bulduğu geçici alanlar.</summary>
     private ScreenTextDetector? screenText;
@@ -4280,14 +4283,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     // regionGate altında: kullanıcının ek alanları, otomatik bulunan ekran yazıları ve açık telefon.
     private void ComposeWatchedAreas()
     {
-        presetAreas = presetRunning ? settings.PresetAreas(gameSense.Current?.Name, phoneArea is not null) : [];
+        var phoneRead = phoneArea is { Parked: false };
+        presetAreas = presetRunning ? settings.PresetAreas(gameSense.Current?.Name, phoneRead) : [];
         // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz. Telefon görünüyorsa
         // (phoneSeen; telefon çevirisi kapalıyken de) otomatik ekran yazısı ve kenar bildirimi telefona çizilmez; telefonun
         // dışındaki ekran yazısı (tuş çubuğu) yine çevrilir (ScreenTextDetector.OutsidePhone). Kenar bildirimi de toptan
         // kesilmez: yalnız telefona değen düşer, öbür yandaki çevrilir (ScreenNotices.AreasToRead; OutsidePhone eşitliği #1379).
         watchedAreas = [.. savedWatchedAreas, .. presetAreas, .. ScreenTextDetector.OutsidePhone(autoAreas, phoneSeen ? phoneBounds : null),
                         .. missionArea is null ? [] : new[] { missionArea },
-                        .. ScreenNotices.AreasToRead(noticeAreas, phoneSeen || phoneArea is not null, phoneBounds ?? phoneArea?.Region),
+                        .. ScreenNotices.AreasToRead(noticeAreas, phoneSeen || phoneRead, phoneBounds ?? (phoneRead ? phoneArea?.Region : null)),
                         .. phoneArea is null ? [] : new[] { phoneArea }];
     }
 
@@ -4395,6 +4399,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     // regionGate altında. Kapanan telefonun geç tamamlanan isteği yeni bir telefona veya diğer alanlara yazamaz.
     private void ClosePhone()
     {
+        phoneParkedAt = null;
+        phonePlace = null;
         if (phoneArea is null) return;
         phoneLifetime!.Cancel();
         regionWatcher?.RemovePanel(phoneArea.Id);
@@ -4448,9 +4454,30 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     ComposeWatchedAreas();
                 }
                 if (region is null || !settings.ReadsGamePhone)
-                    ClosePhone();
+                {
+                    // Telefon indirildi (yerindeki sahne değişti) ya da okuma kapalı: kutu beklemeden kalkar. Başka kapanışta
+                    // panel RegionWatcher.PhoneCloseHoldMs tutulur (okunmaz), telefon aynı yerde yeniden açılınca kutu yeniden
+                    // gönderilmez (Mac/iPhone ve Android aynı).
+                    if (phoneArea is null || !settings.ReadsGamePhone || phoneTracker.Gone) ClosePhone();
+                    else if (phoneParkedAt is null)
+                    {
+                        phoneParkedAt = arrived;
+                        phoneArea = phoneArea with { Parked = true };
+                        ComposeWatchedAreas();
+                    }
+                    else if (arrived - phoneParkedAt.Value >= RegionWatcher.PhoneCloseHoldMs || arrived < phoneParkedAt.Value)
+                        ClosePhone();
+                }
                 else
                 {
+                    // Kapanan telefonun paneli tutulurken aynı yerde yeniden açıldı: aynı panel sürer. Başka yerde açıldıysa eski kutu kalkar.
+                    if (phoneParkedAt is not null)
+                    {
+                        if (phonePlace is { } place && !place.IsClose(region, RegionWatcher.PhoneReopenTolerance)) ClosePhone();
+                        else SubtitleLog.Write("telefon aynı yerde yeniden açıldı: kutusu korundu");
+                        phoneParkedAt = null;
+                    }
+                    phonePlace = region;
                     phoneLifetime ??= new CancellationTokenSource();
                     var area = phoneTracker.WithPose(new WatchedArea("game-phone", "Phone", region) { PanelLifetime = phoneLifetime.Token });
                     if (area != phoneArea)
@@ -4475,7 +4502,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 // olmaz (Mac/iPhone ve Android aynı).
                 IReadOnlyList<CropRegion> excluded = [.. savedWatchedAreas.Select(item => item.Region),
                                                       .. Volatile.Read(ref noticeAreas).Select(item => item.Region),
-                                                      .. phoneArea is null ? [] : new[] { phoneArea.Region },
+                                                      .. phoneArea is null or { Parked: true } ? [] : new[] { phoneArea.Region },
                                                       .. phoneSeen && phoneBounds is { } bounds ? new[] { ScreenTextDetector.PaddedPhone(bounds) } : []];
                 var subtitle = settings.Region;
                 _ = Task.Run(() => SampleScreenText(detector, frame, arrived, excluded, subtitle));

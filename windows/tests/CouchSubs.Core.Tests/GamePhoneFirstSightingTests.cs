@@ -259,7 +259,8 @@ public class GamePhoneFirstSightingTests
         {
             var name = sequence.GetProperty("name").GetString();
             var tracker = new GamePhoneTracker();
-            int? opened = null;
+            int? opened = null, closed = null;
+            bool? gone = null;
             var closedAfterOpening = false;
             var index = 0;
             foreach (var sample in sequence.GetProperty("samples").EnumerateArray())
@@ -267,8 +268,22 @@ public class GamePhoneFirstSightingTests
                 var frame = Load(sample.GetProperty("frame").GetString()!, sample.GetProperty("transform").GetString()!, CoverOf(sample), ShiftOf(sample));
                 tracker.TrySample(frame, sample.GetProperty("t").GetInt64(), out var visible);
                 if (visible is not null && opened is null) opened = index;
-                if (visible is null && opened is not null) closedAfterOpening = true;
+                if (visible is null && opened is not null)
+                {
+                    closedAfterOpening = true;
+                    if (closed is null)
+                    {
+                        closed = index;
+                        gone = tracker.Gone;
+                    }
+                }
                 index++;
+            }
+            // Açılan telefonun kapandığı örnek ve o an yerindeki sahne değişmiş mi (#1385 CS-3XU7G3, CS-J2BUG2).
+            if (sequence.TryGetProperty("closesAt", out var closesAt))
+            {
+                Assert.True(closesAt.GetInt32() == closed, $"{name}: kapanış {closed?.ToString() ?? "yok"}");
+                Assert.True(sequence.GetProperty("gone").GetBoolean() == gone, $"{name}: gone {gone}");
             }
             int? expected = sequence.GetProperty("opensAt").ValueKind == JsonValueKind.Null ? null : sequence.GetProperty("opensAt").GetInt32();
             Assert.True(expected == opened, $"{name}: {opened?.ToString() ?? "açılmadı"}");

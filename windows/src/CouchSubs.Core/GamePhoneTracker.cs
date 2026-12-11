@@ -44,6 +44,17 @@ public sealed class GamePhoneTracker
     private long? glowAt;
     private bool glowing;
     private PhoneGlow.Glow? lastGlow;
+    /// <summary>Açık telefonun yerindeki sahne (<see cref="PhoneScene"/>; son gerçek gözlemden), açıldığından beri gerçek gözlem sayısı ve sahneyle tutuluyor mu.</summary>
+    private double[]? scene;
+    private long sceneAt;
+    private int sightings;
+    private bool sceneHolding;
+
+    /// <summary>
+    /// Son örnek telefonu, yerindeki sahne değiştiği için kapattı (telefon indirildi): TV'deki telefon kutusu beklemeden kalkar
+    /// (AppController kutuyu PhoneCloseHoldMs tutmaz). Telefon başka nedenle kapanınca ya da açıkken false.
+    /// </summary>
+    public bool Gone { get; private set; }
 
     /// <summary>Telefonun açılması, kapanması ve oynadığı için açılmaması altyazı günlüğüne (<see cref="PhoneTrace"/>; sınırlı).</summary>
     public Action<string>? Log { get; set; }
@@ -164,6 +175,14 @@ public sealed class GamePhoneTracker
                 held = true;
             }
         }
+        // Açık telefon aramada ve izde ıskalandı: yerindeki sahne son gerçek gözlemdekiyle aynıysa (PhoneScene) telefon
+        // SteadyGraceMs'e dek tutulur. #1385 CS-3XU7G3, CS-J2BUG2 (Android beta.126): elde sallanan telefonda aramaların
+        // %60–85'i ıskalanıyor, iz %0–55 benziyor, telefon 1,0–1,1 sn'de kapanıp 0,7–8 sn'de yeniden açılıyordu. Telefon
+        // indirilince yerinde oyunun sahnesi kalır, sahne tutmaz: her zamanki sürede kapanır.
+        bool? sceneSame = null;
+        if (candidate is null && shown is not null && shownPose is { } scenePose && scene is { } recordedScene)
+            sceneSame = GamePhoneGeometry.Scene(frame, scenePose) is { } currentScene && PhoneScene.Same(recordedScene, currentScene);
+        var steady = sceneSame == true && sightings >= SteadySightings;
         // Açık telefon aramada da izde de ıskalandı: karanlık sahnede ekranı son gerçek gözlemdeki kadar aydınlıksa ve çevresi
         // karanlıksa telefon yerinde sayılır, PhoneGlow.HoldMs dolana dek kapanmaz (#1443: kasa koyu ve düz, iz tutmuyor,
         // telefon ~1 sn'de bir kapanıp açılıyordu). Telefon indirilince son yerde ışık kalmaz, her zamanki sürede kapanır.
@@ -191,11 +210,13 @@ public sealed class GamePhoneTracker
             lastSeen = now;
             if (!held)
             {
+                sightings++;
                 KeepPrint(frame, pose, now);
                 KeepGlow(frame, pose, now);
+                KeepScene(frame, pose, now);
             }
         }
-        else if (shown is not null && (glowHeld || !Closes(misses + 1, Elapsed(lastSeen, now))))
+        else if (shown is not null && (glowHeld || !Closes(misses + 1, Elapsed(lastSeen, now), steady)))
         {
             // Açık telefon tek bir karede bulunamadı ya da el titredi: hemen kapanmaz. Önceden tek ıska paneli kapatıyor,
             // yeniden açılış iki gözlem bekleyip bütün sayfayı yeniden çeviriyordu; çeviriler gidip geliyordu (X'teki
@@ -238,8 +259,11 @@ public sealed class GamePhoneTracker
                 print = null;
                 glow = null;
                 glowAt = null;
+                scene = null;
+                sightings = 1;
                 KeepPrint(frame, pose, now);
                 KeepGlow(frame, pose, now);
+                KeepScene(frame, pose, now);
             }
         }
         else if (pending is not null)
@@ -251,10 +275,16 @@ public sealed class GamePhoneTracker
                 ClearPending();
             }
         }
+        Gone = false;
         if (!wasShown && shown is not null) Trace(PhoneTrace.Opened);
         else if (wasShown && shown is null)
         {
             Trace(PhoneTrace.ClosedAfter(unseenMs, unseenMisses));
+            if (sceneSame == false)
+            {
+                Gone = true;
+                Trace(PhoneTrace.SceneLost);
+            }
             if (Holds && print is not null) Trace(PhoneTrace.PrintLost(lastSimilarity));
             if (glowExpired) Trace(PhoneTrace.GlowExpired);
             else if (glows && glow is not null && lastGlow is { } lost) Trace(PhoneTrace.GlowLost(lost.Screen, lost.Ring));
@@ -262,7 +292,13 @@ public sealed class GamePhoneTracker
             glow = null;
             glowAt = null;
             lastGlow = null;
+            scene = null;
+            sightings = 0;
         }
+        // Telefon olağan sürenin (MissGraceMs) ötesinde yalnız sahnesiyle tutuluyor.
+        var sceneHeld = shown is not null && steady && !glowHeld && Elapsed(lastSeen, now) >= MissGraceMs;
+        if (sceneHeld && !sceneHolding) Trace(PhoneTrace.SceneHeld);
+        sceneHolding = sceneHeld;
         if (held && !holding) Trace(PhoneTrace.Held(lastSimilarity));
         holding = held && shown is not null;
         if (glowHeld && !glowing && lastGlow is { } litNow) Trace(PhoneTrace.GlowHeld(litNow.Screen, litNow.Ring));
@@ -311,6 +347,19 @@ public sealed class GamePhoneTracker
         glowAt = now;
     }
 
+    /// <summary>
+    /// Açık telefonun yerindeki sahneyi gerçek gözlemden alır (<see cref="PhoneScene"/>; en çok <see cref="PrintRefreshMs"/>'de
+    /// bir; denemelerin sahte gözlemlerinde alınmaz).
+    /// </summary>
+    private void KeepScene(Frame frame, GamePhoneGeometry.Pose? pose, long now)
+    {
+        if (!Holds || pose is not { } at) return;
+        if (scene is not null && now >= sceneAt && now - sceneAt < PrintRefreshMs) return;
+        if (GamePhoneGeometry.Scene(frame, at) is not { } fresh) return;
+        scene = fresh;
+        sceneAt = now;
+    }
+
     private bool PendingFresh(long now) => pending is not null && now >= pendingAt && now - pendingAt <= PendingMs;
 
     private void ClearPending()
@@ -344,9 +393,23 @@ public sealed class GamePhoneTracker
     /// <summary>Telefonun en son görüldüğü an (ms).</summary>
     private long lastSeen;
 
-    /// <summary>Açık telefon <paramref name="misses"/> ıskadan, <paramref name="unseenMs"/> görülmeden sonra kapansın mı.</summary>
-    internal static bool Closes(int misses, long unseenMs) =>
-        misses >= MaximumMisses || (misses >= MinimumMisses && unseenMs >= MissGraceMs) || unseenMs >= 2 * MissGraceMs;
+    /// <summary>
+    /// Telefon açıldığından beri en az bu kadar gerçek gözlemle görüldüyse ve yerindeki sahne aynıysa (<see cref="PhoneScene"/>)
+    /// ıskada <see cref="SteadyGraceMs"/>'e dek tutulur (#1385 CS-3XU7G3, CS-J2BUG2; Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    internal const int SteadySightings = 2;
+    /// <summary>Yerindeki sahnesi aynı kalan telefon bu kadar süre (ms) görülmezse kapanır.</summary>
+    internal const long SteadyGraceMs = 2500;
+    /// <summary>Saat geri giderse: sahnesi aynı telefon art arda bu kadar ıskada her durumda kapanır.</summary>
+    internal const int SteadyMaximumMisses = 10;
+
+    /// <summary>
+    /// Açık telefon <paramref name="misses"/> ıskadan, <paramref name="unseenMs"/> görülmeden sonra kapansın mı;
+    /// <paramref name="steady"/>: yerindeki sahne aynı (<see cref="SteadyGraceMs"/>).
+    /// </summary>
+    internal static bool Closes(int misses, long unseenMs, bool steady = false) => steady
+        ? misses >= SteadyMaximumMisses || (misses >= MinimumMisses && unseenMs >= SteadyGraceMs)
+        : misses >= MaximumMisses || (misses >= MinimumMisses && unseenMs >= MissGraceMs) || unseenMs >= 2 * MissGraceMs;
 
     private static long Elapsed(long since, long now) => now >= since ? now - since : 0;
 
@@ -384,6 +447,10 @@ public sealed class GamePhoneTracker
         glowAt = null;
         glowing = false;
         lastGlow = null;
+        scene = null;
+        sightings = 0;
+        sceneHolding = false;
+        Gone = false;
         missLog.Reset();
         status.Reset();
     }
@@ -538,6 +605,13 @@ internal static class GamePhoneGeometry
     {
         if (PictureArea(frame) is not { } area) return null;
         return PhonePrint.Samples(Inside(frame, area, pose), 0, 0, RawGrid(frame, area));
+    }
+
+    /// <summary>Telefonun yerindeki sahnenin blokları (<see cref="PhoneScene"/>); görüntü bulunamazsa null.</summary>
+    internal static double[]? Scene(Frame frame, Pose pose)
+    {
+        if (PictureArea(frame) is not { } area) return null;
+        return PhoneScene.Measure(Inside(frame, area, pose), RawGrid(frame, area));
     }
 
     /// <summary>Telefonun ekran ışığı (<see cref="PhoneGlow"/>); görüntü bulunamazsa null.</summary>

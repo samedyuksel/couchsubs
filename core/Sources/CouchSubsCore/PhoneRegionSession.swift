@@ -190,6 +190,18 @@ final class PhoneRegionSession {
         return true
     }
 
+    /// İzleyici telefonu kapattıktan sonra TV'deki telefon kutusu bu kadar süre (ms) kalır: telefon aynı yerde yeniden açılırsa
+    /// kutu kaldırılıp yeniden gönderilmez, aynı düzen yinelenmez (#1385 CS-3XU7G3, CS-J2BUG2: telefon 1,0–1,1 sn'de kapanıp
+    /// 0,7 sn sonra yeniden açılıyor, kutu her seferinde silinip geri geliyordu). Telefonun yerindeki sahne değiştiyse
+    /// (`GamePhoneTracker.gone`, telefon indirildi) beklenmez. Windows ve Android ile aynı.
+    static let closeHoldMs = 1500
+
+    /// Telefon kapandı, kutusu `closeHoldMs` tutuluyor: okuma durur, gönderilen düzen ekranda kalır. Telefon aynı yerde
+    /// yeniden açılınca `observe` okumayı sürdürür; süre dolunca izleyici `close` çağırır.
+    func park() {
+        latest = nil
+    }
+
     func close() {
         latest = nil
         print = nil
@@ -342,7 +354,18 @@ final class PhoneRegionSession {
         // liste ile sohbet balonları arasında gidip geliyordu (LG, beta.93). Öbür tür art arda `PhoneSteady.kindTurns`
         // okumada gelirse geçilir; arada aynı tür gelirse sayaç sıfırlanır.
         let list = PhoneSteady.pageKind(current.bubbles.map(\.group.phone?.role))
-        if fresh, !current.bubbles.isEmpty, let shownList, shownList != list, !rendered.isEmpty {
+        // Gösterilen tam düzenin yerine tek ana ekran bileşeni okundu (telefon sallanırken ya da indirilirken yarım okuma;
+        // CS-J2BUG2): gösterilen düzen hemen silinmez, `PhoneSteady.loneWidgetTurns` okuma sürerse geçilir.
+        let lone = fresh && !rendered.isEmpty &&
+            PhoneSteady.loneWidget(current.bubbles.map(\.group.phone?.role), shown: rendered.map(\.phone?.role))
+        if lone {
+            kindVotes += 1
+            if kindVotes < PhoneSteady.loneWidgetTurns {
+                note("PhoneSteady", "yalnız ana ekran bileşeni okundu, gösterilen düzen korunuyor", Self.text(current))
+                page = nil
+                return
+            }
+        } else if fresh, !current.bubbles.isEmpty, let shownList, shownList != list, !rendered.isEmpty {
             kindVotes += 1
             // Sohbet listesinin yalnız kart okunuşu ve kartlı sayfanın (haber makalesi) tek balon okunuşu OCR sapmasıdır:
             // daha uzun doğrulanır (`PhoneSteady.kindTurns`; X, 28 Kas, beta.107; #1385; Windows ve Android ile aynı).

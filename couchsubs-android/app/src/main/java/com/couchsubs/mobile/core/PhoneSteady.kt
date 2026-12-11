@@ -66,6 +66,17 @@ object PhoneSteady {
         shown == PageKind.LIST || current == PageKind.LIST -> KIND_TURNS
         else -> 1
     }
+    /** Gösterilen tam düzenin yerine tek ana ekran bileşeni okunursa düzen ancak bu kadar ardışık okumada değişir (~1,35 sn). */
+    const val LONE_WIDGET_TURNS = 3
+
+    /**
+     * Okuma yalnız tek ana ekran bileşeni ([ScreenPhoneCard.Role.WIDGET]) verdi, gösterilen düzende ise bileşen dışında en az
+     * iki öğe var: telefon sallanırken ya da indirilirken yarım okuma (CS-J2BUG2, Android beta.126: kısmi gönderiden sonra
+     * düzen tek "widget" öğesine atlıyor, sohbet paneli siliniyordu). Mac/iPhone ve Windows ile aynı.
+     */
+    fun loneWidget(roles: List<ScreenPhoneCard.Role?>, shown: List<ScreenPhoneCard.Role?>): Boolean =
+        roles.size == 1 && roles[0] == ScreenPhoneCard.Role.WIDGET && shown.count { it != ScreenPhoneCard.Role.WIDGET } >= 2
+
     /** Aynı mesaj sayılmak için sadeleştirilmiş iki okumanın benzerliği (Levenshtein oranı) en az bu. */
     const val SAME_MESSAGE = 0.9
     /** Kısa satırda bir harf anlamı değiştirir ("Ok" / "On"): benzer okuma yalnız bu kadar harften uzun mesajda kullanılır. */

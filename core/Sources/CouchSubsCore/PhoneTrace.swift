@@ -40,6 +40,13 @@ public enum PhoneTrace {
     /// Telefon kapandı: ekran ışığıyla tutma süresi (`PhoneGlow.holdMs`, son gerçek gözlemden) doldu.
     public static let glowExpired = "telefonun ekran ışığıyla tutma süresi doldu (\(PhoneGlow.holdMs) ms)"
 
+    /// Açık telefon aramada ve izde bulunamadı, olağan süre doldu; yerindeki sahne aynı olduğu için (`PhoneScene`)
+    /// `GamePhoneTracker.steadyGraceMs`'e dek tutuluyor.
+    public static let sceneHeld = "telefon aramada görünmedi, yerindeki sahne aynı, \(GamePhoneTracker.steadyGraceMs) ms tutuluyor"
+
+    /// Telefon kapandı: yerindeki sahne değişti (telefon indirildi); TV'deki kutusu beklemeden kalkar.
+    public static let sceneLost = "telefonun yerindeki sahne değişti, kutusu beklemeden kalkıyor"
+
     private static func tone(_ value: Double) -> Int { Int(value.rounded(.toNearestOrAwayFromZero)) }
 
     /// Telefon bulundu ama önceki örnekten çok oynadı; iki uyumlu gözlem olmadığı için açılmadı.

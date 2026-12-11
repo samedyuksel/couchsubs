@@ -723,6 +723,59 @@ class PhoneRegionSessionTest {
         })
     }
 
+    /**
+     * #1385 CS-3XU7G3, CS-J2BUG2: telefon 1,0–1,1 sn'de kapanıp 0,7 sn sonra yeniden açılıyor, TV'deki kutu her seferinde
+     * silinip geri geliyordu. İzleyici telefonu kapatınca kutu [PhoneRegionSession.CLOSE_HOLD_MS] kalır, aynı yerde yeniden
+     * açılırsa yeniden gönderilmez; süre dolunca kalkar. Telefon indirildiyse (gone) uygulama [RegionWatcher.closePhone]
+     * çağırır, kutu hemen kalkar (Mac/iPhone ve Windows ile aynı).
+     */
+    @Test
+    fun closedPhoneKeepsItsBoxBrieflyAndReopeningInPlaceDoesNotResend() {
+        val reader = Reader()
+        val translator = Translator()
+        val server = Server()
+        val watcher = watcher(reader, translator, server)
+        val a = TestPhoneImage.phone()
+        val pose = GamePhoneGeometry.locate(a)!!
+        reader.lines = listOf(TextLine("Reply today.", first))
+        watcher.observePhone(PhoneCapture(a, pose))
+        watcher.offer(emptyList())
+        wait { !watcher.isBusy }
+        val phone = { server.sent.filter { it.id == "game-phone" }.map { it.text } }
+        assertEquals(listOf("Bugün yanıtla."), phone())
+        clock += 450
+        watcher.phoneClosed()
+        watcher.offer(emptyList())
+        wait { !watcher.isBusy }
+        clock += PhoneRegionSession.CLOSE_HOLD_MS - 100
+        watcher.phoneClosed()
+        assertEquals(listOf("Bugün yanıtla."), phone())
+        // Aynı yerde yeniden açıldı: kutu kalkmaz, aynı düzen yeniden gönderilmez.
+        clock += 50
+        watcher.observePhone(PhoneCapture(a, pose))
+        watcher.offer(emptyList())
+        wait { !watcher.isBusy }
+        clock += 450
+        watcher.observePhone(PhoneCapture(a, pose))
+        watcher.offer(emptyList())
+        wait { !watcher.isBusy }
+        assertEquals(listOf("Bugün yanıtla."), phone())
+        // Yeniden kapandı, süre doldu: kutu kalkar.
+        clock += 450
+        watcher.phoneClosed()
+        clock += PhoneRegionSession.CLOSE_HOLD_MS
+        watcher.phoneClosed()
+        assertEquals(listOf("Bugün yanıtla.", ""), phone())
+        // Telefon indirildi (gone): kutu beklemeden kalkar.
+        clock += 450
+        watcher.observePhone(PhoneCapture(a, pose))
+        watcher.offer(emptyList())
+        wait { !watcher.isBusy }
+        assertEquals("Bugün yanıtla.", phone().last())
+        watcher.closePhone()
+        assertEquals("", phone().last())
+    }
+
     @Test
     fun closingPhoneWhileTranslationIsPendingLeavesManualRegionAlone() {
         val reader = Reader()
@@ -900,6 +953,21 @@ class PhoneRegionSessionTest {
             "Hey are you coming to the party tonight"))
         assertEquals(1, PhoneSteady.kindTurns(PhoneSteady.PageKind.OTHER, PhoneSteady.PageKind.CARDS, shown, shown))
         assertEquals(PhoneSteady.KIND_TURNS, PhoneSteady.kindTurns(PhoneSteady.PageKind.LIST, PhoneSteady.PageKind.OTHER, shown, shown))
+    }
+
+    /**
+     * CS-J2BUG2 (Android beta.126): kısmi gönderiden sonra okuma tek ana ekran bileşeni verdi, sohbet paneli hemen silindi. Tek
+     * bileşen okuması gösterilen tam düzeni [PhoneSteady.LONE_WIDGET_TURNS] okuma sürmeden değiştirmez (Mac/iPhone ve Windows aynı).
+     */
+    @Test
+    fun loneWidgetReadDoesNotReplaceTheShownLayoutAtOnce() {
+        assertTrue(PhoneSteady.loneWidget(listOf(ScreenPhoneCard.Role.WIDGET), listOf(ScreenPhoneCard.Role.INCOMING, ScreenPhoneCard.Role.MESSAGE, ScreenPhoneCard.Role.OUTGOING)))
+        assertTrue(PhoneSteady.loneWidget(listOf(ScreenPhoneCard.Role.WIDGET), listOf(ScreenPhoneCard.Role.CONTACT, ScreenPhoneCard.Role.PREVIEW)))
+        assertFalse(PhoneSteady.loneWidget(listOf(ScreenPhoneCard.Role.WIDGET), listOf(ScreenPhoneCard.Role.WIDGET)))
+        assertFalse(PhoneSteady.loneWidget(listOf(ScreenPhoneCard.Role.WIDGET), listOf(ScreenPhoneCard.Role.MESSAGE)))
+        assertFalse(PhoneSteady.loneWidget(listOf(ScreenPhoneCard.Role.WIDGET, ScreenPhoneCard.Role.HOME), listOf(ScreenPhoneCard.Role.INCOMING, ScreenPhoneCard.Role.MESSAGE)))
+        assertFalse(PhoneSteady.loneWidget(listOf(ScreenPhoneCard.Role.MESSAGE), listOf(ScreenPhoneCard.Role.INCOMING, ScreenPhoneCard.Role.MESSAGE)))
+        assertEquals(3, PhoneSteady.LONE_WIDGET_TURNS)
     }
 
     /**

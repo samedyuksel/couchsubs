@@ -673,7 +673,14 @@ class TranslationService : Service() {
         }
         phoneSeen = seen
         phoneBounds = seenBounds
-        if (capture != null) watcher.observePhone(capture) else watcher.closePhone()
+        // Telefon indirildi (yerindeki sahne değişti): TV'deki telefon kutusu beklemeden kalkar; başka kapanışta kutu kısa süre
+        // tutulur, telefon aynı yerde yeniden açılınca yeniden gönderilmez ([com.couchsubs.mobile.core.PhoneRegionSession.CLOSE_HOLD_MS];
+        // Mac/iPhone ve Windows aynı).
+        when {
+            capture != null -> watcher.observePhone(capture)
+            phoneTracker.gone -> watcher.closePhone()
+            else -> watcher.phoneClosed()
+        }
         setPhoneOpen(capture != null)
     }
 

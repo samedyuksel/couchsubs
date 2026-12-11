@@ -1790,6 +1790,9 @@ class RegionWatcher(
 
     /** Açık oyun telefonunun oturumu ("GTA 6'daki telefonu otomatik çevir"); telefon kapalıyken null. */
     private var phoneSession: PhoneRegionSession? = null
+    /** Telefon kapandı, kutusu tutuluyor ([PhoneRegionSession.CLOSE_HOLD_MS]): ne zamandan beri; telefonun son yeri. */
+    private var phoneParkedAt: Long? = null
+    private var phonePlace: CropRegion? = null
     /** Telefonun açılışları arasında kalan çeviriler ve panelin yazı boyu ([PhoneMemory]); [reset] unutturur. */
     private val phoneMemory = PhoneMemory()
     /** Telefon mesajları İngilizce: kısaltmalar çevirmene açık yazılır ([GamePhoneText.englishModelInput]). */
@@ -1851,6 +1854,19 @@ class RegionWatcher(
         if (phoneShield == null) synchronized(shieldLogged) { shieldLogged.clear() }
         phoneShield = capture.region
         synchronized(lock) {
+            // Kapanan telefon kutusu tutulurken aynı yerde yeniden açıldı: aynı oturum sürer, kutu kalkıp yeniden gönderilmez.
+            // Başka yerde açıldıysa eski kutu kalkar.
+            if (phoneParkedAt != null) {
+                phoneParkedAt = null
+                val place = phonePlace
+                if (place != null && !place.isClose(capture.region, GamePhoneTracker.STRICT_MOVE_TOLERANCE)) {
+                    phoneSession?.close()
+                    phoneSession = null
+                } else {
+                    onLog?.invoke("telefon aynı yerde yeniden açıldı: kutusu korundu")
+                }
+            }
+            phonePlace = capture.region
             (phoneSession ?: PhoneRegionSession(read, translator, sender, { phonePanel() }, phoneMemory)
                 .also {
                     it.onLog = { line -> onLog?.invoke(line) }
@@ -1901,11 +1917,37 @@ class RegionWatcher(
     /** Telefonun bu açılışında satırları bastırıldığı günlüğe yazılan alanlar. */
     private val shieldLogged = HashSet<String>()
 
-    /** Telefon kapandı: kutusu kalkar, bekleyen çevirisi gösterilmez. */
+    /** Telefon kapandı (indirildi, ayar kapandı, oyun değişti): kutusu hemen kalkar, bekleyen çevirisi gösterilmez. */
     fun closePhone() {
         phoneShield = null
-        val phone = synchronized(lock) { phoneSession.also { phoneSession = null } }
+        val phone = synchronized(lock) {
+            phoneParkedAt = null
+            phonePlace = null
+            phoneSession.also { phoneSession = null }
+        }
         phone?.close()
+    }
+
+    /**
+     * İzleyici telefonu kapattı (her örnekte çağrılır): kutusu [PhoneRegionSession.CLOSE_HOLD_MS] kalır (okuma durur), telefon
+     * aynı yerde yeniden açılırsa ([observePhone]) kaldırılıp yeniden gönderilmez; süre dolunca kalkar. Telefonun yerindeki
+     * sahne değiştiyse ([GamePhoneTracker.gone]) çağıran [closePhone] ile hemen kaldırır (Mac/iPhone ve Windows ile aynı).
+     */
+    fun phoneClosed() {
+        phoneShield = null
+        val time = clock()
+        val expired = synchronized(lock) {
+            val session = phoneSession ?: return
+            val parked = phoneParkedAt
+            if (parked == null) {
+                session.park()
+                phoneParkedAt = time
+                false
+            } else {
+                time - parked >= PhoneRegionSession.CLOSE_HOLD_MS || time < parked
+            }
+        }
+        if (expired) closePhone()
     }
 
     /** Altyazı hattının son satırları ve alanı (bkz. [SubtitleEcho]); uygulama [SubtitleEcho.shared] verir. */
@@ -2954,6 +2996,8 @@ class RegionWatcher(
     fun reset(): Unit = synchronized(lock) {
         phoneSession?.close()
         phoneSession = null
+        phoneParkedAt = null
+        phonePlace = null
         phoneMemory.clear()
         session++
         busy = false

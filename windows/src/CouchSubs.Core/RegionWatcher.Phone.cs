@@ -131,7 +131,22 @@ public sealed partial class RegionWatcher
         // gelirse geçilir; arada aynı tür gelirse sayaç sıfırlanır (Mac ile aynı).
         var list = PhoneSteady.KindOf((candidate.Blocks?.Select(block => block.Phone?.Role) ?? []).ToList());
         var readText = string.Join('\n', candidate.Paragraphs);
-        if (candidate.Key.Length > 0 && state.PhoneShownList is { } shownList && shownList != list
+        // Gösterilen tam düzenin yerine tek ana ekran bileşeni okundu (telefon sallanırken ya da indirilirken yarım okuma;
+        // CS-J2BUG2): gösterilen düzen hemen silinmez, PhoneSteady.LoneWidgetTurns okuma sürerse geçilir (Mac ve Android aynı).
+        var lone = !string.IsNullOrEmpty(state.RenderedText) && state.RenderedLayout is { } shownLayout
+            && PhoneSteady.LoneWidget((candidate.Blocks?.Select(block => block.Phone?.Role) ?? []).ToList(),
+                                      shownLayout.Select(block => block.Phone?.Role).ToList());
+        if (lone)
+        {
+            state.PhoneKindVotes++;
+            if (state.PhoneKindVotes < PhoneSteady.LoneWidgetTurns)
+            {
+                PhoneNote("PhoneSteady", "yalnız ana ekran bileşeni okundu, gösterilen düzen korunuyor", readText);
+                state.Signature = null;
+                return;
+            }
+        }
+        else if (candidate.Key.Length > 0 && state.PhoneShownList is { } shownList && shownList != list
             && !string.IsNullOrEmpty(state.RenderedText))
         {
             state.PhoneKindVotes++;
@@ -690,6 +705,18 @@ public sealed partial class RegionWatcher
     }
 
     /// <summary>Ömrü iptal edilen panelin eski okumasını ve yalnız o panelin kutusunu kaldırır.</summary>
+    /// <summary>
+    /// İzleyici telefonu kapattıktan sonra TV'deki telefon kutusu bu kadar süre (ms) kalır (<see cref="WatchedArea.Parked"/>):
+    /// telefon aynı yerde yeniden açılırsa kutu kaldırılıp yeniden gönderilmez, aynı düzen yinelenmez (#1385 CS-3XU7G3,
+    /// CS-J2BUG2: telefon 1,0–1,1 sn'de kapanıp 0,7 sn sonra yeniden açılıyor, kutu her seferinde silinip geri geliyordu).
+    /// Telefonun yerindeki sahne değiştiyse (<see cref="GamePhoneTracker.Gone"/>, telefon indirildi) beklenmez. Mac/iPhone ve
+    /// Android ile aynı.
+    /// </summary>
+    public const long PhoneCloseHoldMs = 1500;
+
+    /// <summary>Tutulan panel, telefon bu kadar yakında (kutunun her kenarı, kareye oranla) yeniden açılırsa sürer.</summary>
+    public const double PhoneReopenTolerance = GamePhoneTracker.StrictMoveTolerance;
+
     public void RemovePanel(string id)
     {
         lock (captureGate) lastPhonePass = null;

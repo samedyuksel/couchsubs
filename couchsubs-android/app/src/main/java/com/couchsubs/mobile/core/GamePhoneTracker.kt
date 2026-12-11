@@ -75,6 +75,18 @@ class GamePhoneTracker internal constructor(
     private var printAt = 0L
     private var holding = false
     private var lastSimilarity = 0.0
+    /** Açık telefonun yerindeki sahne ([PhoneScene]; son gerçek gözlemden), açıldığından beri gerçek gözlem sayısı ve sahneyle tutuluyor mu. */
+    private var scene: DoubleArray? = null
+    private var sceneAt = 0L
+    private var sightings = 0
+    private var sceneHolding = false
+
+    /**
+     * Son örnek telefonu, yerindeki sahne değiştiği için kapattı (telefon indirildi): TV'deki telefon kutusu beklemeden kalkar
+     * ([PhoneRegionSession.CLOSE_HOLD_MS] tutulmaz). Telefon başka nedenle kapanınca ya da açıkken false.
+     */
+    @Volatile var gone = false
+        private set
     constructor(locateNear: (PhoneImage, GamePhoneGeometry.Pose?) -> GamePhoneGeometry.Pose?) :
         this({ image, near -> Sighting(locateNear(image, near), true, null) }, Unit)
     constructor(locate: (PhoneImage) -> GamePhoneGeometry.Pose?) : this({ image, _ -> Sighting(locate(image), true, null) }, Unit)
@@ -173,6 +185,16 @@ class GamePhoneTracker internal constructor(
                 held = true
             }
         }
+        // Açık telefon aramada ve izde ıskalandı: yerindeki sahne son gerçek gözlemdekiyle aynıysa ([PhoneScene]) telefon
+        // [STEADY_GRACE_MS]'e dek tutulur. #1385 CS-3XU7G3, CS-J2BUG2 (Android beta.126): elde sallanan telefonda aramaların
+        // %60–85'i ıskalanıyor, iz %0–55 benziyor, telefon 1,0–1,1 sn'de kapanıp 0,7–8 sn'de yeniden açılıyordu. Telefon
+        // indirilince yerinde oyunun sahnesi kalır, sahne tutmaz: her zamanki sürede kapanır.
+        var sceneSame: Boolean? = null
+        val recordedScene = scene
+        if (found == null && open != null && recordedScene != null) {
+            sceneSame = GamePhoneGeometry.scene(image, open)?.let { PhoneScene.same(recordedScene, it) } ?: false
+        }
+        val steady = sceneSame == true && sightings >= STEADY_SIGHTINGS
         // Açık telefon aramada da izde de ıskalandı: karanlık sahnede ekranı son gerçek gözlemdeki kadar aydınlıksa ve çevresi
         // karanlıksa telefon yerinde sayılır, [PhoneGlow.HOLD_MS] dolana dek kapanmaz (#1443: kasa koyu ve düz, iz tutmuyor,
         // telefon ~1 sn'de bir kapanıp açılıyordu). Telefon indirilince son yerde ışık kalmaz, her zamanki sürede kapanır.
@@ -203,10 +225,12 @@ class GamePhoneTracker internal constructor(
             misses = 0
             lastSeen = now
             if (!held) {
+                sightings++
                 keepPrint(image, sighted, now)
                 keepGlow(image, sighted, now)
+                keepScene(image, sighted, now)
             }
-        } else if (current != null && (glowHeld || !closes(misses + 1, elapsed(lastSeen, now)))) {
+        } else if (current != null && (glowHeld || !closes(misses + 1, elapsed(lastSeen, now), steady))) {
             // Açık telefon tek bir karede bulunamadı ya da el titredi: hemen kapanmaz. Önceden tek ıska paneli kapatıyor,
             // yeniden açılış iki gözlem bekleyip bütün sayfayı yeniden çeviriyordu; çeviriler gidip geliyordu (X'teki
             // bildirim). Telefon gerçekten indirilince [MISS_GRACE_MS] sonra kapanır ([closes]).
@@ -240,8 +264,11 @@ class GamePhoneTracker internal constructor(
                 print = null
                 glow = null
                 glowAt = null
+                scene = null
+                sightings = 1
                 keepPrint(image, sighted, now)
                 keepGlow(image, sighted, now)
+                keepScene(image, sighted, now)
             }
         } else if (pending != null) {
             pendingMisses++
@@ -250,9 +277,14 @@ class GamePhoneTracker internal constructor(
                 clearPending()
             }
         }
+        gone = false
         if (!wasShown && shown != null) note(PhoneTrace.OPENED)
         else if (wasShown && shown == null) {
             note(PhoneTrace.closed(unseenMs, unseenMisses))
+            if (sceneSame == false) {
+                gone = true
+                note(PhoneTrace.SCENE_LOST)
+            }
             if (holds && print != null) note(PhoneTrace.printLost(lastSimilarity))
             val lost = lastGlow
             if (glowExpired) note(PhoneTrace.GLOW_EXPIRED)
@@ -261,7 +293,13 @@ class GamePhoneTracker internal constructor(
             glow = null
             glowAt = null
             lastGlow = null
+            scene = null
+            sightings = 0
         }
+        // Telefon olağan sürenin ([MISS_GRACE_MS]) ötesinde yalnız sahnesiyle tutuluyor.
+        val sceneHeld = shown != null && steady && !glowHeld && elapsed(lastSeen, now) >= MISS_GRACE_MS
+        if (sceneHeld && !sceneHolding) note(PhoneTrace.SCENE_HELD)
+        sceneHolding = sceneHeld
         if (held && !holding) note(PhoneTrace.held(lastSimilarity))
         holding = held && shown != null
         val litNow = lastGlow
@@ -302,6 +340,14 @@ class GamePhoneTracker internal constructor(
         glowAt = now
     }
 
+    /** Açık telefonun yerindeki sahneyi gerçek gözlemden alır ([PhoneScene]; en çok [PRINT_REFRESH_MS]'de bir). */
+    private fun keepScene(image: PhoneImage, pose: GamePhoneGeometry.Pose, now: Long) {
+        if (!holds) return
+        if (scene != null && now >= sceneAt && now - sceneAt < PRINT_REFRESH_MS) return
+        scene = GamePhoneGeometry.scene(image, pose) ?: return
+        sceneAt = now
+    }
+
     private fun pendingFresh(now: Long): Boolean = pending != null && now >= pendingAt && now - pendingAt <= PENDING_MS
 
     private fun clearPending() {
@@ -329,6 +375,10 @@ class GamePhoneTracker internal constructor(
         glowAt = null
         glowing = false
         lastGlow = null
+        scene = null
+        sightings = 0
+        sceneHolding = false
+        gone = false
         missLog.reset()
         status.reset()
     }
@@ -386,9 +436,20 @@ class GamePhoneTracker internal constructor(
         /** Saat geri giderse süre ölçülemez: art arda bu kadar ıskada her durumda kapanır (eski kural). */
         const val MAXIMUM_MISSES = 4
 
-        /** Açık telefon [misses] ıskadan, [unseenMs] görülmeden sonra kapansın mı. */
-        fun closes(misses: Int, unseenMs: Long): Boolean =
-            misses >= MAXIMUM_MISSES || (misses >= MINIMUM_MISSES && unseenMs >= MISS_GRACE_MS) || unseenMs >= 2 * MISS_GRACE_MS
+        /**
+         * Telefon açıldığından beri en az bu kadar gerçek gözlemle görüldüyse ve yerindeki sahne aynıysa ([PhoneScene]) ıskada
+         * [STEADY_GRACE_MS]'e dek tutulur (#1385 CS-3XU7G3, CS-J2BUG2; Mac/iPhone ve Windows ile aynı).
+         */
+        const val STEADY_SIGHTINGS = 2
+        /** Yerindeki sahnesi aynı kalan telefon bu kadar süre (ms) görülmezse kapanır. */
+        const val STEADY_GRACE_MS = 2500L
+        /** Saat geri giderse: sahnesi aynı telefon art arda bu kadar ıskada her durumda kapanır. */
+        const val STEADY_MAXIMUM_MISSES = 10
+
+        /** Açık telefon [misses] ıskadan, [unseenMs] görülmeden sonra kapansın mı; [steady]: yerindeki sahne aynı ([STEADY_GRACE_MS]). */
+        fun closes(misses: Int, unseenMs: Long, steady: Boolean = false): Boolean =
+            if (steady) misses >= STEADY_MAXIMUM_MISSES || (misses >= MINIMUM_MISSES && unseenMs >= STEADY_GRACE_MS)
+            else misses >= MAXIMUM_MISSES || (misses >= MINIMUM_MISSES && unseenMs >= MISS_GRACE_MS) || unseenMs >= 2 * MISS_GRACE_MS
 
         private fun elapsed(since: Long, now: Long): Long = if (now >= since) now - since else 0L
 
@@ -655,6 +716,13 @@ object GamePhoneGeometry {
         val view = view(image) ?: return null
         val grid = Grid(view.image)
         return PhoneGlow.measure(view.inside(pose), grid::raw)
+    }
+
+    /** [pose]'taki telefonun yerindeki sahnenin blokları ([PhoneScene]); görüntü bulunamazsa null. */
+    fun scene(image: PhoneImage, pose: Pose): DoubleArray? {
+        val view = view(image) ?: return null
+        val grid = Grid(view.image)
+        return PhoneScene.measure(view.inside(pose), grid::raw)
     }
 
     /** İzin sonucu: tutarsa bulunduğu yer (kayma kadar oynamış), tutmazsa null; en iyi benzerlik. */

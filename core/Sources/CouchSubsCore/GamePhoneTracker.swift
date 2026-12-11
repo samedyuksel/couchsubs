@@ -46,6 +46,15 @@ public final class GamePhoneTracker {
     private var glowAt: Int?
     private var glowing = false
     private var lastGlow: PhoneGlow.Glow?
+    /// Açık telefonun yerindeki sahne (`PhoneScene`; son gerçek gözlemden), açıldığından beri gerçek gözlem sayısı ve sahneyle
+    /// tutuluyor mu.
+    private var scene: [Double]?
+    private var sceneAt = 0
+    private var sightings = 0
+    private var sceneHolding = false
+    /// Son örnek telefonu, yerindeki sahne değiştiği için kapattı (telefon indirildi): TV'deki telefon kutusu beklemeden
+    /// kalkar (`RegionWatcher` telefon kutusunu `closeHoldMs` tutmaz). Telefon başka nedenle kapanınca ya da açıkken false.
+    public private(set) var gone = false
     init(locate: @escaping (CGImage) -> GamePhoneGeometry.Pose?) { sight = { image, _ in (locate(image), true, nil) } }
     init(locate: @escaping (CGImage, GamePhoneGeometry.Pose?) -> GamePhoneGeometry.Pose?) {
         sight = { image, near in (locate(image, near), true, nil) }
@@ -122,6 +131,15 @@ public final class GamePhoneTracker {
                 held = true
             }
         }
+        // Açık telefon aramada ve izde ıskalandı: yerindeki sahne son gerçek gözlemdekiyle aynıysa (`PhoneScene`) telefon
+        // `steadyGraceMs`'e dek tutulur. #1385 CS-3XU7G3, CS-J2BUG2 (Android beta.126): elde sallanan telefonda aramaların
+        // %60–85'i ıskalanıyor, iz %0–55 benziyor, telefon 1,0–1,1 sn'de kapanıp 0,7–8 sn'de yeniden açılıyordu. Telefon
+        // indirilince yerinde oyunun sahnesi kalır, sahne tutmaz: her zamanki sürede kapanır.
+        var sceneSame: Bool?
+        if found == nil, let current = shown, let scene {
+            sceneSame = GamePhoneGeometry.scene(image, current).map { PhoneScene.same(scene, $0) } ?? false
+        }
+        let steady = sceneSame == true && sightings >= Self.steadySightings
         // Açık telefon aramada da izde de ıskalandı: karanlık sahnede ekranı son gerçek gözlemdeki kadar aydınlıksa ve çevresi
         // karanlıksa telefon yerinde sayılır, `PhoneGlow.holdMs` dolana dek kapanmaz (#1443: kasa koyu ve düz, iz tutmuyor,
         // telefon ~1 sn'de bir kapanıp açılıyordu). Telefon indirilince son yerde ışık kalmaz, her zamanki sürede kapanır.
@@ -146,10 +164,12 @@ public final class GamePhoneTracker {
             misses = 0
             lastSeen = now
             if !held {
+                sightings += 1
                 keepPrint(image, found, now: now)
                 keepGlow(image, found, now: now)
+                keepScene(image, found, now: now)
             }
-        } else if shown != nil, glowHeld || !Self.closes(misses: misses + 1, unseenMs: Self.elapsed(since: lastSeen, now)) {
+        } else if shown != nil, glowHeld || !Self.closes(misses: misses + 1, unseenMs: Self.elapsed(since: lastSeen, now), steady: steady) {
             // Açık telefon tek bir karede bulunamadı ya da el titredi: hemen kapanmaz. Önceden tek ıska paneli kapatıyor,
             // yeniden açılış iki gözlem bekleyip bütün sayfayı yeniden çeviriyordu; çeviriler gidip geliyordu (X'teki
             // bildirim). Telefon gerçekten indirilince `missGraceMs` sonra kapanır (`closes`).
@@ -181,8 +201,11 @@ public final class GamePhoneTracker {
                 print = nil
                 glow = nil
                 glowAt = nil
+                scene = nil
+                sightings = 1
                 keepPrint(image, found, now: now)
                 keepGlow(image, found, now: now)
+                keepScene(image, found, now: now)
             }
         } else if pending != nil {
             pendingMisses += 1
@@ -191,10 +214,15 @@ public final class GamePhoneTracker {
                 clearPending()
             }
         }
+        gone = false
         if !wasShown, shown != nil {
             note(PhoneTrace.opened)
         } else if wasShown, shown == nil {
             note(PhoneTrace.closed(afterMs: unseen.ms, misses: unseen.misses))
+            if sceneSame == false {
+                gone = true
+                note(PhoneTrace.sceneLost)
+            }
             if holds, print != nil { note(PhoneTrace.printLost(lastSimilarity)) }
             if glowExpired {
                 note(PhoneTrace.glowExpired)
@@ -205,7 +233,13 @@ public final class GamePhoneTracker {
             glow = nil
             glowAt = nil
             lastGlow = nil
+            scene = nil
+            sightings = 0
         }
+        // Telefon olağan sürenin (`missGraceMs`) ötesinde yalnız sahnesiyle tutuluyor.
+        let sceneHeld = shown != nil && steady && !glowHeld && Self.elapsed(since: lastSeen, now) >= Self.missGraceMs
+        if sceneHeld, !sceneHolding { note(PhoneTrace.sceneHeld) }
+        sceneHolding = sceneHeld
         if held, !holding { note(PhoneTrace.held(lastSimilarity)) }
         holding = held && shown != nil
         if glowHeld, !glowing, let lastGlow { note(PhoneTrace.glowHeld(screen: lastGlow.screen, ring: lastGlow.ring)) }
@@ -244,6 +278,14 @@ public final class GamePhoneTracker {
         glowAt = now
     }
 
+    /// Açık telefonun yerindeki sahneyi gerçek gözlemden alır (`PhoneScene`; en çok `printRefreshMs`'de bir).
+    private func keepScene(_ image: CGImage, _ pose: GamePhoneGeometry.Pose, now: Int) {
+        guard holds, scene == nil || now < sceneAt || now - sceneAt >= Self.printRefreshMs,
+              let fresh = GamePhoneGeometry.scene(image, pose) else { return }
+        scene = fresh
+        sceneAt = now
+    }
+
     private func pendingFresh(_ now: Int) -> Bool { pending != nil && now >= pendingAt && now - pendingAt <= Self.pendingMs }
 
     private func clearPending() {
@@ -269,9 +311,19 @@ public final class GamePhoneTracker {
     /// Telefonun en son görüldüğü an (ms).
     private var lastSeen = 0
 
-    /// Açık telefon `misses` ıskadan, `unseenMs` görülmeden sonra kapansın mı.
-    static func closes(misses: Int, unseenMs: Int) -> Bool {
-        misses >= maximumMisses || (misses >= minimumMisses && unseenMs >= missGraceMs) || unseenMs >= 2 * missGraceMs
+    /// Telefon açıldığından beri en az bu kadar gerçek gözlemle görüldüyse ve yerindeki sahne aynıysa (`PhoneScene`) ıskada
+    /// `steadyGraceMs`'e dek tutulur (#1385 CS-3XU7G3, CS-J2BUG2; Windows ve Android ile aynı).
+    static let steadySightings = 2
+    /// Yerindeki sahnesi aynı kalan telefon bu kadar süre (ms) görülmezse kapanır.
+    static let steadyGraceMs = 2500
+    /// Saat geri giderse: sahnesi aynı telefon art arda bu kadar ıskada her durumda kapanır.
+    static let steadyMaximumMisses = 10
+
+    /// Açık telefon `misses` ıskadan, `unseenMs` görülmeden sonra kapansın mı; `steady`: yerindeki sahne aynı
+    /// (`steadyGraceMs`).
+    static func closes(misses: Int, unseenMs: Int, steady: Bool = false) -> Bool {
+        if steady { return misses >= steadyMaximumMisses || (misses >= minimumMisses && unseenMs >= steadyGraceMs) }
+        return misses >= maximumMisses || (misses >= minimumMisses && unseenMs >= missGraceMs) || unseenMs >= 2 * missGraceMs
     }
 
     private static func elapsed(since time: Int, _ now: Int) -> Int { now >= time ? now - time : 0 }
@@ -309,6 +361,10 @@ public final class GamePhoneTracker {
         glowAt = nil
         glowing = false
         lastGlow = nil
+        scene = nil
+        sightings = 0
+        sceneHolding = false
+        gone = false
         missLog.reset()
         status.reset()
     }
@@ -531,6 +587,12 @@ public enum GamePhoneGeometry {
     static func glow(_ image: CGImage, _ pose: Pose) -> PhoneGlow.Glow? {
         guard let view = PictureView(image), let grid = Grid(view.image, columns: 0..<400, height: 225) else { return nil }
         return PhoneGlow.measure(view.inside(pose), raw: grid.raw)
+    }
+
+    /// `pose`'taki telefonun yerindeki sahnenin blokları (`PhoneScene`). Kare 16:9 değilse görüntü bulunamazsa nil.
+    static func scene(_ image: CGImage, _ pose: Pose) -> [Double]? {
+        guard let view = PictureView(image), let grid = Grid(view.image, columns: 0..<400, height: 225) else { return nil }
+        return PhoneScene.measure(view.inside(pose), raw: grid.raw)
     }
 
     /// Açık telefonun son yerinde izi tutuyor mu (`PhonePrint.match`): tutarsa izin bulunduğu yer (kayma kadar oynamış) ve

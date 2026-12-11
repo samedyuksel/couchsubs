@@ -41,6 +41,15 @@ public static class PhoneTrace
     /// <summary>Telefon kapandı: ekran ışığıyla tutma süresi (<see cref="PhoneGlow.HoldMs"/>, son gerçek gözlemden) doldu.</summary>
     public static readonly string GlowExpired = $"telefonun ekran ışığıyla tutma süresi doldu ({PhoneGlow.HoldMs} ms)";
 
+    /// <summary>
+    /// Açık telefon aramada ve izde bulunamadı, olağan süre doldu; yerindeki sahne aynı olduğu için (<see cref="PhoneScene"/>)
+    /// <see cref="GamePhoneTracker.SteadyGraceMs"/>'e dek tutuluyor.
+    /// </summary>
+    public static readonly string SceneHeld = $"telefon aramada görünmedi, yerindeki sahne aynı, {GamePhoneTracker.SteadyGraceMs} ms tutuluyor";
+
+    /// <summary>Telefon kapandı: yerindeki sahne değişti (telefon indirildi); TV'deki kutusu beklemeden kalkar.</summary>
+    public const string SceneLost = "telefonun yerindeki sahne değişti, kutusu beklemeden kalkıyor";
+
     private static int Tone(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
 
     public static string Moving(double share) => $"telefon oynuyor, açılmadı (%{Percent(share)} oynama)";

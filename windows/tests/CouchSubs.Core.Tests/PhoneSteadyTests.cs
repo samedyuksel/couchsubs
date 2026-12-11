@@ -41,6 +41,24 @@ public class PhoneSteadyTests
         Assert.Equal(PhoneSteady.DegradedTurns, PhoneSteady.TurnsToChange(PhoneSteady.PageKind.List, PhoneSteady.PageKind.Cards, shown, ""));
     }
 
+    /// <summary>
+    /// CS-J2BUG2 (Android beta.126): kısmi gönderiden sonra okuma tek ana ekran bileşeni verdi, sohbet paneli hemen silindi.
+    /// Tek bileşen okuması gösterilen tam düzeni LoneWidgetTurns okuma sürmeden değiştirmez (Mac/iPhone ve Android aynı).
+    /// </summary>
+    [Fact]
+    public void LoneWidgetReadDoesNotReplaceTheShownLayoutAtOnce()
+    {
+        Assert.True(PhoneSteady.LoneWidget([ScreenPhoneCard.Role.Widget],
+            [ScreenPhoneCard.Role.Incoming, ScreenPhoneCard.Role.Message, ScreenPhoneCard.Role.Outgoing]));
+        Assert.True(PhoneSteady.LoneWidget([ScreenPhoneCard.Role.Widget], [ScreenPhoneCard.Role.Contact, ScreenPhoneCard.Role.Preview]));
+        Assert.False(PhoneSteady.LoneWidget([ScreenPhoneCard.Role.Widget], [ScreenPhoneCard.Role.Widget]));
+        Assert.False(PhoneSteady.LoneWidget([ScreenPhoneCard.Role.Widget], [ScreenPhoneCard.Role.Message]));
+        Assert.False(PhoneSteady.LoneWidget([ScreenPhoneCard.Role.Widget, ScreenPhoneCard.Role.Home],
+            [ScreenPhoneCard.Role.Incoming, ScreenPhoneCard.Role.Message]));
+        Assert.False(PhoneSteady.LoneWidget([ScreenPhoneCard.Role.Message], [ScreenPhoneCard.Role.Incoming, ScreenPhoneCard.Role.Message]));
+        Assert.Equal(3, PhoneSteady.LoneWidgetTurns);
+    }
+
     [Fact]
     public void SameMessageReadSlightlyDifferentlyKeepsItsTranslation()
     {

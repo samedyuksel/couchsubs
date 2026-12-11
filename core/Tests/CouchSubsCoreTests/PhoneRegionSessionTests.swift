@@ -282,10 +282,70 @@ final class PhoneRegionSessionTests: XCTestCase {
         watcher.offer(a, areas: [], phone: pose)
         try await wait { !watcher.isBusy }
         XCTAssertEqual(server.sent.count, 1)
-        // İzleyici telefonu kapattı (indirildi): balonlar hemen kalkar.
+        // İzleyici telefonu kapattı: kutu `PhoneRegionSession.closeHoldMs` kalır, telefon aynı yerde yeniden açılırsa
+        // kaldırılıp yeniden gönderilmez (#1385 CS-3XU7G3, CS-J2BUG2).
         clock += 450
         watcher.offer(gone, areas: [], phone: nil)
         try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.count, 1)
+        clock += PhoneRegionSession.closeHoldMs - 100
+        watcher.offer(gone, areas: [], phone: nil)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.count, 1)
+        clock += 50
+        watcher.offer(a, areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        clock += 450
+        watcher.offer(a, areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.count, 1, "\(server.sent.map(\.text))")
+        // Yeniden kapandı ve süre doldu: kutu kalkar.
+        clock += 450
+        watcher.offer(gone, areas: [], phone: nil)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.count, 1)
+        clock += PhoneRegionSession.closeHoldMs
+        watcher.offer(gone, areas: [], phone: nil)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.last?.text, "")
+    }
+
+    /// Telefon indirildi (izleyicinin `gone`'u: yerindeki sahne değişti): uygulama `closePhone` çağırır, kutu beklemeden kalkar.
+    func testPhoneLoweredRemovesTheBoxAtOnce() async throws {
+        let reader = Reader(), translator = Translator(), server = Server()
+        var clock = 0
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+        watcher.phonePanel = { PhonePanelOptions(enabled: false) }
+        let a = GamePhoneTestFrame.phone(), gone = GamePhoneTestFrame.gone()
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(a))
+        reader.set([TextLine("Where are you man", box: first)])
+        watcher.offer(a, areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.map(\.text), ["Çevrildi: Where are you man"])
+        clock += 450
+        watcher.closePhone()
+        watcher.offer(gone, areas: [], phone: nil)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.last?.text, "")
+    }
+
+    /// Kutu tutulurken telefon başka yerde açıldı: eski kutu kalkar, yeni telefon baştan okunur.
+    func testPhoneReopenedElsewhereDropsTheHeldBox() async throws {
+        let reader = Reader(), translator = Translator(), server = Server()
+        var clock = 0
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+        watcher.phonePanel = { PhonePanelOptions(enabled: false) }
+        let a = GamePhoneTestFrame.phone(), gone = GamePhoneTestFrame.gone()
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(a))
+        reader.set([TextLine("Where are you man", box: first)])
+        watcher.offer(a, areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        clock += 450
+        watcher.offer(gone, areas: [], phone: nil)
+        try await wait { !watcher.isBusy }
+        let elsewhere = GamePhoneGeometry.Pose(topX: pose.topX - 0.3, topY: pose.topY, bottomX: pose.bottomX - 0.3, bottomY: pose.bottomY)
+        clock += 450
+        watcher.offer(gone, areas: [], phone: elsewhere)
         XCTAssertEqual(server.sent.last?.text, "")
     }
 
@@ -399,6 +459,18 @@ final class PhoneRegionSessionTests: XCTestCase {
         XCTAssertEqual(PhoneSteady.kindTurns(.cards, .other, shownText: shown, currentText: "Hey are you coming to the party tonight"), 1)
         XCTAssertEqual(PhoneSteady.kindTurns(.other, .cards, shownText: shown, currentText: shown), 1)
         XCTAssertEqual(PhoneSteady.kindTurns(.list, .other, shownText: shown, currentText: shown), PhoneSteady.kindTurns)
+    }
+
+    /// CS-J2BUG2 (Android beta.126): kısmi gönderiden sonra okuma tek ana ekran bileşeni verdi, sohbet paneli hemen silindi.
+    /// Tek bileşen okuması gösterilen tam düzeni `PhoneSteady.loneWidgetTurns` okuma sürmeden değiştirmez (Windows ve Android aynı).
+    func testLoneWidgetReadDoesNotReplaceTheShownLayoutAtOnce() {
+        XCTAssertTrue(PhoneSteady.loneWidget([.widget], shown: [.incoming, .message, .outgoing]))
+        XCTAssertTrue(PhoneSteady.loneWidget([.widget], shown: [.contact, .preview]))
+        XCTAssertFalse(PhoneSteady.loneWidget([.widget], shown: [.widget]))
+        XCTAssertFalse(PhoneSteady.loneWidget([.widget], shown: [.message]))
+        XCTAssertFalse(PhoneSteady.loneWidget([.widget, .home], shown: [.incoming, .message]))
+        XCTAssertFalse(PhoneSteady.loneWidget([.message], shown: [.incoming, .message]))
+        XCTAssertEqual(PhoneSteady.loneWidgetTurns, 3)
     }
 
     /// Yanda Panel (varsayılan; X'teki bildirim: monitörde balonların üstündeki çeviriler kayıyor, kimin ne dediği belli
