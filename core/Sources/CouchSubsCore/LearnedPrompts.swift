@@ -23,6 +23,8 @@ public struct LearnedPrompts: Sendable {
 
     /// Son `filter` çağrısında hatırlanan ipucunun okunuşu diye atılan satırlar (günlük için).
     public private(set) var removed: [String] = []
+    /// Son `filter` çağrısında yalnız tuş çubuğu eyleminden oluştuğu için atılan satırlar (günlük için, #1774).
+    public private(set) var removedActions: [String] = []
 
     public init() {}
 
@@ -30,6 +32,7 @@ public struct LearnedPrompts: Sendable {
     /// ipuçlarını hatırlar ve hatırlanan ipucunun simgesiz okunuşunu da atar.
     public mutating func filter(_ reading: Reading) -> Reading {
         var dropped: [String] = []
+        var actions: [String] = []
         var kept: [TextLine] = []
         var prompts = 0
         for line in reading.lines {
@@ -41,6 +44,9 @@ public struct LearnedPrompts: Sendable {
             } else if knows(line.text) {
                 dropped.append(line.text)
                 prompts += 1
+            } else if Self.isBarActions(line.text) {
+                actions.append(line.text)
+                prompts += 1
             } else {
                 kept.append(line)
             }
@@ -49,6 +55,7 @@ public struct LearnedPrompts: Sendable {
         // okumada ipucu atıldıysa altyazı değildir.
         if prompts > 0 { kept.removeAll { ($0.icons ?? []).isEmpty && Self.isCrumb($0.text) } }
         removed = dropped
+        removedActions = actions
         return kept.count == reading.lines.count ? reading : Reading(lines: kept)
     }
 
@@ -58,7 +65,7 @@ public struct LearnedPrompts: Sendable {
             learn(line)
             return true
         }
-        return knows(line)
+        return knows(line) || Self.isBarActions(line)
     }
 
     /// Tuş ipucu sayılmış satırın sözcüklerini hatırlar.
@@ -84,6 +91,24 @@ public struct LearnedPrompts: Sendable {
         guard !core.isEmpty, core.count <= 8 else { return false }
         if phrases.contains(core.map { $0.lowercased() }.joined(separator: " ")) { return true }
         return core.count >= 2 && core.allSatisfy { $0.first?.isUppercase == true && isKnownWord($0.lowercased()) }
+    }
+
+    /// Satır yalnız menü tuş çubuğu eylemlerinden mi oluşuyor (#1774, Lies of P envanteri: simgesi okunmayan "Equip",
+    /// "Unequip", "Next", "Close", "O Select" hiçbir şey öğrenilmeden de altyazı sayılıyordu). Sözcükler (simge kalıntısı,
+    /// düğme adı, tek harf dışında) yalnız harf, büyük harfle başlar ve `UiCommands.barActions` eylemleridir. Cümle sonu,
+    /// soru/ünlem, tırnak, iki nokta, konuşan adı ya da harf dışı karakter ("Next!", "Close the door.", "Next,") taşıyan
+    /// satır sayılmaz.
+    static func isBarActions(_ line: String) -> Bool {
+        guard !line.contains(where: { "!?\"“”:".contains($0) }), !SubtitleStabilizer.endsSentence(line),
+              SpeakerPrefix.split(line) == nil else { return false }
+        var core: [String] = []
+        for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
+            if ButtonPrompts.isButtonName(token) || ButtonPrompts.isGlyphRemnant(token) { continue }
+            if token.filter(\.isLetter).count < 2 { continue }
+            guard token.allSatisfy(\.isLetter), token.first?.isUppercase == true else { return false }
+            core.append(token)
+        }
+        return (1...4).contains(core.count) && UiCommands.isBarActions(core)
     }
 
     /// Hatırlanan ipucu sözcüğü mü: aynısı, kesik hali (en az beş harf: "characte") ya da bir harf farklısı (en az dört
@@ -136,5 +161,6 @@ public struct LearnedPrompts: Sendable {
         phrases = []
         words = []
         removed = []
+        removedActions = []
     }
 }

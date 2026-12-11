@@ -33,7 +33,7 @@ public static class UiCommands
         ["KNOCK"] = "Kapıyı çal", ["CALL"] = "Ara", ["HANG UP"] = "Telefonu kapat", ["ANSWER"] = "Cevapla",
         ["IGNORE"] = "Yoksay", ["REPLY"] = "Yanıtla", ["DELETE"] = "Sil", ["SAVE"] = "Kaydet", ["VIEW"] = "Görüntüle",
         ["INSPECT"] = "İncele", ["SEARCH"] = "Ara", ["HIDE"] = "Saklan", ["JOIN"] = "Katıl", ["TERMS"] = "Koşullar",
-        ["MARKERS"] = "İşaretler", ["DROP"] = "Bırak", ["EQUIP"] = "Kuşan", ["UNEQUIP"] = "Çıkar", ["STORE"] = "Mağaza",
+        ["MARKERS"] = "İşaretler", ["DROP"] = "Bırak", ["EQUIP"] = "Kuşan", ["UNEQUIP"] = "Çıkar", ["STORE"] = "Mağaza", ["SWITCH DISPLAY"] = "Görünümü değiştir",
         ["HELP"] = "Yardım", ["OPTIONS"] = "Seçenekler", ["CAMERA"] = "Kamera", ["TOGGLE"] = "Aç / kapat", ["GRAB"] = "Tut",
         ["SIT"] = "Otur", ["STAND UP"] = "Kalk", ["SLEEP"] = "Uyu", ["SHOWER"] = "Duş al", ["TURN OFF"] = "Kapat",
         ["TURN ON"] = "Aç", ["WATCH"] = "İzle", ["LISTEN"] = "Dinle", ["DRIVE"] = "Sür", ["GET IN"] = "Bin",
@@ -359,6 +359,38 @@ public static class UiCommands
         if (!any) return null;
         return string.Join(' ', string.Join($" {ButtonIcons.Marker} ", translated).Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    /// <summary>
+    /// Menünün tuş çubuğundaki eylemler (#1774, Lies of P): altyazı alanında simgesi okunmadan tek başına okunan "Equip",
+    /// "Unequip", "Next", "Close", "O Select" altyazı gibi çeviriye gidiyordu. Yalnız menüde düğme olan, konuşmada çıplak
+    /// (noktalamasız) söylenmeyecek sözcükler: "Yes", "No", "Help", "Listen", "Run", "Leave" gibi replik olabilenler yok.
+    /// Hepsi <see cref="Commands"/> ya da <see cref="Labels"/> anahtarıdır. Mac/iPhone ve Android aynı.
+    /// </summary>
+    public static readonly IReadOnlySet<string> BarActions = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "EQUIP", "UNEQUIP", "NEXT", "PREVIOUS", "CLOSE", "CLOSE MENU", "BACK", "CONFIRM", "CANCEL", "SELECT", "ROTATE",
+        "SWITCH DISPLAY", "EXIT", "ZOOM", "RECENTER", "NEXT PAGE", "PREVIOUS PAGE", "SHOW TEXT", "OPTIONS", "MENU",
+        "APPLY", "RESET", "RESTORE DEFAULT", "RESTORE ALL", "DEFAULT", "PREVIEW", "ADJUST", "SCROLL", "INSPECT",
+        "INTERACT", "TOGGLE", "SKIP", "DELETE", "ADD MARKER", "ADD WAYPOINT", "SET DESTINATION", "2D VIEW", "3D VIEW",
+    };
+
+    /// <summary>Sözcüklerin hepsi (soldan, önce iki sözcüklü eylem) tuş çubuğu eylemi mi: "Equip", "Switch Display Select".</summary>
+    public static bool IsBarActions(IReadOnlyList<string> words)
+    {
+        var keys = words.Select(word => LatinLookalikes.Latin(word).ToUpperInvariant()).ToList();
+        if (keys.Count == 0) return false;
+        var i = 0;
+        while (i < keys.Count)
+        {
+            if (i + 1 < keys.Count && BarActions.Contains(keys[i] + " " + keys[i + 1])) i += 2;
+            else if (BarActions.Contains(keys[i])) i++;
+            else return false;
+        }
+        return true;
+    }
+
+    /// <summary>Eylem sözlükte mi (ortak deneme: her <see cref="BarActions"/> anahtarının Türkçesi olmalı).</summary>
+    public static bool HasEntry(string key) => Commands.ContainsKey(key) || Labels.ContainsKey(key);
 
     /// <summary>
     /// Tuş çubuğu komutunun bir harfi yanlış okunmuşsa (#1809: "HOVE HANDS" ← "MOVE HANDS") sözlükteki komut: en az beş

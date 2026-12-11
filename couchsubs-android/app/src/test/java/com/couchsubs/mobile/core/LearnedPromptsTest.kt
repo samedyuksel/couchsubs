@@ -50,6 +50,12 @@ class LearnedPromptsTest {
         assertEquals(listOf("Investigate"), memory.removed)
     }
 
+    /** Tuş çubuğu eylemlerinin hepsi arayüz sözlüğünde (#1774): Mac/Windows ile aynı küme. */
+    @Test fun barActionsAreDictionaryEntries() {
+        assertTrue(UiCommands.barActions.isNotEmpty())
+        for (key in UiCommands.barActions) assertTrue(key, UiCommands.hasEntry(key))
+    }
+
     @Test fun oneEdit() {
         assertTrue(LearnedPrompts.oneEdit("equp", "equip"))
         assertTrue(LearnedPrompts.oneEdit("equip", "equip"))

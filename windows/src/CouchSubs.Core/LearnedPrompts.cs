@@ -28,6 +28,10 @@ public sealed class LearnedPrompts
     /// <summary>Son <see cref="Filter"/> çağrısında hatırlanan ipucunun okunuşu diye atılan satırlar (günlük için).</summary>
     public IReadOnlyList<string> Removed { get; private set; } = [];
 
+    /// <summary>Son <see cref="Filter"/> çağrısında yalnız tuş çubuğu eyleminden oluştuğu için atılan satırlar (günlük
+    /// için, #1774).</summary>
+    public IReadOnlyList<string> RemovedActions { get; private set; } = [];
+
     /// <summary>
     /// Okumadan tuş ipuçlarını atar (<see cref="Reading.WithoutButtonPrompts"/> ile aynı: simgesi bulunmuş satır kalır),
     /// atılan ipuçlarını hatırlar ve hatırlanan ipucunun simgesiz okunuşunu da atar.
@@ -35,6 +39,7 @@ public sealed class LearnedPrompts
     public Reading Filter(Reading reading)
     {
         var removed = new List<string>();
+        var actions = new List<string>();
         var kept = new List<TextLine>();
         var prompts = 0;
         foreach (var line in reading.Lines)
@@ -42,12 +47,14 @@ public sealed class LearnedPrompts
             if (line.Icons is { Count: > 0 }) kept.Add(line);
             else if (ButtonPrompts.IsPrompt(line.Text)) { Learn(line.Text); prompts++; }
             else if (Knows(line.Text)) { removed.Add(line.Text); prompts++; }
+            else if (IsBarActions(line.Text)) { actions.Add(line.Text); prompts++; }
             else kept.Add(line);
         }
         // Tuş çubuğunun üstünde kalan kesik sözcük ve simge kırıntısı ("vith", "engthen", "uip"; Elden Ring #1677) aynı
         // okumada ipucu atıldıysa altyazı değildir.
         if (prompts > 0) kept.RemoveAll(line => line.Icons is not { Count: > 0 } && IsCrumb(line.Text));
         Removed = removed;
+        RemovedActions = actions;
         return kept.Count == reading.Lines.Count ? reading : new Reading(kept);
     }
 
@@ -59,7 +66,7 @@ public sealed class LearnedPrompts
             Learn(line);
             return true;
         }
-        return Knows(line);
+        return Knows(line) || IsBarActions(line);
     }
 
     /// <summary>Tuş ipucu sayılmış satırın sözcüklerini hatırlar.</summary>
@@ -89,6 +96,28 @@ public sealed class LearnedPrompts
         if (core.Count is 0 or > 8) return false;
         if (phrases.Contains(string.Join(' ', core.Select(word => word.ToLowerInvariant())))) return true;
         return core.Count >= 2 && core.All(word => char.IsUpper(word[0]) && IsKnownWord(word.ToLowerInvariant()));
+    }
+
+    /// <summary>
+    /// Satır yalnız menü tuş çubuğu eylemlerinden mi oluşuyor (#1774, Lies of P envanteri: simgesi okunmayan "Equip",
+    /// "Unequip", "Next", "Close", "O Select" hiçbir şey öğrenilmeden de altyazı sayılıyordu). Sözcükler (simge kalıntısı,
+    /// düğme adı, tek harf dışında) yalnız harf, büyük harfle başlar ve <see cref="UiCommands.BarActions"/> eylemleridir.
+    /// Cümle sonu, soru/ünlem, tırnak, iki nokta, konuşan adı ya da harf dışı karakter ("Next!", "Close the door.",
+    /// "Next,") taşıyan satır sayılmaz.
+    /// </summary>
+    internal static bool IsBarActions(string line)
+    {
+        if (line.Any(c => "!?\"“”:".Contains(c)) || SubtitleStabilizer.EndsSentence(line) || SpeakerPrefix.Parse(line) is not null)
+            return false;
+        var core = new List<string>();
+        foreach (var token in line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (ButtonPrompts.IsButtonName(token) || ButtonPrompts.IsGlyphRemnant(token)) continue;
+            if (token.Count(char.IsLetter) < 2) continue;
+            if (!token.All(char.IsLetter) || !char.IsUpper(token[0])) return false;
+            core.Add(token);
+        }
+        return core.Count is >= 1 and <= 4 && UiCommands.IsBarActions(core);
     }
 
     /// <summary>Hatırlanan ipucu sözcüğü mü: aynısı, kesik hali (en az beş harf: "characte") ya da bir harf farklısı
@@ -147,5 +176,6 @@ public sealed class LearnedPrompts
         phrases.Clear();
         words.Clear();
         Removed = [];
+        RemovedActions = [];
     }
 }

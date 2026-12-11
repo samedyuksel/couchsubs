@@ -23,12 +23,17 @@ class LearnedPrompts {
     var removed: List<String> = emptyList()
         private set
 
+    /** Son [filter] çağrısında yalnız tuş çubuğu eyleminden oluştuğu için atılan satırlar (günlük için, #1774). */
+    var removedActions: List<String> = emptyList()
+        private set
+
     /**
      * Okumadan tuş ipuçlarını atar ([Reading.withoutButtonPrompts] ile aynı: simgesi bulunmuş satır kalır), atılan
      * ipuçlarını hatırlar ve hatırlanan ipucunun simgesiz okunuşunu da atar.
      */
     fun filter(reading: Reading): Reading {
         val dropped = mutableListOf<String>()
+        val actions = mutableListOf<String>()
         val kept = mutableListOf<TextLine>()
         var prompts = 0
         for (line in reading.lines) {
@@ -36,6 +41,7 @@ class LearnedPrompts {
                 !line.icons.isNullOrEmpty() -> kept.add(line)
                 ButtonPrompts.isPrompt(line.text) -> { learn(line.text); prompts++ }
                 knows(line.text) -> { dropped.add(line.text); prompts++ }
+                isBarActions(line.text) -> { actions.add(line.text); prompts++ }
                 else -> kept.add(line)
             }
         }
@@ -43,6 +49,7 @@ class LearnedPrompts {
         // okumada ipucu atıldıysa altyazı değildir.
         if (prompts > 0) kept.removeAll { it.icons.isNullOrEmpty() && isCrumb(it.text) }
         removed = dropped
+        removedActions = actions
         return if (kept.size == reading.lines.size) reading else Reading(kept)
     }
 
@@ -52,7 +59,7 @@ class LearnedPrompts {
             learn(line)
             return true
         }
-        return knows(line)
+        return knows(line) || isBarActions(line)
     }
 
     /** Tuş ipucu sayılmış satırın sözcüklerini hatırlar. */
@@ -91,6 +98,7 @@ class LearnedPrompts {
         phrases.clear()
         words.clear()
         removed = emptyList()
+        removedActions = emptyList()
     }
 
     companion object {
@@ -117,6 +125,25 @@ class LearnedPrompts {
                 j++
             }
             return edits + (b.length - j) + (a.length - i) <= 1
+        }
+
+        /**
+         * Satır yalnız menü tuş çubuğu eylemlerinden mi oluşuyor (#1774, Lies of P envanteri: simgesi okunmayan "Equip",
+         * "Unequip", "Next", "Close", "O Select" hiçbir şey öğrenilmeden de altyazı sayılıyordu). Sözcükler (simge
+         * kalıntısı, düğme adı, tek harf dışında) yalnız harf, büyük harfle başlar ve [UiCommands.barActions]
+         * eylemleridir. Cümle sonu, soru/ünlem, tırnak, iki nokta, konuşan adı ya da harf dışı karakter ("Next!",
+         * "Close the door.", "Next,") taşıyan satır sayılmaz.
+         */
+        internal fun isBarActions(line: String): Boolean {
+            if (line.any { it in "!?\"“”:" } || SubtitleStabilizer.endsSentence(line) || SpeakerPrefix.split(line) != null) return false
+            val core = mutableListOf<String>()
+            for (token in line.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+                if (ButtonPrompts.isButtonName(token) || ButtonPrompts.isGlyphRemnant(token)) continue
+                if (token.count { it.isLetter() } < 2) continue
+                if (!token.all { it.isLetter() } || !token[0].isUpperCase()) return false
+                core.add(token)
+            }
+            return core.size in 1..4 && UiCommands.isBarActions(core)
         }
 
         /** Tek başına okunmuş kırıntı: tek sözcük, yalnız küçük harf, en çok sekiz harf ("vith", "engthen", "ip"). */

@@ -5,7 +5,36 @@
       "name": "hiçbir şey öğrenilmeden simgesiz satır ipucu sayılmaz",
       "steps": [
         { "text": "Investigate", "drops": false },
-        { "text": "Switch Display Rotate", "drops": false }
+        { "text": "Switch the display, then rotate", "drops": false }
+      ]
+    },
+    {
+      "name": "menü tuş çubuğu eylemi hiçbir şey öğrenilmeden de ipucu; noktalamalı, adlı, küçük harfli ya da uzun replik değil (#1774, Lies of P beta.126)",
+      "steps": [
+        { "text": "Equip", "drops": true },
+        { "text": "Unequip", "drops": true },
+        { "text": "Next", "drops": true },
+        { "text": "Close", "drops": true },
+        { "text": "Select", "drops": true },
+        { "text": "O Select", "drops": true },
+        { "text": "Switch Display Rotate", "drops": true },
+        { "text": "Equip Unequip", "drops": true },
+        { "text": "(8) Back", "drops": true },
+        { "text": "CONFIRM", "drops": true },
+        { "text": "Next!", "drops": false },
+        { "text": "Next.", "drops": false },
+        { "text": "Close the door.", "drops": false },
+        { "text": "Close the door", "drops": false },
+        { "text": "Back off", "drops": false },
+        { "text": "Sophia: Close", "drops": false },
+        { "text": "\"Close\"", "drops": false },
+        { "text": "close", "drops": false },
+        { "text": "Yes", "drops": false },
+        { "text": "Help", "drops": false },
+        { "text": "Listen", "drops": false },
+        { "text": "Display", "drops": false },
+        { "text": "Monad's Lamp", "drops": false },
+        { "text": "Next time", "drops": false }
       ]
     },
     {
@@ -112,6 +141,11 @@
     }
   ],
   "readings": [
+    {
+      "name": "envanterin simgesi okunmayan tek eylemi atılır, aynı okumadaki replik kalır (#1774)",
+      "lines": ["Equip", "I've been looking all over for you."],
+      "kept": ["I've been looking all over for you."]
+    },
     { "name": "tuş çubuğunun üstündeki kesik sözcük de atılır", "lines": ["vith", "itch display (mid) :Switch view (right) 9 Simple view J:Help"], "kept": [] },
     { "name": "kesik 'Strengthen' ve çubuk kalıntısı", "lines": ["engthen", "t view :Help"], "kept": [] },
     { "name": "simge kırıntısı 'ip' ve çubuk", "lines": ["ip", "ck O:Remove A:Switch view (right) (Ra) :Simple view :Heln"], "kept": [] },

@@ -671,6 +671,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             loggedLearnedPrompt = prompt;
             Write($"tuş ipucu: {SubtitleLog.Excerpt(prompt)} daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor");
         }
+        foreach (var action in learnedPrompts.RemovedActions)
+        {
+            if (action == loggedLearnedPrompt) continue;
+            loggedLearnedPrompt = action;
+            Write($"tuş ipucu: {SubtitleLog.Excerpt(action)} yalnız menü tuş çubuğu eylemi, çevrilmiyor");
+        }
         // GTA ekran yazısı (silah adı, plaka, tabela, menü) altyazı değildir; konuşmaya yapışsa da çevrilmez.
         if (DropsScreenText?.Invoke() == true) cleaned = cleaned.WithoutScreenText();
         var rows = RepairingSpeakerLabels(cleaned.JoiningRows().WithoutLeadingMarks().WithoutRepeatedNames());

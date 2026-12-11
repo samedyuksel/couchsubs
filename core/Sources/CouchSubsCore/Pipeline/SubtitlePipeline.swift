@@ -567,6 +567,10 @@ public final class SubtitlePipeline {
             loggedLearnedPrompt = prompt
             log("tuş ipucu: \(SubtitleLog.excerpt(prompt)) daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor")
         }
+        for action in learnedPrompts.removedActions where action != loggedLearnedPrompt {
+            loggedLearnedPrompt = action
+            log("tuş ipucu: \(SubtitleLog.excerpt(action)) yalnız menü tuş çubuğu eylemi, çevrilmiyor")
+        }
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce ayrılır:
         // altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir (`NoticeCard`).
         var cards: [(block: Reading, card: TextBox)] = []

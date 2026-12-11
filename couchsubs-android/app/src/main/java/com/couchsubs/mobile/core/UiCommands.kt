@@ -36,7 +36,7 @@ object UiCommands {
         "KNOCK" to "Kapıyı çal", "CALL" to "Ara", "HANG UP" to "Telefonu kapat", "ANSWER" to "Cevapla",
         "IGNORE" to "Yoksay", "REPLY" to "Yanıtla", "DELETE" to "Sil", "SAVE" to "Kaydet", "VIEW" to "Görüntüle",
         "INSPECT" to "İncele", "SEARCH" to "Ara", "HIDE" to "Saklan", "JOIN" to "Katıl", "TERMS" to "Koşullar",
-        "MARKERS" to "İşaretler", "DROP" to "Bırak", "EQUIP" to "Kuşan", "UNEQUIP" to "Çıkar", "STORE" to "Mağaza",
+        "MARKERS" to "İşaretler", "DROP" to "Bırak", "EQUIP" to "Kuşan", "UNEQUIP" to "Çıkar", "STORE" to "Mağaza", "SWITCH DISPLAY" to "Görünümü değiştir",
         "HELP" to "Yardım", "OPTIONS" to "Seçenekler", "CAMERA" to "Kamera", "TOGGLE" to "Aç / kapat", "GRAB" to "Tut",
         "SIT" to "Otur", "STAND UP" to "Kalk", "SLEEP" to "Uyu", "SHOWER" to "Duş al", "TURN OFF" to "Kapat",
         "TURN ON" to "Aç", "WATCH" to "İzle", "LISTEN" to "Dinle", "DRIVE" to "Sür", "GET IN" to "Bin",
@@ -269,6 +269,37 @@ object UiCommands {
         val found = (commands.keys + labels.keys).filter { it.length >= 7 && kotlin.math.abs(it.length - key.length) <= 1 && oneEdit(it, key) }
         return found.singleOrNull()
     }
+
+    /**
+     * Menünün tuş çubuğundaki eylemler (#1774, Lies of P): altyazı alanında simgesi okunmadan tek başına okunan "Equip",
+     * "Unequip", "Next", "Close", "O Select" altyazı gibi çeviriye gidiyordu. Yalnız menüde düğme olan, konuşmada çıplak
+     * (noktalamasız) söylenmeyecek sözcükler: "Yes", "No", "Help", "Listen", "Run", "Leave" gibi replik olabilenler yok.
+     * Hepsi [commands] ya da [labels] anahtarıdır. Mac/iPhone ve Windows aynı.
+     */
+    val barActions: Set<String> = setOf(
+        "EQUIP", "UNEQUIP", "NEXT", "PREVIOUS", "CLOSE", "CLOSE MENU", "BACK", "CONFIRM", "CANCEL", "SELECT", "ROTATE",
+        "SWITCH DISPLAY", "EXIT", "ZOOM", "RECENTER", "NEXT PAGE", "PREVIOUS PAGE", "SHOW TEXT", "OPTIONS", "MENU",
+        "APPLY", "RESET", "RESTORE DEFAULT", "RESTORE ALL", "DEFAULT", "PREVIEW", "ADJUST", "SCROLL", "INSPECT",
+        "INTERACT", "TOGGLE", "SKIP", "DELETE", "ADD MARKER", "ADD WAYPOINT", "SET DESTINATION", "2D VIEW", "3D VIEW",
+    )
+
+    /** Sözcüklerin hepsi (soldan, önce iki sözcüklü eylem) tuş çubuğu eylemi mi: "Equip", "Switch Display Select". */
+    fun isBarActions(words: List<String>): Boolean {
+        val keys = words.map { LatinLookalikes.latin(it).uppercase(Locale.ROOT) }
+        if (keys.isEmpty()) return false
+        var i = 0
+        while (i < keys.size) {
+            i += when {
+                i + 1 < keys.size && "${keys[i]} ${keys[i + 1]}" in barActions -> 2
+                keys[i] in barActions -> 1
+                else -> return false
+            }
+        }
+        return true
+    }
+
+    /** Eylem sözlükte mi (ortak deneme: her [barActions] anahtarının Türkçesi olmalı). */
+    fun hasEntry(key: String): Boolean = key in commands || key in labels
 
     /**
      * Tuş çubuğu komutunun bir harfi yanlış okunmuşsa (#1809: "HOVE HANDS" ← "MOVE HANDS") sözlükteki komut: en az beş

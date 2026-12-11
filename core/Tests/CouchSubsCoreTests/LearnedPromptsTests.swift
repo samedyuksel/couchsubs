@@ -56,6 +56,12 @@ final class LearnedPromptsTests: XCTestCase {
         XCTAssertEqual(memory.removed, ["Investigate"])
     }
 
+    /// Tuş çubuğu eylemlerinin hepsi arayüz sözlüğünde (#1774): Windows/Android ile aynı küme.
+    func testBarActionsAreDictionaryEntries() {
+        XCTAssertFalse(UiCommands.barActions.isEmpty)
+        for key in UiCommands.barActions { XCTAssertTrue(UiCommands.hasEntry(key), key) }
+    }
+
     func testOneEdit() {
         XCTAssertTrue(LearnedPrompts.oneEdit("equp", "equip"))
         XCTAssertTrue(LearnedPrompts.oneEdit("equip", "equip"))

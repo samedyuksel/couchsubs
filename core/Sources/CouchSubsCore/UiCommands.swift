@@ -35,7 +35,7 @@ enum UiCommands {
         "INSPECT": "İncele", "SEARCH": "Ara", "HIDE": "Saklan",
         "JOIN": "Katıl", "TERMS": "Koşullar", "MARKERS": "İşaretler",
         "DROP": "Bırak", "EQUIP": "Kuşan", "UNEQUIP": "Çıkar",
-        "STORE": "Mağaza", "HELP": "Yardım", "OPTIONS": "Seçenekler",
+        "STORE": "Mağaza", "SWITCH DISPLAY": "Görünümü değiştir", "HELP": "Yardım", "OPTIONS": "Seçenekler",
         "CAMERA": "Kamera", "TOGGLE": "Aç / kapat", "GRAB": "Tut",
         "SIT": "Otur", "STAND UP": "Kalk", "SLEEP": "Uyu",
         "SHOWER": "Duş al", "TURN OFF": "Kapat", "TURN ON": "Aç",
@@ -113,6 +113,37 @@ enum UiCommands {
         guard found else { return nil }
         return translated.joined(separator: " \(marker) ").split(separator: " ").joined(separator: " ")
     }
+
+    /// Menünün tuş çubuğundaki eylemler (#1774, Lies of P): altyazı alanında simgesi okunmadan tek başına okunan "Equip",
+    /// "Unequip", "Next", "Close", "O Select" altyazı gibi çeviriye gidiyordu. Yalnız menüde düğme olan, konuşmada çıplak
+    /// (noktalamasız) söylenmeyecek sözcükler: "Yes", "No", "Help", "Listen", "Run", "Leave" gibi replik olabilenler yok.
+    /// Hepsi `commands` ya da `labels` anahtarıdır. Windows ve Android (BarActions / barActions) aynı.
+    static let barActions: Set<String> = [
+        "EQUIP", "UNEQUIP", "NEXT", "PREVIOUS", "CLOSE", "CLOSE MENU", "BACK", "CONFIRM", "CANCEL", "SELECT", "ROTATE",
+        "SWITCH DISPLAY", "EXIT", "ZOOM", "RECENTER", "NEXT PAGE", "PREVIOUS PAGE", "SHOW TEXT", "OPTIONS", "MENU",
+        "APPLY", "RESET", "RESTORE DEFAULT", "RESTORE ALL", "DEFAULT", "PREVIEW", "ADJUST", "SCROLL", "INSPECT",
+        "INTERACT", "TOGGLE", "SKIP", "DELETE", "ADD MARKER", "ADD WAYPOINT", "SET DESTINATION", "2D VIEW", "3D VIEW",
+    ]
+
+    /// Sözcüklerin hepsi (soldan, önce iki sözcüklü eylem) tuş çubuğu eylemi mi: "Equip", "Switch Display Select".
+    static func isBarActions(_ words: [String]) -> Bool {
+        let keys = words.map { LatinLookalikes.latin($0).uppercased(with: Locale(identifier: "en_US_POSIX")) }
+        guard !keys.isEmpty else { return false }
+        var i = 0
+        while i < keys.count {
+            if i + 1 < keys.count, barActions.contains(keys[i] + " " + keys[i + 1]) {
+                i += 2
+            } else if barActions.contains(keys[i]) {
+                i += 1
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Eylem sözlükte mi (ortak deneme: her `barActions` anahtarının Türkçesi olmalı).
+    static func hasEntry(_ key: String) -> Bool { commands[key] != nil || labels[key] != nil }
 
     /// Tuş çubuğu komutunun bir harfi yanlış okunmuşsa (#1809: "HOVE HANDS" ← "MOVE HANDS") sözlükteki komut: en az beş
     /// harfli okumada tek düzenleme farkıyla (ilk harf de) eşleşen tek komut; iki komut eşit yakınsa nil. Tek sözcüklü okuma

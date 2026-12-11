@@ -53,6 +53,14 @@ public class LearnedPromptsTests
         Assert.Equal(["Investigate"], memory.Removed);
     }
 
+    /// <summary>Tuş çubuğu eylemlerinin hepsi arayüz sözlüğünde (#1774): Mac/Android ile aynı küme.</summary>
+    [Fact]
+    public void BarActionsAreDictionaryEntries()
+    {
+        Assert.NotEmpty(UiCommands.BarActions);
+        foreach (var key in UiCommands.BarActions) Assert.True(UiCommands.HasEntry(key), key);
+    }
+
     [Theory]
     [InlineData("equp", "equip", true)]
     [InlineData("equip", "equip", true)]
