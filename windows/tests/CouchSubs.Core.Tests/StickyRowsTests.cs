@@ -140,6 +140,29 @@ public class StickyRowsTests
         Assert.Equal("Follow John", rows.Filter(Reading.FromText("Follow John"), 4500).Text);
     }
 
+    /// <summary>
+    /// Konuşmanın altına gelen kısa, cümle sonu imli yanıt ("My ass?", "Here.") görev sayılıp atılmaz, altyazıda kalır;
+    /// noktasız görev yine atılır (#1735 g1118; ortak deneme dosyası ocr-misreads.json "missionReplies").
+    /// </summary>
+    [Fact]
+    public void ShortReplyUnderTheDialogueIsNotAnObjective()
+    {
+        using var fixture = System.Text.Json.JsonDocument.Parse(File.ReadAllText(PackFixtures.Path("ocr-misreads.json")));
+        var vectors = fixture.RootElement.GetProperty("missionReplies");
+        var dialogue = vectors.GetProperty("dialogue").GetString()!;
+        foreach (var reply in vectors.GetProperty("replies").EnumerateArray().Select(item => item.GetString()!))
+        {
+            var rows = new StickyRows();
+            rows.Filter(Reading.FromText(dialogue), 0);
+            Assert.Contains(reply, rows.Filter(Reading.FromText(dialogue + "\n" + reply), 1500).Text);
+            Assert.Empty(rows.Removed.Where(line => line.Text == reply));
+        }
+        var objective = vectors.GetProperty("objective").GetString()!;
+        var goal = new StickyRows();
+        goal.Filter(Reading.FromText(dialogue), 0);
+        Assert.Equal(dialogue, goal.Filter(Reading.FromText(dialogue + "\n" + objective), 1500).Text);
+    }
+
     /// <summary>Eklenen satır görev sayılmaz: yazı yazılır gibi beliren ikinci satır, cümlenin devamı, konuşan adlı, boyu yakın.</summary>
     [Fact]
     public void DialogueAddedUnderTheDialogueStaysDialogue()

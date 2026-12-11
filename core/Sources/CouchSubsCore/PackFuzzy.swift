@@ -435,15 +435,50 @@ public enum PackFuzzy {
         return core.dropFirst().allSatisfy { ("a"..."z").contains($0) || accents.contains($0) || "'’".unicodeScalars.contains($0) }
     }
 
+    /// Latin ünlülerinin işaretli biçimleri (`accents` dahil). İspanyolca sözcüğün işaretli harfi yanlış okununca ("Cabrón"
+    /// → "Cabrön") okuma bekletilir ama okunur sayılır (`readable`; #1735 g1118). "å", "ø", "æ" bunda yok: "Yasmåfii" çöptür.
+    private static let looseAccents = Set("àáâäèéêëìíîïòóôöùúûüñç".unicodeScalars)
+
+    /// Aksanlı harf küçük harfli sözcük içinde mi: altyazıya karışan İspanyolca sözcük ("espérate", "mamá", "sí"). Tümü
+    /// küçük harf, en az iki harf. Büyük harfle başlayan kısa sözcük ("Gét") yine iz (#1735 g1118; Windows:
+    /// PackFuzzy.LowerAccent, Android: PackFuzzy.lowerAccent).
+    static func lowerAccent(_ core: [Unicode.Scalar]) -> Bool {
+        core.filter { ("a"..."z").contains($0) || accents.contains($0) }.count >= 2
+            && core.allSatisfy { ("a"..."z").contains($0) || accents.contains($0) || "'’".unicodeScalars.contains($0) }
+    }
+
+    /// Okunur sayılan (`readable`) tek işaretli harfli ad biçimli sözcük ("Cabrön"): büyük harfle başlar, en az dört harf,
+    /// geri kalanı küçük harf, ASCII dışı tek harfi `looseAccents`'tan.
+    private static func looseName(_ core: [Unicode.Scalar]) -> Bool {
+        guard core.count >= 4, let first = core.first, ("A"..."Z").contains(first),
+              core.filter({ $0.value > 127 }).count == 1 else { return false }
+        return core.dropFirst().allSatisfy { ("a"..."z").contains($0) || looseAccents.contains($0) || "'’".unicodeScalars.contains($0) }
+    }
+
+    /// Okumada işaretli Latin harfli (yabancı) sözcük var mı ("espérate", "Cabrön"; `looseAccents`).
+    static func hasForeignWord(_ text: String) -> Bool { text.unicodeScalars.contains { looseAccents.contains($0) } }
+
     private static func damaged(_ text: String, strays: Int) -> Bool {
         var stray = 0
-        if text.unicodeScalars.contains(where: { $0.value > 127 && !typographic.contains($0) && !accents.contains($0) }) { return true }
+        if text.unicodeScalars.contains(where: {
+            $0.value > 127 && !typographic.contains($0) && !accents.contains($0) && !(strays > 0 && looseAccents.contains($0))
+        }) { return true }
         for word in text.split(whereSeparator: \.isWhitespace) {
             var core = Array(word.unicodeScalars)
             while let first = core.first, edge.contains(first) { core.removeFirst() }
             while let last = core.last, edge.contains(last) { core.removeLast() }
             guard !core.isEmpty else { continue }
-            if core.contains(where: { accents.contains($0) }), !nameAccent(core) { return true }
+            if core.contains(where: { looseAccents.contains($0) }) {
+                // Ad ("César") ya da küçük harfli yabancı sözcük ("espérate") iz değil; okunurlukta tek işaretli ad biçimli
+                // sözcük ("Cabrön") başıboş harf gibi sayılır.
+                let plain = core.filter { looseAccents.contains($0) }.allSatisfy { accents.contains($0) }
+                    && (nameAccent(core) || lowerAccent(core))
+                if !plain {
+                    guard strays > 0, looseName(core) else { return true }
+                    stray += 1
+                    if stray > strays { return true }
+                }
+            }
             if core.count >= 3 {
                 for index in 1..<(core.count - 1)
                     where isLetter(core[index - 1]) && isLetter(core[index + 1]) && !isLetter(core[index])

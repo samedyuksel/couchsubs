@@ -208,6 +208,10 @@ public struct StickyRows {
         guard !matched[(position + 1)...].contains(where: { $0 != nil }) else { return false }
         let line = reading.lines[position].text
         guard SpeakerPrefix.split(line) == nil else { return false }
+        // Cümle sonu imiyle biten satır ("My ass?", "Here.", "Dispatch, I'm on scene!") yanıt konuşmasıdır: GTA 6 görev
+        // yazıları noktasızdır (MissionLine.remember ile aynı ölçüt). Görev sanılıp 3 sn dolmadan kalkınca hiç
+        // çevrilmiyordu (#1735 g1118, Windows beta.126).
+        guard !SubtitleStabilizer.endsSentence(line) else { return false }
         // Konuşan adlı konuşmanın altına gelen satır sıradaki konuşmacının yanıtıdır ("Lucia: Wait for me." / "Okay.").
         guard !(0..<position).contains(where: { matched[$0] != nil && SpeakerPrefix.split(reading.lines[$0].text) != nil })
         else { return false }

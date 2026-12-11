@@ -127,6 +127,26 @@ class StickyRowsTest {
      * Kullanıcı bildirimi (X, beta.69, GTA 6): konuşma ekrandayken altına "Follow John" görevi geldi; eski kural konuşmayı
      * (eski satır) görev sanıp atıyor, görevi altyazı olarak gönderiyordu.
      */
+    /**
+     * Konuşmanın altına gelen kısa, cümle sonu imli yanıt ("My ass?", "Here.") görev sayılıp atılmaz, altyazıda kalır;
+     * noktasız görev yine atılır (#1735 g1118; ortak deneme dosyası ocr-misreads.json "missionReplies").
+     */
+    @Test fun shortReplyUnderTheDialogueIsNotAnObjective() {
+        val vectors = org.json.JSONObject(Fixtures.text("ocr-misreads.json")).getJSONObject("missionReplies")
+        val dialogue = vectors.getString("dialogue")
+        val replies = vectors.getJSONArray("replies")
+        for (i in 0 until replies.length()) {
+            val reply = replies.getString(i)
+            val rows = StickyRows()
+            rows.text(dialogue, 0)
+            assertTrue(reply, rows.text("$dialogue\n$reply", 1500).contains(reply))
+            assertTrue(reply, rows.removed.none { it.text == reply })
+        }
+        val goal = StickyRows()
+        goal.text(dialogue, 0)
+        assertEquals(dialogue, goal.text("$dialogue\n${vectors.getString("objective")}", 1500))
+    }
+
     @Test fun objectiveAddedUnderTheDialogueIsDroppedNotTheDialogue() {
         val dialogue = "I can't believe he's still alive after all that."
         val rows = StickyRows()

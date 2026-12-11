@@ -110,6 +110,26 @@ final class StickyRowsTests: XCTestCase {
 
     /// Kullanıcı bildirimi (X, beta.69, GTA 6): konuşma ekrandayken altına "Follow John" görevi geldi; eski kural konuşmayı
     /// (eski satır) görev sanıp atıyor, görevi altyazı olarak gönderiyordu.
+    /// Konuşmanın altına gelen kısa, cümle sonu imli yanıt ("My ass?", "Here.") görev sayılıp atılmaz, altyazıda kalır;
+    /// noktasız görev yine atılır (#1735 g1118; ortak deneme dosyası ocr-misreads.json "missionReplies").
+    func testShortReplyUnderTheDialogueIsNotAnObjective() throws {
+        struct Vectors: Decodable {
+            struct Replies: Decodable { let dialogue: String; let replies: [String]; let objective: String }
+            let missionReplies: Replies
+        }
+        let url = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("ocr-misreads.json")
+        let vectors = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url)).missionReplies
+        for reply in vectors.replies {
+            var rows = StickyRows()
+            _ = rows.filter(Reading(text: vectors.dialogue), at: 0)
+            XCTAssertTrue(rows.filter(Reading(text: vectors.dialogue + "\n" + reply), at: 1500).text.contains(reply), reply)
+            XCTAssertFalse(rows.removed.contains { $0.text == reply }, reply)
+        }
+        var goal = StickyRows()
+        _ = goal.filter(Reading(text: vectors.dialogue), at: 0)
+        XCTAssertEqual(goal.filter(Reading(text: vectors.dialogue + "\n" + vectors.objective), at: 1500).text, vectors.dialogue)
+    }
+
     func testObjectiveAddedUnderTheDialogueIsDroppedNotTheDialogue() {
         let dialogue = "I can't believe he's still alive after all that."
         var rows = StickyRows()

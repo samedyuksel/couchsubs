@@ -22,6 +22,22 @@ final class OcrMisreadTests: XCTestCase {
         let variants: [Variant]
         struct Accents: Decodable { let clean: [String]; let damaged: [String] }
         let accents: Accents
+        struct Foreign: Decodable { let clean: [String]; let kept: [String]; let dropped: [String] }
+        let foreign: Foreign
+    }
+
+    /// Küçük harfli İspanyolca sözcükteki aksan ("espérate") OCR izi değil; okunur İspanyolca karışık ya da kısa ünlemli
+    /// replik ("Cabrön! What's your deal?", "Furrité!") bekletilse de atılmaz; çöp atılır (#1735 g1118).
+    func testForeignAndExclaimedRepliesAreKept() throws {
+        let foreign = try vectors().foreign
+        for line in foreign.clean { XCTAssertFalse(Rereads.looksMisread(line), line) }
+        XCTAssertTrue(Rereads.looksMisread("Cabrön! What's your deal?"))
+        for line in foreign.kept { XCTAssertFalse(Rereads.discards(line), line) }
+        for line in foreign.dropped { XCTAssertTrue(Rereads.discards(line), line) }
+        XCTAssertTrue(Rereads.exclaimed("Gimme a boop!"))
+        XCTAssertTrue(Rereads.exclaimed("Furrité!"))
+        XCTAssertFalse(Rereads.exclaimed("fir nivi"))
+        XCTAssertFalse(Rereads.exclaimed("Defend inve ears!"))
     }
 
     private func vectors() throws -> Vectors {

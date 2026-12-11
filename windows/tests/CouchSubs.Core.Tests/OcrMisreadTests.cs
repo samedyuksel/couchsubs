@@ -29,6 +29,23 @@ public class OcrMisreadTests
             Assert.True(pipeline.LooksMisread(line.GetString()!), line.GetString());
     }
 
+    /// <summary>
+    /// Küçük harfli İspanyolca sözcükteki aksan ("espérate") OCR izi değil; "Cabrön" bekletilir ama okunur, çöp okunmaz
+    /// (#1735 g1118).
+    /// </summary>
+    [Fact]
+    public void ForeignWordsAreNotMisreads()
+    {
+        var pipeline = new SubtitlePipeline(new FakeReader([]), new FakeTranslator(), new FakeSender());
+        var foreign = Vectors("foreign");
+        foreach (var line in foreign.GetProperty("clean").EnumerateArray())
+            Assert.False(pipeline.LooksMisread(line.GetString()!), line.GetString());
+        Assert.True(PackFuzzy.Damaged("Cabrön! What's your deal?"));
+        Assert.True(PackFuzzy.Readable("Cabrön! What's your deal?"));
+        foreach (var line in foreign.GetProperty("dropped").EnumerateArray())
+            Assert.False(PackFuzzy.Readable(line.GetString()!), line.GetString());
+    }
+
     [Fact]
     public void StrayLookalikeLettersBecomeLatin()
     {

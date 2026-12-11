@@ -201,6 +201,10 @@ class StickyRows {
         if (matched.drop(index + 1).any { it != null }) return false
         val line = reading.lines[index].text
         if (SpeakerPrefix.split(line) != null) return false
+        // Cümle sonu imiyle biten satır ("My ass?", "Here.", "Dispatch, I'm on scene!") yanıt konuşmasıdır: GTA 6 görev
+        // yazıları noktasızdır (MissionLine.remember ile aynı ölçüt). Görev sanılıp 3 sn dolmadan kalkınca hiç
+        // çevrilmiyordu (#1735 g1118, Windows beta.126).
+        if (SubtitleStabilizer.endsSentence(line)) return false
         // Konuşan adlı konuşmanın altına gelen satır sıradaki konuşmacının yanıtıdır ("Lucia: Wait for me." / "Okay.").
         if ((0 until index).any { matched[it] != null && SpeakerPrefix.split(reading.lines[it].text) != null }) return false
         if (matched[index]!!.text.length > JOINED_SHARE * previous.maxOf { it.text.length }) return false

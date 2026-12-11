@@ -24,6 +24,9 @@ object Rereads {
         if (!looksMisread(text)) return false
         val body = PackFuzzy.withoutNames(text)
         if (!PackFuzzy.readable(body) || OcrNoise.looksGarbled(body)) return true
+        // İspanyolca karışık ("mi amor, espérate", "Cabrön! What's your deal?") ya da kısa ünlemli replik ("Gimme a boop!",
+        // "Furrité!"): okunur; atılmaz, çevrilir (#1735 g1118).
+        if (PackFuzzy.hasForeignWord(body) || exclaimed(body)) return false
         val words = body.split(Regex("\\s+")).count { token -> token.count { it.isLetter() } >= 2 }
         return (words < 3 && !shortReply(body)) || score(body) * 2 < body.count { it.isLetter() }
     }
@@ -37,6 +40,21 @@ object Rereads {
         return body.split(Regex("\\s+")).any { token ->
             token.filter { it.isLetter() }.lowercase(java.util.Locale.ROOT) in OcrNoise.commonWords
         }
+    }
+
+    /**
+     * Ünlem ya da soruyla biten, büyük harfle başlayan bir-iki sözcüklük replik ("Gimme a boop!", "Furrité!"): sözlükte
+     * olmayan argo ya da ad yüzünden bozuk sayılsa da okunur, atılmaz (#1735 g1118; Windows: SubtitlePipeline.Exclaimed,
+     * Mac: Rereads.exclaimed).
+     */
+    fun exclaimed(body: String): Boolean {
+        val trimmed = body.trim().trimEnd('"', '\'', '”', '’')
+        if (trimmed.isEmpty() || trimmed.last() !in "!?") return false
+        val first = trimmed.firstOrNull { it.isLetter() } ?: return false
+        if (!first.isUpperCase()) return false
+        // Tek harfli sözcük ("a", "I") sayılmaz.
+        val words = trimmed.split(Regex("\\s+")).count { token -> token.count { it.isLetter() } >= 2 }
+        return words in 1..2
     }
 
     /** Okumanın puanı: daha çok gerçek sözcük, daha uzun. */

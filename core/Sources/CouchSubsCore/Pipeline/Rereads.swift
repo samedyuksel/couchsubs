@@ -19,6 +19,9 @@ enum Rereads {
         guard looksMisread(text) else { return false }
         let body = PackFuzzy.withoutNames(text)
         if !PackFuzzy.readable(body) || OcrNoise.looksGarbled(body) { return true }
+        // İspanyolca karışık ("mi amor, espérate", "Cabrön! What's your deal?") ya da kısa ünlemli replik ("Gimme a boop!",
+        // "Furrité!"): okunur; atılmaz, çevrilir (#1735 g1118).
+        if PackFuzzy.hasForeignWord(body) || exclaimed(body) { return false }
         let words = body.split(whereSeparator: \.isWhitespace).filter { $0.filter(\.isLetter).count >= 2 }.count
         return (words < 3 && !shortReply(body)) || score(body) * 2 < body.filter(\.isLetter).count
     }
@@ -30,6 +33,19 @@ enum Rereads {
         return body.split(whereSeparator: \.isWhitespace).contains { token in
             OcrNoise.commonWords.contains(String(token.filter(\.isLetter)).lowercased())
         }
+    }
+
+    /// Ünlem ya da soruyla biten, büyük harfle başlayan bir-iki sözcüklük replik ("Gimme a boop!", "Furrité!"): sözlükte
+    /// olmayan argo ya da ad yüzünden bozuk sayılsa da okunur, atılmaz (#1735 g1118; Windows: SubtitlePipeline.Exclaimed,
+    /// Android: Rereads.exclaimed).
+    static func exclaimed(_ body: String) -> Bool {
+        var trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let last = trimmed.last, "\"'”’".contains(last) { trimmed.removeLast() }
+        guard let last = trimmed.last, last == "!" || last == "?" else { return false }
+        guard let first = trimmed.first(where: \.isLetter), first.isUppercase else { return false }
+        // Tek harfli sözcük ("a", "I") sayılmaz.
+        let words = trimmed.split(whereSeparator: \.isWhitespace).filter { $0.filter(\.isLetter).count >= 2 }.count
+        return (1...2).contains(words)
     }
 
     /// Okumanın puanı: daha çok gerçek sözcük, daha uzun.

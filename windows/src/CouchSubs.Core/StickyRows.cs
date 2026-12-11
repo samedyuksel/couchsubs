@@ -218,6 +218,10 @@ public sealed class StickyRows
         if (matched.Skip(index + 1).Any(row => row is not null)) return false;
         var line = reading.Lines[index].Text;
         if (SpeakerPrefix.Parse(line) is not null) return false;
+        // Cümle sonu imiyle biten satır ("My ass?", "Here.", "Dispatch, I'm on scene!") yanıt konuşmasıdır: GTA 6 görev
+        // yazıları noktasızdır (MissionLine.Remember ile aynı ölçüt). Görev sanılıp 3 sn dolmadan kalkınca hiç
+        // çevrilmiyordu (#1735 g1118, Windows beta.126).
+        if (SubtitleStabilizer.EndsSentence(line)) return false;
         // Konuşan adlı konuşmanın altına gelen satır sıradaki konuşmacının yanıtıdır ("Lucia: Wait for me." / "Okay.").
         if (Enumerable.Range(0, index).Any(i => matched[i] is not null && SpeakerPrefix.Parse(reading.Lines[i].Text) is not null))
             return false;

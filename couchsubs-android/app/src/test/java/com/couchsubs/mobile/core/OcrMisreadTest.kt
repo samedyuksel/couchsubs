@@ -18,6 +18,23 @@ class OcrMisreadTest {
 
     private fun objects(name: String) = root.getJSONArray(name).let { array -> (0 until array.length()).map { array.getJSONObject(it) } }
 
+    /**
+     * Küçük harfli İspanyolca sözcükteki aksan ("espérate") OCR izi değil; okunur İspanyolca karışık ya da kısa ünlemli
+     * replik ("Cabrön! What's your deal?", "Furrité!") bekletilse de atılmaz; çöp atılır (#1735 g1118).
+     */
+    @Test fun foreignAndExclaimedRepliesAreKept() {
+        val foreign = root.getJSONObject("foreign")
+        fun lines(name: String) = foreign.getJSONArray(name).let { array -> (0 until array.length()).map { array.getString(it) } }
+        for (line in lines("clean")) org.junit.Assert.assertFalse(line, Rereads.looksMisread(line))
+        org.junit.Assert.assertTrue(Rereads.looksMisread("Cabrön! What's your deal?"))
+        for (line in lines("kept")) org.junit.Assert.assertFalse(line, Rereads.discards(line))
+        for (line in lines("dropped")) org.junit.Assert.assertTrue(line, Rereads.discards(line))
+        org.junit.Assert.assertTrue(Rereads.exclaimed("Gimme a boop!"))
+        org.junit.Assert.assertTrue(Rereads.exclaimed("Furrité!"))
+        org.junit.Assert.assertFalse(Rereads.exclaimed("fir nivi"))
+        org.junit.Assert.assertFalse(Rereads.exclaimed("Defend inve ears!"))
+    }
+
     /** Adlardaki aksan ("César:", "But César, like…") bozuk okuma sayılmaz; gerçek çöp ("Yasmåfii?") bozuk (#1735 g1033). */
     @Test fun accentedNamesAreNotMisreads() {
         val accents = root.getJSONObject("accents")

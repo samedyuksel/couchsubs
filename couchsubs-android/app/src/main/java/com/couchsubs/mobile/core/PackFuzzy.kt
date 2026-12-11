@@ -532,9 +532,43 @@ object PackFuzzy {
         return (1 until core.size).all { val c = core[it]; c in 'a'.code..'z'.code || isAccent(c) || c == '\''.code || c == '’'.code }
     }
 
+    /**
+     * Latin ünlülerinin işaretli biçimleri ([ACCENTS] dahil). İspanyolca sözcüğün işaretli harfi yanlış okununca
+     * ("Cabrón" → "Cabrön") okuma bekletilir ama okunur sayılır ([readable]; #1735 g1118). "å", "ø", "æ" bunda yok:
+     * "Yasmåfii" çöptür.
+     */
+    private const val LOOSE_ACCENTS = "àáâäèéêëìíîïòóôöùúûüñç"
+
+    private fun isLoose(codePoint: Int) = codePoint <= 0xffff && LOOSE_ACCENTS.indexOf(codePoint.toChar()) >= 0
+
+    private fun isLowerAscii(codePoint: Int) = codePoint in 'a'.code..'z'.code
+
+    /**
+     * Aksanlı harf küçük harfli sözcük içinde mi: altyazıya karışan İspanyolca sözcük ("espérate", "mamá", "sí"). Tümü
+     * küçük harf, en az iki harf. Büyük harfle başlayan kısa sözcük ("Gét") yine iz (#1735 g1118; Windows:
+     * PackFuzzy.LowerAccent, Mac: PackFuzzy.lowerAccent).
+     */
+    fun lowerAccent(core: IntArray): Boolean =
+        core.count { isLowerAscii(it) || isAccent(it) } >= 2 &&
+            core.all { isLowerAscii(it) || isAccent(it) || it == '\''.code || it == '’'.code }
+
+    /**
+     * Okunur sayılan ([readable]) tek işaretli harfli ad biçimli sözcük ("Cabrön"): büyük harfle başlar, en az dört harf,
+     * geri kalanı küçük harf, ASCII dışı tek harfi [LOOSE_ACCENTS]'tan.
+     */
+    private fun looseName(core: IntArray): Boolean {
+        if (core.size < 4 || core[0] !in 'A'.code..'Z'.code || core.count { it > 127 } != 1) return false
+        return (1 until core.size).all { val c = core[it]; isLowerAscii(c) || isLoose(c) || c == '\''.code || c == '’'.code }
+    }
+
+    /** Okumada işaretli Latin harfli (yabancı) sözcük var mı ("espérate", "Cabrön"; [LOOSE_ACCENTS]). */
+    fun hasForeignWord(text: String): Boolean = text.codePoints().anyMatch { isLoose(it) }
+
     private fun damaged(text: String, strays: Int): Boolean {
         var stray = 0
-        if (text.codePoints().anyMatch { it > 127 && (it > 0xffff || TYPOGRAPHIC.indexOf(it.toChar()) < 0) && !isAccent(it) }) return true
+        if (text.codePoints().anyMatch {
+                it > 127 && (it > 0xffff || TYPOGRAPHIC.indexOf(it.toChar()) < 0) && !isAccent(it) && !(strays > 0 && isLoose(it))
+            }) return true
         for (word in words(text)) {
             var from = 0
             var to = word.size
@@ -542,7 +576,12 @@ object PackFuzzy {
             while (to > from && word[to - 1] <= 0xffff && EDGE.indexOf(word[to - 1].toChar()) >= 0) to--
             val core = word.copyOfRange(from, to)
             if (core.isEmpty()) continue
-            if (core.any { isAccent(it) } && !nameAccent(core)) return true
+            if (core.any { isLoose(it) }) {
+                // Ad ("César") ya da küçük harfli yabancı sözcük ("espérate") iz değil; okunurlukta tek işaretli ad biçimli
+                // sözcük ("Cabrön") başıboş harf gibi sayılır.
+                val plain = core.filter { isLoose(it) }.all { isAccent(it) } && (nameAccent(core) || lowerAccent(core))
+                if (!plain && (strays == 0 || !looseName(core) || ++stray > strays)) return true
+            }
             for (index in 1 until core.size - 1) {
                 if (isLetter(core[index - 1]) && isLetter(core[index + 1]) && !isLetter(core[index]) &&
                     core[index] != '\''.code && core[index] != '’'.code && core[index] != '-'.code) return true

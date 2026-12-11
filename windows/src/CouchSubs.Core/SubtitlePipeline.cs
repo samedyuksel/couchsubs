@@ -63,8 +63,26 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if (!LooksMisread(text)) return false;
         var body = SpeakerPrefix.WithoutNames(text);
         if (!PackFuzzy.Readable(body) || OcrNoise.LooksGarbled(body)) return true;
+        // İspanyolca karışık ("mi amor, espérate", "Cabrön! What's your deal?") ya da kısa ünlemli replik ("Gimme a boop!",
+        // "Furrité!"): sözlük puanı düşük ama okunur; atılmaz, çevrilir (#1735 g1118).
+        if (PackFuzzy.HasForeignWord(body) || Exclaimed(body)) return false;
         var words = body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(token => token.Count(char.IsLetter) >= 2);
         return (words < 3 && !ShortReply(body)) || ReadingScore(body) * 2 < body.Count(char.IsLetter);
+    }
+
+    /// <summary>
+    /// Ünlem ya da soruyla biten, büyük harfle başlayan bir-iki sözcüklük replik ("Gimme a boop!", "Furrité!"): sözlükte
+    /// olmayan argo ya da ad yüzünden bozuk sayılsa da okunur sayılır, atılmaz (#1735 g1118; Mac/Android: Rereads.exclaimed).
+    /// </summary>
+    internal static bool Exclaimed(string body)
+    {
+        var trimmed = body.Trim().TrimEnd('"', '\'', '”', '’');
+        if (trimmed.Length == 0 || trimmed[^1] is not ('!' or '?')) return false;
+        var first = trimmed.FirstOrDefault(char.IsLetter);
+        if (first == default || !char.IsUpper(first)) return false;
+        // Tek harfli sözcük ("a", "I") sayılmaz.
+        var words = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(token => token.Count(char.IsLetter) >= 2);
+        return words is >= 1 and <= 2;
     }
 
     /// <summary>

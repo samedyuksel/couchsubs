@@ -118,5 +118,17 @@
       "Tell Andrés I said hi."
     ],
     "damaged": ["Yasmåfii?", "I(öä", "(bö td", "Gét dovvn!", "Dre'Quan: Alight, a)ght,"]
+  },
+  "foreign": {
+    "about": "#1735 g1118 (Windows beta.126, GTA 6): okunur İspanyolca karışık ya da kısa ünlemli replik bozuk okuma sayılıp bekletiliyor, yerine yeni satır gelince çevrilmeden atılıyordu. clean: küçük harfli sözcükteki aksan iz değil, bozuk okuma sayılmaz. kept: bozuk sayılabilir (Windows yazım denetimi ya da işaretli harf) ama atılmaz (Rereads.discards / SubtitlePipeline.Discards yanlış). dropped: gerçek çöp atılır.",
+    "clean": ["Okay, okay, one second, mi amor, espérate.", "No, mamá, sí."],
+    "kept": ["Okay, okay, one second, mi amor, espérate.", "Cabrön! What's your deal?", "Chase: Gimme a boop!", "Apex: Furrité!"],
+    "dropped": ["Yasmåfii?", "Gét dovvn!", "Dre'Quan: Alight, a)ght,", "Gb tb f.he.", "IYie«t."]
+  },
+  "missionReplies": {
+    "about": "#1735 g1118 (Windows beta.126, GTA 6): konuşmanın altına gelen kısa, cümle sonu imli yanıt görev yazısı sanılıp (StickyRows eklenen satır kuralı) okumadan çıkarılıyor, 3 sn dolmadan kalkınca hiç çevrilmiyordu. Her durumda dialogue 0. ms'de okunur, 1500. ms'de altına reply gelir: reply altyazıda kalmalı. objective (noktasız görev) yine çıkarılır.",
+    "dialogue": "Now look, if I was to knock yo' ass out, I'm gonna be wrong, right?",
+    "replies": ["My ass?", "Here.", "Hey, what the fuck?", "Dispatch, I'm on scene!"],
+    "objective": "Follow John"
   }
 }

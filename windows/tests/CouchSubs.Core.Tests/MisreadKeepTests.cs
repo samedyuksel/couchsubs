@@ -129,6 +129,33 @@ public class MisreadKeepTests
         Assert.Equal(kept ? 1 : 0, translator.Requested.Count);
     }
 
+    /// <summary>
+    /// Yazım denetimi okunur İspanyolca karışık ya da kısa ünlemli repliği bozuk sayıyor; yerine yeni satır gelince
+    /// atılmaz, çevrilir. Gerçek çöp yine atılır (#1735 g1118; ortak deneme dosyası ocr-misreads.json "foreign").
+    /// </summary>
+    [Fact]
+    public async Task ForeignAndExclaimedRepliesAreKept()
+    {
+        using var fixture = System.Text.Json.JsonDocument.Parse(File.ReadAllText(PackFixtures.Path("ocr-misreads.json")));
+        var foreign = fixture.RootElement.GetProperty("foreign");
+        async Task<int> Requested(string line)
+        {
+            var translator = new FakeTranslator();
+            long clock = 0;
+            // Bekleyen okumanın yerine başka satır gelir (günlükte "yerine başka satır geldi").
+            const string next = "Yeah, hello? Come in. Take the stairs.";
+            var frames = Enumerable.Repeat(line, 4).Concat(Enumerable.Repeat(next, 8)).ToArray();
+            var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, new FakeSender(), clock: () => clock)
+                { HoldWithoutPacks = true, LooksMisread = text => text != next, ReadingScore = Score, PackWait = 3000 };
+            await RunTimed(pipeline, frames.Length, () => clock += 100);
+            return translator.Requested.Count(text => text != next);
+        }
+        foreach (var line in foreign.GetProperty("kept").EnumerateArray())
+            Assert.True(await Requested(line.GetString()!) == 1, line.GetString());
+        foreach (var line in foreign.GetProperty("dropped").EnumerateArray())
+            Assert.True(await Requested(line.GetString()!) == 0, line.GetString());
+    }
+
     [Theory]
     [InlineData("I: Y 'know, officer, c'mon-\nUh, ma'am, please back up.", true)]
     [InlineData("Andrés: Listen man, I don't wanna play that card,", true)]
