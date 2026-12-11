@@ -783,7 +783,7 @@ public partial class SettingsView : UserControl
                 var image = new BitmapImage();
                 image.BeginInit();
                 image.CacheOption = BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = 256;
+                image.DecodePixelWidth = 240;
                 image.StreamSource = stream;
                 image.EndInit();
                 image.Freeze();
@@ -844,7 +844,10 @@ public partial class SettingsView : UserControl
         return null;
     }
 
-    /// <summary>Import and center-crop one cover to a 128px PNG; no network or image dependency is needed.</summary>
+    /// <summary>
+    /// Import one cover: the largest centered 3:4 rectangle, scaled to a 240x320 PNG (twice the 120x160 tile, as on Mac).
+    /// #1817: covers were cropped to a 128px square and then cropped again and enlarged by the 3:4 tile.
+    /// </summary>
     private void ChoosePackCover(string packId)
     {
         var text = Localizer.Current;
@@ -864,17 +867,16 @@ public partial class SettingsView : UserControl
             var frame = new BitmapImage();
             frame.BeginInit();
             frame.CacheOption = BitmapCacheOption.OnLoad;
-            frame.DecodePixelWidth = 512;
+            frame.DecodePixelWidth = 1024;
             frame.StreamSource = source;
             frame.EndInit();
             frame.Freeze();
             if (frame.PixelWidth > 4096 || frame.PixelHeight > 4096)
                 throw new InvalidDataException("Image dimensions are too large.");
-            var side = Math.Min(frame.PixelWidth, frame.PixelHeight);
-            if (side == 0) throw new InvalidDataException("Empty image.");
-            var crop = new CroppedBitmap(frame,
-                new Int32Rect((frame.PixelWidth - side) / 2, (frame.PixelHeight - side) / 2, side, side));
-            var thumb = new TransformedBitmap(crop, new ScaleTransform(128.0 / side, 128.0 / side));
+            var rect = GameCoverCrop.Centered(frame.PixelWidth, frame.PixelHeight, 3, 4);
+            if (rect.Width == 0 || rect.Height == 0) throw new InvalidDataException("Empty image.");
+            var crop = new CroppedBitmap(frame, new Int32Rect(rect.X, rect.Y, rect.Width, rect.Height));
+            var thumb = new TransformedBitmap(crop, new ScaleTransform(240.0 / rect.Width, 320.0 / rect.Height));
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(thumb));
             using var output = new MemoryStream();

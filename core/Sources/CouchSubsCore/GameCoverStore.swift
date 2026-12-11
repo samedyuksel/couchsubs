@@ -5,7 +5,7 @@ import Foundation
 /// Oyun paketi kutularının kullanıcının seçtiği kapak resmi (Windows `GameCoverStore` ile aynı kural). Resim yalnız bu
 /// bilgisayarın uygulama verisinde durur; hiçbir resim uygulamayla gelmez ya da internetten indirilmez.
 public enum GameCoverStore {
-    /// Her 128 piksellik PNG küçük resim en çok 2 MiB.
+    /// Her kapak PNG küçük resmi (240×320, 3:4) en çok 2 MiB.
     public static let maxCoverBytes = 2 * 1024 * 1024
 
     /// ~/Library/Application Support/CouchSubs/covers

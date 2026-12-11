@@ -54,6 +54,17 @@ class PerdeTest {
     }
 
     @Test
+    fun coverMarkStaysBetweenChipAndTitle() {
+        // #1817: "Kurulu" hapı kısaltmanın, üç satırlık ad sıra numarasının üstüne biniyordu (96×128 kapak).
+        val title = coverTitleHeight(10f, 3)
+        val (font, top) = coverMarkLayout("CDM", 96f, 128f, COVER_CHIP_INSET, title)
+        assertEquals(COVER_CHIP_INSET, top, 0.01f)
+        assertTrue(top + font * 1.3f + 96f * 0.16f <= 128f - title + 0.01f)
+        // Hap ve ad yoksa (kapak yığını) eski boy.
+        assertEquals(96f * 0.56f to 12.8f, coverMarkLayout("RD", 96f, 128f, 0f))
+    }
+
+    @Test
     fun coverPaletteMatchesIphoneHash() {
         // iPhone DSCoverArt.paletteIndex: 7 tohum, ×31 + karakter, 32 bit taşma, 8 palet.
         assertEquals(1, coverPaletteIndex("Grand Theft Auto V"))

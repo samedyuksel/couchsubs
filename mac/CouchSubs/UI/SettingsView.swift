@@ -929,23 +929,33 @@ struct PackTile: View {
 
     enum CoverError: Error { case unreadable }
 
-    static func thumbnail(of url: URL, side target: Int = 128) throws -> Data {
+    /// Görselin ortasından verilen oranda (genişlik/yükseklik) en büyük dikdörtgen: "doldur + ortadan kırp".
+    static func coverCrop(width: Int, height: Int, aspect: CGFloat) -> CGRect {
+        guard width > 0, height > 0, aspect > 0 else { return .zero }
+        var w = CGFloat(width), h = CGFloat(height)
+        if w / h > aspect { w = (h * aspect).rounded() } else { h = (w / aspect).rounded() }
+        return CGRect(x: ((CGFloat(width) - w) / 2).rounded(.down), y: ((CGFloat(height) - h) / 2).rounded(.down), width: w, height: h)
+    }
+
+    /// Seçilen görselin ortasından kapak oranında (3:4) kırpılmış 240×320 PNG (120 genişlikteki karonun iki katı; Windows
+    /// ile aynı). #1817: eskiden 128 kare kırpılıyor, karoda bir kez daha kırpılıp büyütülüyordu.
+    static func thumbnail(of url: URL, width target: Int = 240, height targetHeight: Int = 320) throws -> Data {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard size <= 8 * 1024 * 1024,
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 512,
+                  kCGImageSourceThumbnailMaxPixelSize: 1024,
                   kCGImageSourceCreateThumbnailWithTransform: true,
               ] as CFDictionary)
         else { throw CoverError.unreadable }
-        let side = min(image.width, image.height)
-        guard side > 0, let square = image.cropping(to: CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)),
-              let context = CGContext(data: nil, width: target, height: target, bitsPerComponent: 8, bytesPerRow: 0,
+        let crop = coverCrop(width: image.width, height: image.height, aspect: CGFloat(target) / CGFloat(targetHeight))
+        guard !crop.isEmpty, let cut = image.cropping(to: crop),
+              let context = CGContext(data: nil, width: target, height: targetHeight, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw CoverError.unreadable }
         context.interpolationQuality = .high
-        context.draw(square, in: CGRect(x: 0, y: 0, width: target, height: target))
+        context.draw(cut, in: CGRect(x: 0, y: 0, width: target, height: targetHeight))
         guard let thumb = context.makeImage(),
               let png = NSBitmapImageRep(cgImage: thumb).representation(using: .png, properties: [:])
         else { throw CoverError.unreadable }

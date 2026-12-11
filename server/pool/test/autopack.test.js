@@ -6,6 +6,7 @@ import {
   CLAUDE_LIMITS, CLAUDE_MODEL, CLAUDE_URL, CLAUDE_BATCHES_URL, CLAUDE_EFFORT, MAX_PENDING_BATCHES, NIGHT_BUDGET_USD,
   BATCH_WAIT_MS, batchCost, claudeParams, limitsFor, translateClaude,
 } from "../src/autopack.js";
+import { displayName, titleGame } from "../src/games.js";
 
 // Successful fake known-key reads use an 8-byte zero key, which cannot match
 // the synthetic nonzero subtitle keys; a zero-byte payload is a corrupt index.
@@ -531,7 +532,8 @@ test("extra pool pack is titled '(ek satırlar)' only while the game's main pack
   const spider = { titleId: null, gameKey: "marvels spider man 2", game: "Marvel's Spider-Man 2" };
   const main = { id: "marvels-spider-man-2", title: "Marvel’s Spider-Man 2", version: 1 };
   const own = { id: "pool-marvels-spider-man-2", title: "Marvel's Spider-Man 2", version: 2, auto: true };
-  assert.equal(packTitle(spider, [main, own]), "Marvel's Spider-Man 2 (ek satırlar)");
+  // Asıl paket varsa onun yazımı kullanılır (#1817).
+  assert.equal(packTitle(spider, [main, own]), "Marvel’s Spider-Man 2 (ek satırlar)");
   // Asıl paket yoksa ad aynı kalır: elle seçim bu paketi adıyla bulmaya devam etmeli.
   assert.equal(packTitle(spider, [own]), "Marvel's Spider-Man 2");
   // Başka bir otomatik paket asıl paket sayılmaz.
@@ -539,12 +541,46 @@ test("extra pool pack is titled '(ek satırlar)' only while the game's main pack
   // Adın yazımı farklı olsa da anahtar aynıysa (Roma rakamı, kısaltma) asıl pakettir.
   const rdr = { titleId: null, gameKey: "rdr 2", game: "Red Dead Redemption II" };
   assert.equal(packTitle(rdr, [{ id: "red-dead-redemption-2", title: "Red Dead Redemption 2" }]),
-    "Red Dead Redemption II (ek satırlar)");
+    "Red Dead Redemption 2 (ek satırlar)");
   // Kimlikle toplanan paket: asıl paketin titleId'si de yeter.
   const byId = { titleId: "PPSA01234", game: "Some Game", lines: 400 };
   assert.equal(packTitle(byId, [{ id: "some-other-name", title: "Başka Ad", titleId: "PPSA01234" }]), "Some Game (ek satırlar)");
   assert.equal(packTitle(byId, []), "Some Game");
   assert.equal(packTitle({ titleId: GENERAL, game: null }, [main]), GENERAL_TITLE);
+});
+
+test("pool pack titles use the dominant game name in clean form (#1817)", () => {
+  // Canlı kimlik satırları: MAX(game) küçük harfli yazımı seçiyordu ("red de", "dead ısland 2").
+  const rdr = titleGame([
+    { game: "Red Dead Redemption 2", lines: 522 }, { game: "red de", lines: 9 }, { game: "Grand Theft Auto VI", lines: 6 },
+    { game: "rdr", lines: 3 }, { game: "Red Dead 2", lines: 2 },
+  ]);
+  assert.equal(rdr, "Red Dead Redemption 2");
+  assert.equal(titleGame([
+    { game: "The Last of Us™ Part II", lines: 456 }, { game: "Grand Theft Auto VI", lines: 6 }, { game: "dead ısland 2", lines: 1 },
+  ]), "The Last of Us™ Part II");
+  // Aynı oyunun yazımları birlikte sayılır; başka oyunun tek yazımı onları geçemez.
+  assert.equal(titleGame([
+    { game: "Assassin's Creed?? Origins", lines: 356 }, { game: "Assassin's Creed Origins", lines: 133 },
+    { game: "Alan Wake 2", lines: 400 },
+  ]), "Assassin's Creed?? Origins");
+  assert.equal(titleGame([]), null);
+
+  assert.equal(displayName("dead ısland 2"), "Dead Island 2");
+  assert.equal(displayName("red dead redemption ii"), "Red Dead Redemption II");
+  assert.equal(displayName("gta vi"), "GTA VI");
+  assert.equal(displayName("the last of us part ii"), "The Last of Us Part II");
+  assert.equal(displayName("Assassin's Creed?? Origins"), "Assassin's Creed Origins");
+  assert.equal(displayName("The Last of Us™ Part II"), "The Last of Us Part II");
+  assert.equal(displayName("Marvel's Spider-Man 2"), "Marvel's Spider-Man 2");
+
+  const manual = [{ id: "red-dead-redemption-2", title: "Red Dead Redemption 2" },
+    { id: "assassins-creed-origins", title: "Assassin's Creed Origins" }];
+  assert.equal(packTitle({ titleId: "CUSA08519", game: rdr }, manual), "Red Dead Redemption 2 (ek satırlar)");
+  assert.equal(packTitle({ titleId: "CUSA05625", game: "Assassin's Creed?? Origins" }, manual),
+    "Assassin's Creed Origins (ek satırlar)");
+  assert.equal(packTitle({ titleId: null, gameKey: "dead island 2", game: "dead ısland 2" }, manual), "Dead Island 2");
+  assert.equal(packTitle({ titleId: "PPSA09999", game: null }, manual), "PPSA09999");
 });
 
 test("unchanged extra pack is re-published with the new title once its main pack is listed", async () => {

@@ -1303,6 +1303,16 @@ private struct DSSceneRoad: Shape {
 struct DSCoverArt: View {
     let seed: String
     var image: Image?
+    /// Üstte durum hapı varsa kısaltmanın başlayacağı yer (#1817: "Kurulu" hapı kısaltmanın üstüne biniyordu).
+    var topInset: CGFloat = 0
+    /// Kapağın altında ad varsa kapladığı pay (`titleHeight`); kısaltma onun üstünde kalır.
+    var titleInset: CGFloat = 0
+
+    /// Durum hapının kapladığı üst pay: 6 kenar + 26 boy × 0,85 + 3 aralık (Android ve Windows'ta aynı).
+    static let chipInset: CGFloat = 31
+
+    /// Kapaktaki adın kapladığı alt pay: 9 alt boşluk + satır × boy × 1,2 + 6 aralık (Android ve Windows'ta aynı).
+    static func titleHeight(size: CGFloat, lines: Int) -> CGFloat { 9 + CGFloat(lines) * size * 1.2 + 6 }
 
     /// (üst, alt, ışık, yazı). Son palet (gri) iPhone kapak yığınında kullanılmaz.
     static let palettes: [(Color, Color, Color, Color)] = [
@@ -1368,10 +1378,17 @@ struct DSCoverArt: View {
 
     var body: some View {
         if let image {
-            image.resizable().aspectRatio(contentMode: .fill)
+            // Kullanıcının kapağı çerçeveyi doldurur, ortadan kırpılır (Windows UniformToFill ile aynı; #1817: önceden
+            // ZStack hizasına göre sol alttan kırpılıyordu).
+            GeometryReader { geometry in
+                image.resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            }
+            .accessibilityHidden(true)
         } else {
             GeometryReader { geometry in
-                DSTypeCover(seed: seed, size: geometry.size)
+                DSTypeCover(seed: seed, size: geometry.size, topInset: topInset, titleInset: titleInset)
             }
             .accessibilityHidden(true)
         }
@@ -1379,9 +1396,22 @@ struct DSCoverArt: View {
 }
 
 /// Tipografik kapağın çizimi (DSCoverArt): degrade, köşe ışığı, çapraz bant, kısaltma.
-private struct DSTypeCover: View {
+struct DSTypeCover: View {
     let seed: String
     let size: CGSize
+    var topInset: CGFloat = 0
+    var titleInset: CGFloat = 0
+
+    /// İri kısaltmanın boyu ve üst payı (Android coverMarkLayout, Windows CoverArt.MarkLayout): hap varsa kısaltma hapın
+    /// altından başlar; kısaltma, kısa çizgi ve sıra numarasıyla birlikte adın üstünde kalacak kadar küçülür (#1817: hap
+    /// kısaltmanın, üç satırlık ad sıra numarasının üstüne biniyordu). Hap ve ad yoksa eski boy.
+    static func markLayout(mark: String, width w: CGFloat, height h: CGFloat, topInset: CGFloat,
+                           titleHeight: CGFloat = 0) -> (font: CGFloat, top: CGFloat) {
+        let base = w * (mark.count > 2 ? 0.42 : 0.56)
+        guard topInset > 0 || titleHeight > 0 else { return (base, h * 0.1) }
+        let top = max(h * 0.1, topInset)
+        return (max(w * 0.21, min(base, (h - titleHeight - top - w * 0.16) / 1.3)), top)
+    }
 
     var body: some View {
         let (top, bottom, light, ink) = DSCoverArt.palette(for: seed)
@@ -1407,7 +1437,8 @@ private struct DSTypeCover: View {
                     .frame(width: w, height: h)
             } else {
                 // İri kısaltma üst bölgede; altında kısa çizgi. Başlık (DSGameCover) alttaki scrim'in üstünde kalır.
-                let fontSize = w * (mark.count > 2 ? 0.42 : 0.56)
+                let layout = Self.markLayout(mark: mark, width: w, height: h, topInset: topInset, titleHeight: titleInset)
+                let fontSize = layout.font
                 VStack(alignment: .leading, spacing: fontSize * 0.1) {
                     Text(verbatim: mark)
                         .font(.system(size: fontSize, weight: .black))
@@ -1428,7 +1459,7 @@ private struct DSTypeCover: View {
                 }
                 .padding(.leading, w * 0.09)
                 .padding(.trailing, w * 0.06)
-                .padding(.top, h * 0.1)
+                .padding(.top, layout.top)
             }
         }
         .frame(width: w, height: h)
@@ -1449,16 +1480,24 @@ struct DSGameCover: View {
         let shape = RoundedRectangle(cornerRadius: DS.radius("cover"), style: .continuous)
         let height = width / DS.size("coverAspect")
         ZStack(alignment: .bottomLeading) {
-            DSCoverArt(seed: title, image: image)
+            // Ad önce taban boyda en çok iki satır; sığmazsa 2 pt küçük en çok üç satır, o da sığmazsa "…" (#1817: "Red Dead
+            // Redemption 2" ikinci satırda kesiliyordu). Android ve Windows'ta aynı kural.
+            let base: CGFloat = width < 110 ? 12 : 14
+            let fits = Self.titleFits(title, size: base, width: width - 20)
+            DSCoverArt(seed: title, image: image, topInset: status == nil ? 0 : DSCoverArt.chipInset,
+                       titleInset: DSCoverArt.titleHeight(size: fits ? base : base - 2, lines: fits ? 2 : 3))
             LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .dsCoverScrim, location: 1)],
                            startPoint: .top, endPoint: .bottom)
-            Text(verbatim: title)
-                .font(.system(size: width < 110 ? 12 : 14, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(2)
-                .shadow(color: .black.opacity(0.5), radius: 4)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 9)
+            ViewThatFits(in: .vertical) {
+                Text(verbatim: title).font(.system(size: base, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: title).font(.system(size: base - 2, weight: .bold)).lineLimit(3)
+            }
+            .frame(maxHeight: ceil((base - 2) * 1.35 * 3), alignment: .bottomLeading)
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.5), radius: 4)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 9)
         }
         .frame(width: width, height: height)
         .clipShape(shape)
@@ -1483,6 +1522,21 @@ struct DSGameCover: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+extension DSGameCover {
+    /// Ad taban boyda (kalın sistem yazısı) verilen genişlikte en çok iki satıra sığıyor mu? (kısaltmanın payı için;
+    /// ekrandaki seçimi ViewThatFits yapar.)
+    static func titleFits(_ title: String, size: CGFloat, width: CGFloat) -> Bool {
+        #if os(macOS)
+        let font = NSFont.systemFont(ofSize: size, weight: .bold)
+        #else
+        let font = UIFont.systemFont(ofSize: size, weight: .bold)
+        #endif
+        let rect = (title as NSString).boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude),
+                                                    options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil)
+        return ceil(rect.height) <= ceil(font.ascender - font.descender + font.leading) * 2 + 1
     }
 }
 

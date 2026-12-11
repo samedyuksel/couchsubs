@@ -289,6 +289,17 @@ public class GamePackTests
 
 public class GameCoverStoreTests
 {
+    // #1817: kullanıcı kapağı 3:4 karoyu doldurur, ortadan kırpılır (Mac SettingsView.coverCrop ile aynı).
+    [Theory]
+    [InlineData(1920, 1080, 555, 0, 810, 1080)]
+    [InlineData(600, 1200, 0, 200, 600, 800)]
+    [InlineData(300, 400, 0, 0, 300, 400)]
+    [InlineData(0, 400, 0, 0, 0, 0)]
+    public void CoverCropIsCentered3x4(int width, int height, int x, int y, int w, int h)
+    {
+        Assert.Equal((x, y, w, h), GameCoverCrop.Centered(width, height, 3, 4));
+    }
+
     [Theory]
     [InlineData("../gta-v")]
     [InlineData("gta/v")]

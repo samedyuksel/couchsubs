@@ -8,7 +8,7 @@ namespace CouchSubs.Core;
 /// </summary>
 public static class GameCoverStore
 {
-    /// <summary>Each 128px PNG thumbnail is capped at 2 MiB.</summary>
+    /// <summary>Each 240x320 (3:4) PNG cover thumbnail is capped at 2 MiB.</summary>
     public const int MaxCoverBytes = 2 * 1024 * 1024;
 
     public static string DefaultDirectory { get; } = Path.Combine(AppDataPaths.Root, "covers");
@@ -52,5 +52,19 @@ public static class GameCoverStore
         if (path is null || !File.Exists(path)) return false;
         File.Delete(path);
         return true;
+    }
+}
+
+/// <summary>"Fill + center crop" for user covers (#1817; Mac SettingsView.coverCrop is the same rule).</summary>
+public static class GameCoverCrop
+{
+    /// <summary>The largest rectangle with the given aspect (width:height) centered in the image.</summary>
+    public static (int X, int Y, int Width, int Height) Centered(int width, int height, int aspectWidth, int aspectHeight)
+    {
+        if (width <= 0 || height <= 0 || aspectWidth <= 0 || aspectHeight <= 0) return (0, 0, 0, 0);
+        double aspect = (double)aspectWidth / aspectHeight;
+        double w = width, h = height;
+        if (w / h > aspect) w = Math.Round(h * aspect); else h = Math.Round(w / aspect);
+        return ((int)Math.Floor((width - w) / 2), (int)Math.Floor((height - h) / 2), (int)w, (int)h);
     }
 }

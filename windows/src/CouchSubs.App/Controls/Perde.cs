@@ -1009,6 +1009,31 @@ public sealed class CoverArt : FrameworkElement
 
     public string Seed { get => (string)GetValue(SeedProperty); set => SetValue(SeedProperty, value); }
 
+    /// <summary>Üstte durum hapı varsa kısaltmanın başlayacağı yer (#1817: "Kurulu" hapı kısaltmanın üstüne biniyordu).</summary>
+    public double TopInset { get; init; }
+
+    /// <summary>Kapağın altında ad varsa kapladığı pay (<see cref="TitleHeight"/>); kısaltma onun üstünde kalır.</summary>
+    public double TitleInset { get; init; }
+
+    /// <summary>Kapaktaki adın kapladığı alt pay: 9 alt boşluk + satır × boy × 1,2 + 6 aralık (Mac/iPhone, Android ile aynı).</summary>
+    public static double TitleHeight(double size, int lines) => 9 + lines * size * 1.2 + 6;
+
+    /// <summary>Durum hapının kapladığı üst pay: 6 kenar + 26 boy × 0,85 + 3 aralık (Mac/iPhone ve Android'de aynı).</summary>
+    public const double ChipInset = 31;
+
+    /// <summary>
+    /// İri kısaltmanın boyu ve üst payı (Mac DSTypeCover.markLayout, Android coverMarkLayout): hap varsa kısaltma hapın
+    /// altından başlar; kısaltma, kısa çizgi ve sıra numarasıyla birlikte adın üstünde kalacak kadar küçülür (#1817). Hap ve
+    /// ad yoksa eski boy.
+    /// </summary>
+    public static (double Font, double Top) MarkLayout(string mark, double w, double h, double topInset, double titleHeight = 0)
+    {
+        var size = w * (mark.Length > 2 ? 0.42 : 0.56);
+        if (topInset <= 0 && titleHeight <= 0) return (size, h * 0.1);
+        var top = Math.Max(h * 0.1, topInset);
+        return (Math.Max(w * 0.21, Math.Min(size, (h - titleHeight - top - w * 0.16) / 1.3)), top);
+    }
+
     /// <summary>Kararlı karma (Mac ile aynı: 7, ×31 + Unicode değeri).</summary>
     public static (Color Top, Color Bottom, Color Light, Color Ink) Palette(string seed)
     {
@@ -1100,11 +1125,11 @@ public sealed class CoverArt : FrameworkElement
         else
         {
             // İri kısaltma üst bölgede; altında kısa çizgi. Başlık (GameCover) alttaki scrim'in üstünde kalır.
-            var size = w * (mark.Length > 2 ? 0.42 : 0.56);
+            var (size, markTop) = MarkLayout(mark, w, h, TopInset, TitleInset);
             var text = new FormattedText(mark, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, new SolidColorBrush(PerdeColors.WithAlpha(ink, 0.94)), dpi);
             var room = w * (1 - 0.09 - 0.06);
             if (text.WidthIncludingTrailingWhitespace > room) text.SetFontSize(size * room / text.WidthIncludingTrailingWhitespace);
-            var origin = new Point(w * 0.09, h * 0.1);
+            var origin = new Point(w * 0.09, markTop);
             var shadow = new FormattedText(mark, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, text.Height > 0 ? size : size,
                 new SolidColorBrush(PerdeColors.WithAlpha(bottom, 0.5)), dpi);
             if (shadow.WidthIncludingTrailingWhitespace > room) shadow.SetFontSize(size * room / shadow.WidthIncludingTrailingWhitespace);
@@ -1154,14 +1179,21 @@ public sealed class GameCover : ButtonBase
         glow.Effect = new BlurEffect { Radius = 18, RenderingBias = RenderingBias.Performance };
         root.Children.Add(glow);
         var stage = new Grid();
-        stage.Children.Add(new CoverArt { Seed = title });
+        // Ad önce taban boyda en çok iki satır; sığmazsa 2 pt küçük en çok üç satır, o da sığmazsa "…" (#1817: "Red Dead
+        // Redemption 2" ikinci satırda kesiliyordu). Mac/iPhone ve Android'de aynı kural.
+        var (titleSize, titleLines) = TitleFit(title, width - 20);
+        stage.Children.Add(new CoverArt
+        {
+            Seed = title, TopInset = string.IsNullOrEmpty(status) ? 0 : CoverArt.ChipInset,
+            TitleInset = CoverArt.TitleHeight(titleSize, titleLines),
+        });
         var scrim = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(0, 0, 0, 0), 0.45), new(Color.FromArgb(0xB8, 0, 0, 0), 1) }, 90);
         scrim.Freeze();
         stage.Children.Add(new Border { Background = scrim });
         stage.Children.Add(new TextBlock
         {
-            Text = title, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = width < 110 ? 12 : 14, TextWrapping = TextWrapping.Wrap,
-            MaxHeight = (width < 110 ? 12 : 14) * 2.8, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Bottom,
+            Text = title, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = titleSize, TextWrapping = TextWrapping.Wrap,
+            MaxHeight = titleSize * (titleLines + 0.8), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(10, 0, 10, 9), Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 0, Opacity = 0.5, Color = Colors.Black },
         });
         if (!string.IsNullOrEmpty(status))
@@ -1178,6 +1210,21 @@ public sealed class GameCover : ButtonBase
         Content = root;
         AutomationProperties.SetName(this, title);
         Selected = selected;
+    }
+
+    /// <summary>
+    /// Kapaktaki adın boyu ve en çok satırı: taban boyda (12/14) iki satıra sığıyorsa o, sığmıyorsa 2 küçük boy ve üç satır.
+    /// </summary>
+    public static (double Size, int Lines) TitleFit(string title, double room, double pixelsPerDip = 1)
+    {
+        var baseSize = room + 20 < 110 ? 12.0 : 14.0;
+        var face = new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+        var text = new FormattedText(title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, baseSize, Brushes.White, pixelsPerDip)
+        {
+            MaxTextWidth = Math.Max(1, room),
+        };
+        // FormattedText satır yüksekliği yazı boyunun ~1,33 katı; iki satır ~2,7 kat.
+        return text.Height <= baseSize * 2.8 ? (baseSize, 2) : (baseSize - 2, 3);
     }
 
     public bool Selected

@@ -95,6 +95,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -662,13 +664,31 @@ fun coverNumeral(title: String): String? {
     return last.takeIf { words.size > 1 && isNumeral(it) && it.length <= 4 }
 }
 
+/** Durum hapının kapladığı üst pay: 6 kenar + 26 boy × 0,85 + 3 aralık (Mac/iPhone DSCoverArt.chipInset, Windows ile aynı). */
+const val COVER_CHIP_INSET = 31f
+
+/** Kapaktaki adın kapladığı alt pay: 9 alt boşluk + satır × boy × 1,2 + 6 aralık (Mac/iPhone, Windows ile aynı). */
+fun coverTitleHeight(size: Float, lines: Int): Float = 9f + lines * size * 1.2f + 6f
+
+/**
+ * İri kısaltmanın boyu ve üst payı (Mac DSTypeCover.markLayout, Windows CoverArt.MarkLayout): hap varsa kısaltma hapın altından
+ * başlar; kısaltma, kısa çizgi ve sıra numarasıyla birlikte adın üstünde kalacak kadar küçülür (#1817: hap kısaltmanın, üç
+ * satırlık ad sıra numarasının üstüne biniyordu). Hap ve ad yoksa (kapak yığını, simge) eski boy.
+ */
+fun coverMarkLayout(mark: String, w: Float, h: Float, topInset: Float, titleHeight: Float = 0f): Pair<Float, Float> {
+    val base = w * if (mark.length > 2) 0.42f else 0.56f
+    if (topInset <= 0f && titleHeight <= 0f) return base to h * 0.1f
+    val top = max(h * 0.1f, topInset)
+    return max(w * 0.21f, min(base, (h - titleHeight - top - w * 0.16f) / 1.3f)) to top
+}
+
 /**
  * Tipografik oyun kapağı (iPhone DSCoverArt/DSTypeCover): gerçek kapak görseli ya da logo yok (telif ve mağaza riski).
  * Oyuna özgü kararlı degrade, köşe ışığı, çapraz ışık bandı ve oyunun kısaltması iri, ağır yazıyla; sıra numarası
  * (V, VI, 2) yanında küçük. Küçük boyda (kapak yığını) yalnız kısaltma ortada.
  */
 @Composable
-fun CoverArt(seed: String, modifier: Modifier = Modifier) {
+fun CoverArt(seed: String, modifier: Modifier = Modifier, topInset: Dp = 0.dp, titleHeight: Dp = 0.dp) {
     val (top, bottom, light, ink) = coverPalettes[coverPaletteIndex(seed)]
     val mark = monogram(seed)
     BoxWithConstraints(modifier.clipToBounds().drawBehind {
@@ -687,6 +707,7 @@ fun CoverArt(seed: String, modifier: Modifier = Modifier) {
         val w = maxWidth
         val h = maxHeight
         val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
         if (min(w.value, h.value) < 72f) {
             Text(mark, style = TextStyle(fontSize = with(density) { (min(w.value, h.value).dp * (if (mark.length > 2) 0.34f else 0.44f)).toSp() },
                 fontWeight = FontWeight.ExtraBold), color = ink, maxLines = 1, softWrap = false,
@@ -694,8 +715,15 @@ fun CoverArt(seed: String, modifier: Modifier = Modifier) {
         } else {
             // İri kısaltma üst bölgede; altında kısa çizgi ve sıra numarası. Başlık (GameCover) alttaki scrim'in üstünde kalır.
             // Kısaltma kapağa sığmazsa küçülür (iPhone minimumScaleFactor 0,5): ağır büyük harf genişliği yazı boyunun ~0,72 katı.
-            val font = (w * if (mark.length > 2) 0.42f else 0.56f).coerceAtMost(w * 0.85f / (mark.length * 0.72f)).coerceAtLeast(w * 0.21f)
-            Column(Modifier.padding(start = w * 0.09f, end = w * 0.06f, top = h * 0.1f), verticalArrangement = Arrangement.spacedBy(font * 0.1f)) {
+            // #1817: geniş harfli kısaltma ("MSM") kapağın sağından taşıyordu; artık ölçülüp sığana dek küçülür (Mac minimumScaleFactor).
+            val (layoutFont, top) = coverMarkLayout(mark, w.value, h.value, topInset.value, titleHeight.value)
+            val room = w * (1 - 0.09f - 0.06f)
+            val measured = with(density) {
+                measurer.measure(mark, TextStyle(fontSize = layoutFont.dp.toSp(), fontWeight = FontWeight.Black,
+                    letterSpacing = (-layoutFont * 0.03f).dp.toSp()), maxLines = 1, softWrap = false).size.width.toDp()
+            }
+            val font = (if (measured > room) layoutFont.dp * (room / measured) else layoutFont.dp).coerceAtLeast(w * 0.21f)
+            Column(Modifier.padding(start = w * 0.09f, end = w * 0.06f, top = top.dp), verticalArrangement = Arrangement.spacedBy(font * 0.1f)) {
                 Text(mark, style = TextStyle(fontSize = with(density) { font.toSp() }, lineHeight = with(density) { (font * 1.05f).toSp() },
                     fontWeight = FontWeight.Black, letterSpacing = with(density) { (-font * 0.03f).toSp() },
                     shadow = androidx.compose.ui.graphics.Shadow(bottom.copy(alpha = 0.5f), Offset(0f, with(density) { (w * 0.015f).toPx() }),
@@ -726,10 +754,20 @@ fun GameCover(title: String, status: String? = null, selected: Boolean = false,
         if (selected) Box(Modifier.size(width, height).padding(horizontal = width * 0.08f).offset(y = height * 0.11f)
             .shadow(24.dp, RoundedCornerShape(30.dp), ambientColor = glow, spotColor = glow))
         Box(Modifier.size(width, height).clip(shape)) {
-            CoverArt(title, Modifier.fillMaxSize())
+            // Ad önce taban boyda en çok iki satır; sığmazsa 2 sp küçük en çok üç satır, o da sığmazsa "…" (#1817: "Red Dead
+            // Redemption 2" ikinci satırda kesiliyordu). Mac/iPhone ve Windows'ta aynı kural.
+            val base = if (width < 110.dp) 12 else 14
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val roomPx = with(density) { (width - 20.dp).roundToPx() }.coerceAtLeast(1)
+            fun titleStyle(size: Int) = Tokens.Type.label.copy(fontSize = size.sp, fontWeight = FontWeight.Bold, lineHeight = (size + 2).sp)
+            val fits = measurer.measure(title, titleStyle(base), constraints = Constraints(maxWidth = roomPx)).lineCount <= 2
+            CoverArt(title, Modifier.fillMaxSize(), topInset = if (status != null) COVER_CHIP_INSET.dp else 0.dp,
+                // Büyük yazı boyunda (sp) ad da büyür: pay dp olarak ölçülür.
+                titleHeight = coverTitleHeight(with(density) { (if (fits) base else base - 2).sp.toDp().value }, if (fits) 2 else 3).dp)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Tokens.Color.coverScrim)))
-            Text(title, style = Tokens.Type.label.copy(fontSize = if (width < 110.dp) 12.sp else 14.sp, fontWeight = FontWeight.Bold,
-                lineHeight = if (width < 110.dp) 14.sp else 16.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Text(title, style = titleStyle(if (fits) base else base - 2), color = Color.White, maxLines = if (fits) 2 else 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 9.dp))
             status?.let { StatusChip(it, ChipTone.GLASS, dot = false, modifier = Modifier.padding(6.dp).scale(0.85f)) }
         }

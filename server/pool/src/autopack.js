@@ -18,7 +18,7 @@
 import { accepts } from "./filter.js";
 import { EMPTY_EVIDENCE, cleanPool, decodeEvidence } from "./packclean.js";
 import { STATS_KEY, canon, key } from "./index.js";
-import { EXTRA_SUFFIX, gameKey, gameSlug } from "./games.js";
+import { EXTRA_SUFFIX, displayName, gameKey, gameSlug, titleGame } from "./games.js";
 import { isOfficialTurkish, officialTurkishTitle } from "./official-tr.js";
 
 /** Bir satırın pakete girmesi için onu okuyan en az farklı kurulum sayısı. */
@@ -639,11 +639,13 @@ async function readIndex(env) {
  *  gider. Asıl paket yoksa ad değişmez: yalnız ek paketi olan oyunun seçimi bu paketi bulmaya devam eder. */
 export function packTitle(job, packs) {
   if (job.titleId === GENERAL) return GENERAL_TITLE;
-  const title = job.game || job.titleId;
   const id = jobPackId(job);
-  const k = gameKey(title);
-  const main = packs.some((p) => p && !p.auto && p.id !== id
-    && ((k && typeof p.title === "string" && gameKey(p.title) === k) || (job.titleId && p.titleId === job.titleId)));
+  const k = gameKey(job.game);
+  // Aynı oyunun elle hazırlanmış paketi varsa onun adı kullanılır (#1817: yazımı düzgün, kullanıcı yazımı değil).
+  const named = k ? packs.find((p) => p && !p.auto && p.id !== id && typeof p.title === "string" && gameKey(p.title) === k)
+    : null;
+  const title = named?.title || displayName(job.game) || job.titleId;
+  const main = named || packs.some((p) => p && !p.auto && p.id !== id && job.titleId && p.titleId === job.titleId);
   return main ? title + EXTRA_SUFFIX : title;
 }
 
@@ -786,19 +788,28 @@ export async function runAutopack(env, now = new Date()) {
       && state.officialGames.every((game) => typeof game === "string")));
   if (state?.night !== night || !validState) {
     const { results } = await env.DB.prepare(
-      "SELECT title_id, MAX(game) AS game, COUNT(*) AS lines FROM lines WHERE title_id IS NOT NULL AND installs>=? " +
+      "SELECT title_id, COUNT(*) AS lines FROM lines WHERE title_id IS NOT NULL AND installs>=? " +
       "GROUP BY title_id ORDER BY lines DESC LIMIT 50"
     ).bind(MIN_INSTALLS).all();
+    // Kimlikteki ad yazımları ayrı sayılır; paketin adı en çok satırı olan oyunun adıdır (games.js titleGame, #1817).
+    const ids = results.map((r) => r.title_id);
+    const variants = ids.length ? await allRows(env.DB.prepare(
+      `SELECT title_id, game, COUNT(*) AS lines FROM lines WHERE title_id IN (${ids.map(() => "?").join(",")}) ` +
+      "AND game IS NOT NULL AND installs>=? GROUP BY title_id, game"
+    ).bind(...ids, MIN_INSTALLS)) : [];
     let packs = await readIndex(env);
     // Resmi Türkçesi olan oyunun otomatik paketi listeden çıkar (dosya kovada kalır); elle paketlere dokunulmaz.
-    const official = packs.filter((p) => p.auto && isOfficialTurkish(p));
+    const byId = results.map((r) => ({ titleId: r.title_id,
+      game: titleGame(variants.filter((v) => v.title_id === r.title_id)) ?? r.game ?? null, lines: r.lines }));
+    // Kimliğin asıl oyunu resmi Türkçeliyse listedeki adı yanlış olsa da (#1817 "dead ısland 2") paketi çıkar.
+    const officialIds = new Set(byId.filter((t) => isOfficialTurkish(t)).map((t) => t.titleId));
+    const official = packs.filter((p) => p.auto && (isOfficialTurkish(p) || officialIds.has(p.titleId)));
     if (official.length) {
       packs = packs.filter((p) => !official.includes(p));
       await putJson(env, "index.json", { packs });
       console.log(`autopack: resmi Türkçesi olan oyun listeden çıktı ${official.map((p) => p.id).join(", ")}`);
     }
-    const titles = results.map((r) => ({ titleId: r.title_id, game: r.game, lines: r.lines }))
-      .filter((t) => !isOfficialTurkish(t));
+    const titles = byId.filter((t) => !officialIds.has(t.titleId));
     // Kimliksiz ama adıyla gelen oyunlar: adın anahtarına göre birleşir, en az iki kurulumun oyladığı ayrı iş olur.
     const voted = await allRows(env.DB.prepare(
       "SELECT game_key, COUNT(*) AS installs FROM game_votes GROUP BY game_key HAVING COUNT(*)>=?"

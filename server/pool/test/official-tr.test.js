@@ -23,7 +23,7 @@ test("official Turkish list matches titles by normalized key and edition words o
   assert.equal(isOfficialTurkish({ titleId: "PPSA2", game: "Red Dead Redemption 2" }), false);
 });
 
-function planEnv({ packs, titleRows = [], votes = [], nameRows = [] }) {
+function planEnv({ packs, titleRows = [], variantRows = null, votes = [], nameRows = [] }) {
   const stored = new Map([["index.json", JSON.stringify({ packs })]]);
   const queries = [];
   const env = {
@@ -42,6 +42,7 @@ function planEnv({ packs, titleRows = [], votes = [], nameRows = [] }) {
             queries.push({ sql, args });
             if (sql.includes("game_votes")) return { results: votes };
             if (sql.includes("GROUP BY game ")) return { results: nameRows };
+            if (sql.includes("GROUP BY title_id, game")) return { results: variantRows ?? titleRows };
             if (sql.includes("GROUP BY title_id")) return { results: titleRows };
             return { results: [] };
           },
@@ -73,6 +74,32 @@ test("night plan drops a listed auto pack of an official-Turkish game but keeps 
   const state = JSON.parse(stored.get("auto/state.json"));
   assert.deepEqual(state.queue.map((q) => q.titleId ?? q.gameKey), ["PPSA9"]);
   assert.equal(state.titles.some((t) => /witcher/i.test(t.game ?? "")), false);
+});
+
+test("night plan names title packs after the dominant game, not MAX(game) (#1817)", async () => {
+  const rdrMain = { id: "red-dead-redemption-2", title: "Red Dead Redemption 2", version: 2 };
+  const badRdr = { id: "pool-cusa08519", title: "red de", version: 2, auto: true, titleId: "CUSA08519", entries: 363 };
+  const badTlou = { id: "pool-cusa14006", title: "dead ısland 2", version: 2, auto: true, titleId: "CUSA14006", entries: 409 };
+  const { env, stored } = planEnv({
+    packs: [rdrMain, badRdr, badTlou],
+    titleRows: [{ title_id: "CUSA08519", lines: 557 }, { title_id: "CUSA14006", lines: 472 }],
+    variantRows: [
+      { title_id: "CUSA08519", game: "Red Dead Redemption 2", lines: 522 },
+      { title_id: "CUSA08519", game: "red de", lines: 9 },
+      { title_id: "CUSA08519", game: "Grand Theft Auto VI", lines: 6 },
+      { title_id: "CUSA14006", game: "The Last of Us™ Part II", lines: 456 },
+      { title_id: "CUSA14006", game: "Grand Theft Auto VI", lines: 6 },
+      { title_id: "CUSA14006", game: "dead ısland 2", lines: 1 },
+    ],
+  });
+  await runAutopack(env, new Date("2026-12-12T03:02:00Z"));
+  const state = JSON.parse(stored.get("auto/state.json"));
+  // The Last of Us Part II'nin resmi Türkçesi var: paketi listeden çıkar, iş açılmaz.
+  assert.deepEqual(JSON.parse(stored.get("index.json")).packs.map((p) => p.id), ["red-dead-redemption-2", "pool-cusa08519"]);
+  const rdr = state.queue.find((q) => q.titleId === "CUSA08519");
+  assert.equal(rdr.game, "Red Dead Redemption 2");
+  assert.equal(rdr.retitle, true, "the listed 'red de' title is rewritten first, without translation");
+  assert.equal(state.queue.some((q) => q.titleId === "CUSA14006"), false);
 });
 
 test("named official-Turkish game gets no pack and its rows stay out of the general pack", async () => {

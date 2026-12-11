@@ -174,7 +174,8 @@ class PerdeScreenshots {
     @Test fun paketRafi() = shoot("paket-rafi", PhoneTab.SETTINGS) {
         com.couchsubs.mobile.ui.ScreenScaffold(top = { com.couchsubs.mobile.ui.TopBar("Oyun paketleri", onBack = {}) }) {
             com.couchsubs.mobile.ui.CoverShelf("Kurulu paketler") {
-                listOf("Grand Theft Auto V", "Red Dead Redemption 2", "Mafia: The Old Country", "Death Stranding 2").forEachIndexed { index, title ->
+                listOf("Call of Duty: Modern Warfare (2019)", "Marvel's Spider-Man: Miles Morales", "Red Dead Redemption 2", "Dead Island 2",
+                    "Grand Theft Auto V", "Mafia: The Old Country").forEachIndexed { index, title ->
                     androidx.compose.foundation.layout.Column {
                         com.couchsubs.mobile.ui.GameCover(title, if (index == 0) "Oynanıyor" else "Kurulu", selected = index == 0)
                         androidx.compose.material3.Text("12 bin satır", color = Tokens.Color.secondary, style = Tokens.Type.captionNumeric)
