@@ -65,6 +65,13 @@ public sealed class DimTone(int black, int white, int high, int low, int minWhit
         return was ? null : $"ekran yazısı: görüntü soluk (en koyu %1 {lo}, en açık binde 5 {hi}; Xbox'ta konsolun HDR görüntüsü olabilir), ekran yazısı aranırken parlaklık açılıyor";
     }
 
+    /// <summary>
+    /// Karede gerçek siyah var mı (en koyu yüzde bir low'un altında). Siyah panelde soluk yazı kuralı (#1774,
+    /// ScreenTextDetector.DimText) yalnız gerçek siyahı olan karede (ya da açılmış soluk görüntüde) uygulanır: sıkışık
+    /// aralıklı yayında (#1385) bütün kare soluk yazı gibi görünürdü. Mac ve Android ile aynı.
+    /// </summary>
+    public bool HasBlack(int[] histogram, int total) => total > 0 && Percentile(histogram, total, 0.01) < low;
+
     public void Reset()
     {
         count = 0;

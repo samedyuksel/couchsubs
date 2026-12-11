@@ -66,6 +66,13 @@ public struct DimTone {
         return was ? nil : "ekran yazısı: görüntü soluk (en koyu %1 \(lo), en açık binde 5 \(hi); Xbox'ta konsolun HDR görüntüsü olabilir), ekran yazısı aranırken parlaklık açılıyor"
     }
 
+    /// Karede gerçek siyah var mı (en koyu yüzde bir `low`un altında). Siyah panelde soluk yazı kuralı (#1774,
+    /// `ScreenTextDetector.dimText`) yalnız gerçek siyahı olan karede (ya da açılmış soluk görüntüde) uygulanır: sıkışık
+    /// aralıklı yayında (#1385) bütün kare soluk yazı gibi görünürdü.
+    public func hasBlack(_ histogram: [Int], total: Int) -> Bool {
+        total > 0 && Self.percentile(histogram, total: total, share: 0.01) < low
+    }
+
     public mutating func reset() {
         count = 0
         lo = 255

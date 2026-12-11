@@ -87,6 +87,13 @@ class DimTone(
             "görüntüsü olabilir), ekran yazısı aranırken parlaklık açılıyor"
     }
 
+    /**
+     * Karede gerçek siyah var mı (en koyu yüzde bir [low]'un altında). Siyah panelde soluk yazı kuralı (#1774,
+     * [ScreenTextDetector.dimText]) yalnız gerçek siyahı olan karede (ya da açılmış soluk görüntüde) uygulanır: sıkışık
+     * aralıklı yayında (#1385) bütün kare soluk yazı gibi görünürdü. Mac/iPhone ve Windows ile aynı.
+     */
+    fun hasBlack(histogram: IntArray, total: Int): Boolean = total > 0 && percentile(histogram, total, 0.01) < low
+
     fun reset() {
         run = 0
         lo = 255

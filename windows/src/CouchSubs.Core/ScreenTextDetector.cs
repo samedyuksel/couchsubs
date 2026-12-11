@@ -72,6 +72,8 @@ public sealed class ScreenTextDetector
         // Zemin (koyu) örneklerinin toplamları: panel zemini kanıtı için.
         public long DarkSum, DarkSquares;
         public int DarkCount;
+        /// <summary>Koyu nokta maskesi (<see cref="InkDark"/> ve altı) en son ne zaman değişti (kâğıt zeminli karo).</summary>
+        public long InkSince;
     }
 
     /// <summary>Arayüz kanıtı: zemin örneklerinin parlaklık sapması en çok bu kadar (düz ya da yarı saydam düz panel).</summary>
@@ -86,6 +88,10 @@ public sealed class ScreenTextDetector
     private readonly ulong[] lastMasks = new ulong[Columns * Rows * Words];
     private readonly ulong[] rejectedMasks = new ulong[Columns * Rows * Words];
     private readonly ulong[] sampleMask = new ulong[Words];
+    // Koyu nokta maskeleri (kâğıt zeminli karonun yazısı değişti mi; açık nokta maskesi orada boş kalır, #1774).
+    private readonly ulong[] lastInkMasks = new ulong[Columns * Rows * Words];
+    private readonly ulong[] rejectedInkMasks = new ulong[Columns * Rows * Words];
+    private readonly ulong[] sampleInkMask = new ulong[Words];
     /// <summary>Örnek noktaları ve histogramı (her örnekte yeniden kullanılır; <see cref="ReadPoints(Frame, byte[], int[])"/>).</summary>
     private readonly byte[] points = new byte[Columns * Rows * Samples * Samples];
     private readonly int[] histogram = new int[256];
@@ -217,24 +223,37 @@ public sealed class ScreenTextDetector
             var before = Current();
             var anywhere = new bool[tiles.Length];
             var candidate = new bool[tiles.Length];
+            var paperAnywhere = new bool[tiles.Length];
+            var paper = new bool[tiles.Length];
+            var dimOnly = new bool[tiles.Length];
+            var surface = new bool[tiles.Length];
+            var toneOf = new double[tiles.Length];
             // Soluk görüntü (#1385, DimTone): karenin parlaklık dağılımına bakılır; soluksa noktalar açılarak ölçülür.
             ReadPoints(frame, points, histogram);
             if (tone.Observe(histogram, points.Length) is { } toneLine) notes.Add(toneLine);
             var table = tone.Table;
+            // Soluk yazı kuralı yalnız gerçek siyahı olan (ya da açılmış) karede (DimTone.HasBlack).
+            var dimAllowed = table is not null || tone.HasBlack(histogram, points.Length);
             for (var row = 0; row < Rows; row++)
                 for (var column = 0; column < Columns; column++)
                 {
                     var index = row * Columns + column;
-                    var (bright, dark, deviation, darkSum, darkSquares, mean) = Measure(points, column, row, sampleMask, table);
+                    var m = Measure(points, column, row, sampleMask, sampleInkMask, table);
+                    var (bright, dark) = (m.Bright, m.Dark);
                     ref var tile = ref tiles[index];
-                    tile.Mean = mean;
-                    (tile.DarkSum, tile.DarkSquares, tile.DarkCount) = (darkSum, darkSquares, dark);
+                    tile.Mean = m.Mean;
+                    (tile.DarkSum, tile.DarkSquares, tile.DarkCount) = (m.DarkSum, m.DarkSquares, dark);
                     var previous = lastMasks.AsSpan(index * Words, Words);
-                    tile.Quiet = deviation < QuietDeviation;
+                    var previousInk = lastInkMasks.AsSpan(index * Words, Words);
+                    tile.Quiet = m.Deviation < QuietDeviation;
                     if (!tile.HasLast || Distance(previous, sampleMask) > MaskChange) (tile.StableSince, tile.IsHud) = (now, false);
+                    if (!tile.HasLast || Distance(previousInk, sampleInkMask) > MaskChange) tile.InkSince = now;
+                    var paperLike = PaperText(m);
+                    if (tile.IsRejected && (Distance(rejectedMasks.AsSpan(index * Words, Words), sampleMask) > MaskChange
+                        || (paperLike && Distance(rejectedInkMasks.AsSpan(index * Words, Words), sampleInkMask) > MaskChange))) tile.IsRejected = false;
                     sampleMask.CopyTo(previous);
+                    sampleInkMask.CopyTo(previousInk);
                     tile.HasLast = true;
-                    if (tile.IsRejected && Distance(rejectedMasks.AsSpan(index * Words, Words), sampleMask) > MaskChange) tile.IsRejected = false;
                     // Menüde açık zeminde koyu yazı da (seçili menü satırı: açık degrade şerit, koyu "Map"; #1267). Seçili satır
                     // aday olmuyor, alan onu dışarıda bırakıyordu: "Map" seçim kayana dek çevrilmiyordu. Menü dışında açık sahne
                     // (gökyüzü, kar) yazı sanılmasın diye yalnız menüde (Mac ile aynı).
@@ -242,15 +261,35 @@ public sealed class ScreenTextDetector
                     // doğrudan açık, desenli haritanın üstünde beyaz harf + koyu kontur; yarı saydam kartın haritaya binen
                     // yarısı da yalnız orta tonda. Tuş listesinden yalnız hazır alana düşen "RECENTER" çevriliyor, kartın
                     // yazısı kartın ortasında kesiliyordu (Mac ile aynı).
-                    var textLike = (bright is >= BrightMin and <= BrightMax && dark >= DarkMin)
+                    // Siyah düz panelde soluk, ince yazı da (#1774, Lies of P: gri serif yazının noktaları 110-200, çoğu
+                    // Bright'ın altında; silah özellikleri, eşya açıklaması ve tuş çubuğu hiç aday olmuyordu). Menüde orta
+                    // tonlu düz kâğıt zeminde koyu yazı da (PaperText, aşağıda: eğitim kartı "Use Belt"). Mac ile aynı.
+                    var lightOnDark = bright is >= BrightMin and <= BrightMax && dark >= DarkMin;
+                    var dim = dimAllowed && DimText(m);
+                    var textLike = lightOnDark
+                        || dim
                         || (menu && dark is >= BrightMin and <= BrightMax && bright >= DarkMin)
                         || (menu && Outlined(bright, dark));
-                    anywhere[index] = textLike && now - tile.StableSince >= StableMs && !tile.IsRejected && !Excluded(column, row, excluded);
-                    candidate[index] = anywhere[index] && (subtitle is not { } area || !Excluded(column, row, [area]));
+                    var allowed = now - tile.StableSince >= StableMs && !tile.IsRejected && !Excluded(column, row, excluded);
+                    var outsideSubtitle = subtitle is not { } area || !Excluded(column, row, [area]);
+                    anywhere[index] = textLike && allowed;
+                    candidate[index] = anywhere[index] && outsideSubtitle;
+                    dimOnly[index] = !lightOnDark && dim;
+                    paperAnywhere[index] = !textLike && paperLike && allowed && now - tile.InkSince >= StableMs;
+                    paper[index] = paperAnywhere[index] && outsideSubtitle;
+                    surface[index] = PaperSurface(m);
+                    toneOf[index] = m.Mean;
                 }
-            var inMenu = IsMenu(Components(candidate), candidate, now);
+            // Kâğıt zeminli kart (#1774, Lies of P eğitim kartı: kâğıt ~125, koyu serif yazı ~40, arka plan kararır): kart
+            // (PaperCards) tek başına menü kanıtıdır; menüde kâğıt karoları aday olur. Menü dışında kâğıt yazı aday olmaz.
+            // Kart yalnız gerçek siyahı olan karede aranır (kararmış arka plan; sıkışık aralıklı yayında gökyüzü kart sanılıyordu).
+            // Soluk yazı karoları (DimText) menü kanıtı sayılmaz: menü kararı eskisi gibi yalnız açık yazı karolarından.
+            var cards = dimAllowed ? PaperCards(surface, paper, toneOf) : [];
+            PaperCardSeen = cards.Count > 0;
+            var classic = candidate.Select((value, index) => value && !dimOnly[index]).ToArray();
+            var inMenu = IsMenu([.. Components(classic), .. cards], classic, now, cards.Count > 0);
             // Menüde altyazı alanındaki satırlar da menünün parçasıdır (alttaki seçenekler, tuş çubuğu).
-            if (inMenu) candidate = anywhere;
+            if (inMenu) candidate = anywhere.Select((value, index) => value || paperAnywhere[index]).ToArray();
             var all = Components(candidate);
             // Menü dışında yalnız arayüz kanıtı olan bileşen alan olur: düz panel zemini ve yerinde sabitlik. Oyun dünyasındaki
             // yazı (poster, plaka, tabela) dokulu zeminde ya da kamerayla kayarak durur, çevrilmez.
@@ -284,6 +323,7 @@ public sealed class ScreenTextDetector
             foreach (var index in area.Tiles)
             {
                 lastMasks.AsSpan(index * Words, Words).CopyTo(rejectedMasks.AsSpan(index * Words, Words));
+                lastInkMasks.AsSpan(index * Words, Words).CopyTo(rejectedInkMasks.AsSpan(index * Words, Words));
                 tiles[index].IsRejected = true;
             }
             tracked.Remove(area);
@@ -353,6 +393,8 @@ public sealed class ScreenTextDetector
             Array.Clear(tiles);
             Array.Clear(lastMasks);
             Array.Clear(rejectedMasks);
+            Array.Clear(lastInkMasks);
+            Array.Clear(rejectedInkMasks);
             tracked.Clear();
             lastSample = null;
             menu = false;
@@ -428,12 +470,17 @@ public sealed class ScreenTextDetector
             }
     }
 
-    private static (int Bright, int Dark, double Deviation, long DarkSum, long DarkSquares, double Mean) Measure(byte[] points, int column, int row, ulong[] mask, int[]? table)
+    /// <summary>Bir karonun ölçümü (<see cref="Measure"/>).</summary>
+    internal readonly record struct TileMeasure(int Bright, int Dark, double Deviation, long DarkSum, long DarkSquares, double Mean,
+        int Lit, int Paper, double PaperDeviation, int Ink);
+
+    private static TileMeasure Measure(byte[] points, int column, int row, ulong[] mask, ulong[] inkMask, int[]? table)
     {
         Array.Clear(mask);
+        Array.Clear(inkMask);
         var at = (row * Columns + column) * Points;
-        int bright = 0, dark = 0;
-        long sum = 0, squares = 0, darkSum = 0, darkSquares = 0;
+        int bright = 0, dark = 0, lit = 0, paper = 0, ink = 0;
+        long sum = 0, squares = 0, darkSum = 0, darkSquares = 0, paperSum = 0, paperSquares = 0;
         for (var bit = 0; bit < Points; bit++)
         {
             int raw = points[at + bit];
@@ -451,9 +498,93 @@ public sealed class ScreenTextDetector
                 darkSum += luma;
                 darkSquares += luma * luma;
             }
+            if (luma >= DimLight) lit++;
+            if (luma <= InkDark)
+            {
+                ink++;
+                inkMask[bit >> 6] |= 1UL << (bit & 63);
+            }
+            if (luma is >= PaperLow and <= PaperHigh)
+            {
+                paper++;
+                paperSum += luma;
+                paperSquares += luma * luma;
+            }
         }
         var mean = (double)sum / Points;
-        return (bright, dark, Math.Sqrt(Math.Max(0, (double)squares / Points - mean * mean)), darkSum, darkSquares, mean);
+        var paperDeviation = 0.0;
+        if (paper > 0)
+        {
+            var paperMean = (double)paperSum / paper;
+            paperDeviation = Math.Sqrt(Math.Max(0, (double)paperSquares / paper - paperMean * paperMean));
+        }
+        return new TileMeasure(bright, dark, Math.Sqrt(Math.Max(0, (double)squares / Points - mean * mean)), darkSum, darkSquares, mean,
+            lit, paper, paperDeviation, ink);
+    }
+
+    /// <summary>
+    /// Soluk ince yazı (#1774): <see cref="DimLight"/> ve üstü en az <see cref="DimMin"/> nokta, noktaların en az dörtte üçü
+    /// koyu ve koyu noktaların ortalaması en çok <see cref="DimGround"/> (siyah düz panel). Lies of P'nin gri serif yazısı
+    /// (silah özellikleri, eşya açıklaması, tuş çubuğu) 1080p'de 14 px boyunda, noktaları 110-200: 160 eşiğiyle karoda 5-20
+    /// nokta kalıyor, aday olmuyordu. Mac ve Android ile aynı.
+    /// </summary>
+    internal const int DimLight = 110, DimMin = 8, DimDark = 432, DimGround = 45;
+    internal static bool DimText(TileMeasure m) =>
+        m.Lit is >= DimMin and <= BrightMax && m.Dark >= DimDark && m.DarkSum <= (long)DimGround * m.Dark;
+
+    /// <summary>
+    /// Kâğıt zeminde koyu yazı (#1774, yalnız menüde; kart menüyü açabilir, <see cref="PaperCards"/>): noktaların en az yarısı
+    /// orta tonlu (<see cref="PaperLow"/>..<see cref="PaperHigh"/>) ve düz (sapma en çok <see cref="PaperFlat"/>),
+    /// <see cref="InkDark"/> ve altı <see cref="InkMin"/>..288 nokta. Lies of P eğitim kartı (kâğıt ~125, yazı ~40).
+    /// </summary>
+    internal const int PaperLow = 100, PaperHigh = 200, InkDark = 70, InkMin = 12;
+    internal const double PaperFlat = 12;
+    internal static bool PaperSurface(TileMeasure m) => m.Paper >= Points / 2 && m.PaperDeviation <= PaperFlat;
+    internal static bool PaperText(TileMeasure m) => PaperSurface(m) && m.Ink is >= InkMin and <= BrightMax;
+
+    /// <summary>Son örnekte kâğıt kartı bulundu (<see cref="PaperCards"/>; testler).</summary>
+    internal bool PaperCardSeen { get; private set; }
+
+    /// <summary>Kâğıt kartında en az bu kadar yazılı kâğıt karosu.</summary>
+    internal const int PaperCardTiles = 8;
+    /// <summary>Kartın en küçük boyu (karo) ve kâğıt karolarının kart dikdörtgenindeki en az payı (resim yeri boş kalabilir).</summary>
+    internal const int PaperCardColumns = 6, PaperCardRows = 4;
+    internal const double PaperCardFill = 0.5;
+    /// <summary>Kartın çevresindeki karoların en az bu kadarı kâğıttan en az <see cref="PaperCardContrast"/> koyu.</summary>
+    internal const double PaperCardRing = 0.7, PaperCardContrast = 30;
+
+    /// <summary>
+    /// Kâğıt kartları (#1774): düz kâğıt karolarının bileşeni ekranın kenarına değmez, en az
+    /// <see cref="PaperCardColumns"/>×<see cref="PaperCardRows"/> karo, dikdörtgeninin en az <see cref="PaperCardFill"/>'i
+    /// kâğıt, içinde en az <see cref="PaperCardTiles"/> yazılı kâğıt karosu var ve çevresi kâğıttan belirgin koyu. Gökyüzü ve
+    /// duvar ilanı bu şartları karşılamaz. Dönen bileşenin karoları kartın yazılı karolarıdır. Mac ve Android ile aynı.
+    /// </summary>
+    internal static List<(Cells Cells, List<int> Tiles)> PaperCards(bool[] surface, bool[] text, double[] tone)
+    {
+        var result = new List<(Cells, List<int>)>();
+        foreach (var (c, members) in Components(surface))
+        {
+            if (c.Left < 1 || c.Top < 1 || c.Right > Columns - 2 || c.Bottom > Rows - 2
+                || c.Right - c.Left + 1 < PaperCardColumns || c.Bottom - c.Top + 1 < PaperCardRows
+                || members.Count < PaperCardFill * c.Area) continue;
+            var written = new List<int>();
+            for (var row = c.Top; row <= c.Bottom; row++)
+                for (var column = c.Left; column <= c.Right; column++)
+                    if (text[row * Columns + column]) written.Add(row * Columns + column);
+            if (written.Count < PaperCardTiles) continue;
+            var paper = members.Average(index => tone[index]);
+            int ring = 0, darker = 0;
+            for (var row = c.Top - 1; row <= c.Bottom + 1; row++)
+                for (var column = c.Left - 1; column <= c.Right + 1; column++)
+                {
+                    if (row != c.Top - 1 && row != c.Bottom + 1 && column != c.Left - 1 && column != c.Right + 1) continue;
+                    ring++;
+                    if (tone[row * Columns + column] <= paper - PaperCardContrast) darker++;
+                }
+            if (darker < PaperCardRing * ring) continue;
+            result.Add((c, written));
+        }
+        return result;
     }
 
     /// <summary>Açık telefonun çevresinde bırakılan pay (karenin oranı).</summary>
@@ -633,7 +764,7 @@ public sealed class ScreenTextDetector
     /// <summary>Menü durumu <see cref="MenuLifeMs"/> dolduğu için bitti (<see cref="IsMenu"/>); <see cref="Update"/> bir kez kullanır.</summary>
     private bool menuExpired;
 
-    private bool IsMenu(List<(Cells Cells, List<int> Tiles)> all, bool[] candidate, long now)
+    private bool IsMenu(List<(Cells Cells, List<int> Tiles)> all, bool[] candidate, long now, bool card = false)
     {
         // Konuşma satırı az önce okundu: menü yok (#1240).
         if (dialogueAt is { } spoken && now - spoken <= DialogueMs)
@@ -666,7 +797,8 @@ public sealed class ScreenTextDetector
             if (components.Count > 0) menuAnchors = components.SelectMany(item => item.Tiles).ToHashSet();
             return true;
         }
-        if (components.Count < MenuComponents || quietShare < MenuQuietShare) return false;
+        // Kâğıt kartı (#1774) tek başına menü kanıtıdır (eğitim kartı: arka plan kararır, kart ortada).
+        if ((components.Count < MenuComponents && !card) || quietShare < MenuQuietShare) return false;
         if (menu && components.Any(item => item.Tiles.Count(menuAnchors.Contains) >= KeepOverlap * item.Tiles.Count))
         {
             // Menüde bir şey değişmeden (gezinme, seçim) MenuLifeMs geçti: menü sayılmaz, altyazı yeniden gösterilir. Aynı

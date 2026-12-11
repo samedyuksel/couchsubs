@@ -55,6 +55,43 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
          * ton (açık harita, yarı saydam kartın haritaya binen yanı). Yalnız menüde (açık sahne yazı sanılmasın).
          */
         fun outlined(bright: Int, dark: Int): Boolean = bright in MIN_BRIGHT..MAX_BRIGHT && dark in MIN_BRIGHT..MAX_BRIGHT
+
+        /**
+         * Soluk ince yazı (#1774): [DIM_LIGHT] ve üstü en az [DIM_MIN] nokta, noktaların en az dörtte üçü koyu ve koyu
+         * noktaların ortalaması en çok [DIM_GROUND] (siyah düz panel). Lies of P'nin gri serif yazısı (silah özellikleri,
+         * eşya açıklaması, tuş çubuğu) 1080p'de 14 px boyunda, noktaları 110-200: 160 eşiğiyle karoda 5-20 nokta kalıyor,
+         * aday olmuyordu. Mac/iPhone ve Windows ile aynı.
+         */
+        const val DIM_LIGHT = 110
+        const val DIM_MIN = 8
+        const val DIM_DARK = 432
+        const val DIM_GROUND = 45
+        fun dimText(lit: Int, dark: Int, darkSum: Long): Boolean =
+            lit in DIM_MIN..MAX_BRIGHT && dark >= DIM_DARK && darkSum <= DIM_GROUND.toLong() * dark
+
+        /**
+         * Kâğıt zeminde koyu yazı (#1774, yalnız menüde; kart menüyü açabilir, [paperCards]): noktaların en az yarısı orta
+         * tonlu ([PAPER_LOW]..[PAPER_HIGH]) ve düz (sapma en çok [PAPER_FLAT]), [INK_DARK] ve altı [INK_MIN]..288 nokta. Lies
+         * of P eğitim kartı (kâğıt ~125, yazı ~40). Mac/iPhone ve Windows ile aynı.
+         */
+        const val PAPER_LOW = 100
+        const val PAPER_HIGH = 200
+        const val PAPER_FLAT = 12.0
+        const val INK_DARK = 70
+        const val INK_MIN = 12
+        fun paperSurface(paper: Int, paperDeviation: Float): Boolean = paper >= POINTS * POINTS / 2 && paperDeviation <= PAPER_FLAT
+        fun paperText(paper: Int, paperDeviation: Float, ink: Int): Boolean =
+            paperSurface(paper, paperDeviation) && ink in INK_MIN..MAX_BRIGHT
+
+        /** Kâğıt kartında en az bu kadar yazılı kâğıt karosu. */
+        const val PAPER_CARD_TILES = 8
+        /** Kartın en küçük boyu (karo) ve kâğıt karolarının kart dikdörtgenindeki en az payı (resim yeri boş kalabilir). */
+        const val PAPER_CARD_COLUMNS = 6
+        const val PAPER_CARD_ROWS = 4
+        const val PAPER_CARD_FILL = 0.5
+        /** Kartın çevresindeki karoların en az bu kadarı kâğıttan en az [PAPER_CARD_CONTRAST] koyu (kararmış arka plan). */
+        const val PAPER_CARD_RING = 0.7
+        const val PAPER_CARD_CONTRAST = 30.0
         /** Karo değişti sayılan en küçük fark (576 noktanın; 12×12'deki 6'nın dört katı). */
         const val HAMMING = 24
         const val STABLE_MS = 300L
@@ -245,6 +282,11 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val darkSum: LongArray = LongArray(0), val darkSquares: LongArray = LongArray(0),
         val brightSum: LongArray = LongArray(0), val brightSquares: LongArray = LongArray(0),
         val mean: FloatArray = FloatArray(0),
+        /** #1774: [DIM_LIGHT] ve üstü noktalar, kâğıt tonlu noktalar ve sapmaları, koyu (mürekkep) noktalar ve maskeleri. */
+        val lit: IntArray = IntArray(0), val paper: IntArray = IntArray(0), val paperDeviation: FloatArray = FloatArray(0),
+        val ink: IntArray = IntArray(0), val inkMasks: LongArray = LongArray(0),
+        /** Soluk yazı kuralı bu karede uygulanır mı: gerçek siyah var ya da görüntü açılmış ([DimTone.hasBlack]). */
+        val dimAllowed: Boolean = false,
     )
 
     private class Tile {
@@ -254,6 +296,10 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         var rejected: LongArray? = null
         /** Karo okununca tuş ipucu ya da görev/HUD yazısı çıktı ([markHud]): menü için sayılmaz. */
         var hud = false
+        /** Koyu nokta maskesi: kâğıt zeminli karonun yazısı değişti mi (açık nokta maskesi orada boş kalır, #1774). */
+        val lastInk = LongArray(WORDS)
+        var inkSince = 0L
+        var rejectedInk: LongArray? = null
     }
 
     private class Auto(val id: String, var region: CropRegion, var seen: Long, val tiles: MutableSet<Int>, var menu: Boolean = false)
@@ -321,6 +367,10 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     val inMapLayout: Boolean
         get() = synchronized(lock) { mapPanelSeen != null }
 
+    /** Son örnekte kâğıt kartı bulundu ([paperCards]; testler). */
+    internal var paperCardSeen = false
+        private set
+
     /** Tanı (yalnız testler): her örneğin bileşenleri. */
     internal var debug: ((String) -> Unit)? = null
 
@@ -381,7 +431,14 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val brightSum = LongArray(TILES)
         val brightSquares = LongArray(TILES)
         val means = FloatArray(TILES)
-        if (width <= 0 || height <= 0) return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means)
+        val lit = IntArray(TILES)
+        val paper = IntArray(TILES)
+        val paperDeviation = FloatArray(TILES)
+        val ink = IntArray(TILES)
+        val inkMasks = LongArray(TILES * WORDS)
+        if (width <= 0 || height <= 0) {
+            return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means, lit, paper, paperDeviation, ink, inkMasks)
+        }
         val xs = IntArray(COLUMNS * POINTS) { ((it + 0.5) * width / (COLUMNS * POINTS)).toInt().coerceIn(0, width - 1) }
         val ys = IntArray(ROWS * POINTS) { ((it + 0.5) * height / (ROWS * POINTS)).toInt().coerceIn(0, height - 1) }
         val across = COLUMNS * POINTS
@@ -398,11 +455,14 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         tone.observe(histogram, points.size)?.let { line -> synchronized(lock) { notes.add(line) } }
         val table = tone.table
         dim = table != null
+        val dimAllowed = table != null || tone.hasBlack(histogram, points.size)
         for (row in 0 until ROWS) for (column in 0 until COLUMNS) {
             val tile = row * COLUMNS + column
             var bit = 0
             var sum = 0L
             var squares = 0L
+            var paperSum = 0L
+            var paperSquares = 0L
             for (py in 0 until POINTS) {
                 val at = (row * POINTS + py) * across + column * POINTS
                 for (px in 0 until POINTS) {
@@ -420,6 +480,16 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
                         darkSum[tile] += value
                         darkSquares[tile] += value.toLong() * value
                     }
+                    if (value >= DIM_LIGHT) lit[tile]++
+                    if (value <= INK_DARK) {
+                        ink[tile]++
+                        inkMasks[tile * WORDS + (bit shr 6)] = inkMasks[tile * WORDS + (bit shr 6)] or (1L shl (bit and 63))
+                    }
+                    if (value in PAPER_LOW..PAPER_HIGH) {
+                        paper[tile]++
+                        paperSum += value
+                        paperSquares += value.toLong() * value
+                    }
                     bit++
                 }
             }
@@ -427,8 +497,13 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             val mean = sum / count
             deviation[tile] = kotlin.math.sqrt(maxOf(0.0, squares / count - mean * mean)).toFloat()
             means[tile] = mean.toFloat()
+            if (paper[tile] > 0) {
+                val paperMean = paperSum.toDouble() / paper[tile]
+                paperDeviation[tile] = kotlin.math.sqrt(maxOf(0.0, paperSquares.toDouble() / paper[tile] - paperMean * paperMean)).toFloat()
+            }
         }
-        return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means)
+        return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means, lit, paper, paperDeviation, ink, inkMasks,
+            dimAllowed)
     }
 
     /**
@@ -452,6 +527,11 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val candidate = BooleanArray(TILES)
         val inSubtitle = BooleanArray(TILES)
         val inverse = BooleanArray(TILES)
+        val measured = sample.lit.size == TILES
+        val dimOnly = BooleanArray(TILES)
+        val paper = BooleanArray(TILES)
+        val paperInSubtitle = BooleanArray(TILES)
+        val surface = BooleanArray(TILES)
         for (index in 0 until TILES) {
             val tile = tiles[index]
             val at = index * WORDS
@@ -459,9 +539,18 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
                 tile.stableSince = now
                 tile.hud = false
             }
+            val paperLike = measured && paperText(sample.paper[index], sample.paperDeviation[index], sample.ink[index])
+            if (measured && (!tile.hasLast || distance(sample.inkMasks, at, tile.lastInk, 0) > HAMMING)) tile.inkSince = now
+            tile.rejected?.let { rejected ->
+                val inkChanged = paperLike && tile.rejectedInk?.let { distance(sample.inkMasks, at, it, 0) > HAMMING } == true
+                if (distance(sample.masks, at, rejected, 0) > HAMMING || inkChanged) {
+                    tile.rejected = null
+                    tile.rejectedInk = null
+                }
+            }
             System.arraycopy(sample.masks, at, tile.last, 0, WORDS)
+            if (measured) System.arraycopy(sample.inkMasks, at, tile.lastInk, 0, WORDS)
             tile.hasLast = true
-            tile.rejected?.let { if (distance(sample.masks, at, it, 0) > HAMMING) tile.rejected = null }
             val bright = sample.bright[index]
             // Koyu zeminde açık yazı ya da tersi: açık zeminde koyu yazı (menüde seçili satır).
             val dark = sample.dark[index]
@@ -469,14 +558,27 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             // Menüde kontur yazı da (#1268): GTA 6 haritasının tuş listesi ("2D VIEW", "ADD MARKER") ve görev satırı doğrudan
             // açık, desenli haritanın üstünde beyaz harf + koyu kontur; yarı saydam kartın haritaya binen yarısı da yalnız orta
             // tonda (Mac/iPhone, Windows ile aynı).
-            val textLike = normal || (dark in MIN_BRIGHT..MAX_BRIGHT && bright >= MIN_DARK) || (menu && outlined(bright, dark))
-            inverse[index] = !normal
-            if (!textLike || now - tile.stableSince < STABLE_MS || tile.rejected != null) continue
+            // Siyah düz panelde soluk, ince yazı da (#1774, Lies of P; [dimText]). Menüde orta tonlu düz kâğıt zeminde koyu
+            // yazı da ([paperText], aşağıda: eğitim kartı "Use Belt"). Mac/iPhone ve Windows ile aynı.
+            val dim = measured && sample.dimAllowed && dimText(sample.lit[index], dark, sample.darkSum[index])
+            val textLike = normal || (dark in MIN_BRIGHT..MAX_BRIGHT && bright >= MIN_DARK) || dim || (menu && outlined(bright, dark))
+            inverse[index] = !normal && !dim
+            if (measured) surface[index] = paperSurface(sample.paper[index], sample.paperDeviation[index])
+            if (now - tile.stableSince < STABLE_MS || tile.rejected != null) continue
             val x = (index % COLUMNS + 0.5) / COLUMNS
             val y = (index / COLUMNS + 0.5) / ROWS
             if (excluded.any { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }) continue
-            if (subtitle != null && x >= subtitle.left && x <= subtitle.right && y >= subtitle.top && y <= subtitle.bottom) inSubtitle[index] = true
+            val atSubtitle = subtitle != null && x >= subtitle.left && x <= subtitle.right && y >= subtitle.top && y <= subtitle.bottom
+            if (!textLike) {
+                if (paperLike && now - tile.inkSince >= STABLE_MS) {
+                    paper[index] = true
+                    paperInSubtitle[index] = atSubtitle
+                }
+                continue
+            }
+            if (atSubtitle) inSubtitle[index] = true
             candidate[index] = true
+            dimOnly[index] = dim && !normal
         }
         // Açık zeminli karolar (seçili satır) büyük açık nesneleri (kumanda resmi) etiketlerle birleştirip bileşeni
         // %35'i aşırırsa o bileşen yalnız koyu zeminli karolarıyla yeniden kurulur: etiketler kaybolmaz.
@@ -499,6 +601,14 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             val normal = if (members.any { inverse[it] }) only(members) { !inverse[it] } else listOf(members)
             normal.flatMap { part -> if (regionOf(part) != null) listOf(part) else only(part, ::flat) }
         })
+        // Soluk yazı karoları ([dimText]) menü kanıtı sayılmaz: menü kararı eskisi gibi yalnız açık yazı karolarından
+        // (karanlık oyun sahnesinin HUD'u, görev yazısı menü sanılıp altyazı bekletilmesin); alan olurlar.
+        val classic = BooleanArray(TILES) { candidate[it] && !dimOnly[it] }
+        val evidenceAll = split(components(classic))
+        // Kâğıt zeminli kart (#1774, Lies of P eğitim kartı): kart ([paperCards]) tek başına menü kanıtıdır.
+        // Kart yalnız gerçek siyahı olan karede aranır (kararmış arka plan; sıkışık aralıklı yayında gökyüzü kart sanılabiliyordu).
+        val cards = if (sample.dimAllowed) paperCards(surface, BooleanArray(TILES) { paper[it] && !paperInSubtitle[it] }, sample) else emptyList()
+        paperCardSeen = cards.isNotEmpty()
         var all = split(components(candidate))
         debug?.invoke("bileşenler: " + all.map { m -> val c = m.map { it % COLUMNS }; val r = m.map { it / COLUMNS }
             "${m.size}k c${c.min()}-${c.max()} r${r.min()}-${r.max()}${if (regionOf(m) == null) " BÜYÜK" else ""}" })
@@ -506,8 +616,8 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         // Menü kanıtı altyazı alanının dışındaki bileşenlerden: iki satırlık altyazı (sakin zeminde) menü sanılıp
         // altyazıyı duraklatmasın.
         // Tuş ipucu ve görev/HUD yazısı ([markHud]) menü bileşeni sayılmaz (#1240).
-        val all0 = all.filter { members -> members.any { !inSubtitle[it] } }
-        val evidence = all0.filter { members -> !members.all { tiles[it].hud } }
+        val all0 = evidenceAll.filter { members -> members.any { !inSubtitle[it] } }
+        val evidence = all0.filter { members -> !members.all { tiles[it].hud } } + cards
         val hudDropped = evidence.size < all0.size && evidence.size < MENU_COMPONENTS
         // Konuşma satırı az önce okundu ([noteDialogue]): menü yok (#1240).
         val spoken = dialogueAt?.let { now - it <= DIALOGUE_MS } == true
@@ -522,7 +632,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             notePanel(null, 0.0)
         }
         menu = !spoken && isMenu(if (floor == null) evidence else evidence.filter { members -> members.maxOf { tiles[it].stableSince } > floor },
-            sample, candidate, now)
+            sample, classic, now, cards.isNotEmpty())
         if (menu && !wasMenu) {
             menuAnchors = evidence.flatten().toSet()
             menuEnteredAt = now
@@ -551,6 +661,11 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         // Altyazı alanındaki yazı bulucuya girmez; menü durumunda ise (altyazı duraklar) menünün oradaki etiketleri de alan olur.
         if (!menu && inSubtitle.any { it }) {
             for (index in 0 until TILES) if (inSubtitle[index]) candidate[index] = false
+            all = split(components(candidate))
+        }
+        // Menüde kâğıt zeminli yazı karoları da aday (#1774, eğitim kartı).
+        if (menu && paper.any { it }) {
+            for (index in 0 until TILES) if (paper[index]) candidate[index] = true
             all = split(components(candidate))
         }
         // Mevcut alanlar: karolarından biri hâlâ adaysa görülmüş sayılır; 700 ms görülmeyen çıkar. Menü kapanınca menü
@@ -628,6 +743,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             val y = (index / COLUMNS + 0.5) / ROWS
             if (index in auto.tiles || (x >= region.left && x <= region.right && y >= region.top && y <= region.bottom)) {
                 tiles[index].rejected = tiles[index].last.copyOf()
+                tiles[index].rejectedInk = tiles[index].lastInk.copyOf()
             }
         }
         autos.remove(auto)
@@ -706,7 +822,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
      * zeminle aranır; tanınan düzen panel yerinde durdukça sürer ([MapHold]) ve sürdükçe menü vardır. Düzen yoksa eşikler
      * eskisi gibi. [candidate]: bu örneğin aday karoları.
      */
-    private fun isMenu(components: List<List<Int>>, sample: Sample, candidate: BooleanArray, now: Long): Boolean {
+    private fun isMenu(components: List<List<Int>>, sample: Sample, candidate: BooleanArray, now: Long, card: Boolean = false): Boolean {
         val inside = BooleanArray(TILES)
         components.forEach { members -> members.forEach { inside[it] = true } }
         var outside = 0
@@ -738,9 +854,12 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             mapPanelNow = panel
             return true
         }
-        if (components.size < MENU_COMPONENTS) return false
+        // Kâğıt kartı (#1774) tek başına menü kanıtıdır (eğitim kartı: arka plan kararır, kart ortada).
+        if (components.size < MENU_COMPONENTS && !card) return false
+        if (components.isEmpty()) return false
         val settled = components.map { members -> members.maxOf { tiles[it].stableSince } }.sorted()
-        val together = (0..settled.size - MENU_COMPONENTS).any { settled[it + MENU_COMPONENTS - 1] - settled[it] <= STABLE_MS }
+        val together = if (components.size < MENU_COMPONENTS) settled.last() - settled.first() <= STABLE_MS
+            else (0..settled.size - MENU_COMPONENTS).any { settled[it + MENU_COMPONENTS - 1] - settled[it] <= STABLE_MS }
         if (!together) return false
         if (outside == 0 || calm < MENU_CALM_SHARE * outside) return false
         return true
@@ -888,6 +1007,37 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             left = ((columns.min() - 1.0) / COLUMNS).coerceIn(0.0, 1.0),
             right = ((columns.max() + 2.0) / COLUMNS).coerceIn(0.0, 1.0),
         )
+    }
+
+    /**
+     * Kâğıt kartları (#1774): düz kâğıt karolarının bileşeni ekranın kenarına değmez, en az [PAPER_CARD_COLUMNS] x
+     * [PAPER_CARD_ROWS] karo, dikdörtgeninin en az [PAPER_CARD_FILL]'i kâğıt, içinde en az [PAPER_CARD_TILES] yazılı kâğıt
+     * karosu var ve çevresi kâğıttan belirgin koyu. Gökyüzü ve duvar ilanı bu şartları karşılamaz (kenara değer ya da çevresi
+     * açık). Dönen bileşen kartın yazılı karolarıdır. Mac/iPhone ve Windows ile aynı.
+     */
+    private fun paperCards(surface: BooleanArray, text: BooleanArray, sample: Sample): List<List<Int>> {
+        if (sample.mean.size != TILES) return emptyList()
+        return components(surface).mapNotNull { members ->
+            val columns = members.map { it % COLUMNS }
+            val rows = members.map { it / COLUMNS }
+            val left = columns.min(); val right = columns.max(); val top = rows.min(); val bottom = rows.max()
+            val area = (right - left + 1) * (bottom - top + 1)
+            if (area > MAX_COVER * TILES) return@mapNotNull null
+            if (left < 1 || top < 1 || right > COLUMNS - 2 || bottom > ROWS - 2 || right - left + 1 < PAPER_CARD_COLUMNS ||
+                bottom - top + 1 < PAPER_CARD_ROWS || members.size < PAPER_CARD_FILL * area) return@mapNotNull null
+            val written = mutableListOf<Int>()
+            for (row in top..bottom) for (column in left..right) if (text[row * COLUMNS + column]) written.add(row * COLUMNS + column)
+            if (written.size < PAPER_CARD_TILES) return@mapNotNull null
+            val tone = members.sumOf { sample.mean[it].toDouble() } / members.size
+            var ring = 0
+            var darker = 0
+            for (row in top - 1..bottom + 1) for (column in left - 1..right + 1) {
+                if (row != top - 1 && row != bottom + 1 && column != left - 1 && column != right + 1) continue
+                ring++
+                if (sample.mean[row * COLUMNS + column] <= tone - PAPER_CARD_CONTRAST) darker++
+            }
+            if (darker < PAPER_CARD_RING * ring) null else written
+        }
     }
 
     /** Aday karoların bileşenleri: 4-komşuluk, ayrıca aynı satırda arada en çok bir boş karo. */

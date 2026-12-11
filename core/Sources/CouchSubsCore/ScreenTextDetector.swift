@@ -55,6 +55,10 @@ public final class ScreenTextDetector: @unchecked Sendable {
         var stableSince = 0
         var rejected = Mask()
         var isRejected = false
+        /// Koyu nokta maskesi (`inkDark` ve altı): kâğıt zeminli karonun yazısı değişti mi (açık nokta maskesi boş kalır).
+        var lastInk = Mask()
+        var inkSince = 0
+        var rejectedInk = Mask()
         /// Karo okununca tuş ipucu ya da görev/HUD yazısı çıktı (`markHud`): menü için sayılmaz.
         var isHud = false
         var quiet = false
@@ -115,6 +119,9 @@ public final class ScreenTextDetector: @unchecked Sendable {
     /// Tanınmış harita düzeni; tek karelik ıskada düşmez (`MapHold`).
     private var mapHold = MapHold()
 
+    /// Son örnekte kâğıt kartı bulundu (`paperCards`; testler).
+    private(set) var paperCardSeen = false
+
     public init() {}
 
     /// Son örnekte harita düzeni (#1365) tanındı ya da tanınmış düzen sürüyor (`MapHold`).
@@ -161,28 +168,39 @@ public final class ScreenTextDetector: @unchecked Sendable {
         }
         // Soluk görüntü (#1385, `DimTone`): karenin parlaklık dağılımına bakılır; soluksa noktalar açılarak ölçülür.
         let (lumas, histogram) = Self.lumas(pixels)
-        let table: [Int]? = lock.withLock {
+        let (table, black): ([Int]?, Bool) = lock.withLock {
             if let line = tone.observe(histogram, total: lumas.count) { notes.append(line) }
-            return tone.table
+            return (tone.table, tone.hasBlack(histogram, total: lumas.count))
         }
+        // Soluk yazı kuralı yalnız gerçek siyahı olan (ya da açılmış) karede (`DimTone.hasBlack`).
+        let dimAllowed = black || table != nil
         let measured = Self.measure(lumas, width: pixels.width, table: table)
         return lock.withLock {
             if let last = lastSample, now - last < Self.sampleIntervalMs { return false }
             lastSample = now
             let before = current()
             var candidate = [Bool](repeating: false, count: tiles.count)
+            var paper = [Bool](repeating: false, count: tiles.count)
+            var dimOnly = [Bool](repeating: false, count: tiles.count)
+            var surface = [Bool](repeating: false, count: tiles.count)
+            var tone = [Double](repeating: 0, count: tiles.count)
             for row in 0..<Self.rows {
                 for column in 0..<Self.columns {
                     let index = row * Self.columns + column
-                    let (mask, bright, dark, deviation, darkSum, darkSquares, mean) = measured[index]
+                    let m = measured[index]
+                    let (mask, bright, dark) = (m.mask, m.bright, m.dark)
                     var tile = tiles[index]
-                    tile.quiet = deviation < Self.quietDeviation
-                    tile.mean = mean
-                    (tile.darkSum, tile.darkSquares, tile.darkCount) = (darkSum, darkSquares, dark)
+                    tile.quiet = m.deviation < Self.quietDeviation
+                    tile.mean = m.mean
+                    (tile.darkSum, tile.darkSquares, tile.darkCount) = (m.darkSum, m.darkSquares, dark)
                     if !tile.hasLast || tile.last.distance(mask) > Self.maskChange { tile.stableSince = now; tile.isHud = false }
+                    if !tile.hasLast || tile.lastInk.distance(m.inkMask) > Self.maskChange { tile.inkSince = now }
+                    let paperLike = Self.paperText(m)
+                    if tile.isRejected && (tile.rejected.distance(mask) > Self.maskChange
+                        || (paperLike && tile.rejectedInk.distance(m.inkMask) > Self.maskChange)) { tile.isRejected = false }
                     tile.last = mask
+                    tile.lastInk = m.inkMask
                     tile.hasLast = true
-                    if tile.isRejected && tile.rejected.distance(mask) > Self.maskChange { tile.isRejected = false }
                     tiles[index] = tile
                     // Koyu/yarı saydam zeminde açık yazı (576 noktada: 24..288 parlak, en az 144 koyu).
                     // Menüde açık zeminde koyu yazı da (seçili menü satırı: açık degrade şerit, koyu "Map"; #1267). Seçili
@@ -192,17 +210,42 @@ public final class ScreenTextDetector: @unchecked Sendable {
                     // doğrudan açık, desenli haritanın üstünde beyaz harf + koyu kontur; yarı saydam kartın haritaya binen
                     // yarısı da yalnız orta tonda. Karoda ne yeterince koyu zemin ne açık zemin var; tuş listesinden yalnız
                     // hazır alana düşen "RECENTER" çevriliyor, kartın yazısı kartın ortasında kesiliyordu (kesik okuma).
-                    let textLike = ((24...288).contains(bright) && dark >= 144)
+                    // Siyah düz panelde soluk, ince yazı da (#1774, Lies of P: gri serif yazının noktaları 110-200, çoğu
+                    // `bright`ın altında; silah özellikleri, eşya açıklaması ve tuş çubuğu hiç aday olmuyordu). Menüde orta
+                    // tonlu düz kâğıt zeminde koyu yazı da (`paperText`, aşağıda: eğitim kartı "Use Belt").
+                    let lightOnDark = (24...288).contains(bright) && dark >= 144
+                    let dim = dimAllowed && Self.dimText(m)
+                    let textLike = lightOnDark
+                        || dim
                         || (menu && (24...288).contains(dark) && bright >= 144)
                         || (menu && Self.outlined(bright: bright, dark: dark))
-                    candidate[index] = textLike && now - tile.stableSince >= Self.stableMs && !tile.isRejected
+                    let allowed = now - tile.stableSince >= Self.stableMs && !tile.isRejected
                         // Menü durumunda altyazı alanı dışlanmaz (menü satırları orada da olabilir).
                         && (menu || !Self.excluded(column, row, excluded))
                         && !Self.excluded(column, row, blocked)
+                    candidate[index] = textLike && allowed
+                    dimOnly[index] = !lightOnDark && dim
+                    paper[index] = !textLike && paperLike && allowed && now - tile.inkSince >= Self.stableMs
+                    surface[index] = Self.paperSurface(m)
+                    tone[index] = m.mean
                 }
             }
-            let all = Self.components(candidate)
-            let inMenu = isMenu(all, candidate: candidate, now: now)
+            var all = Self.components(candidate)
+            // Kâğıt zeminli kart (#1774, Lies of P eğitim kartı: kâğıt ~125, koyu serif yazı ~40, arka plan kararır): yazısı
+            // ne açık ne koyu zemin şartını karşılar. Kart (`paperCards`) tek başına menü kanıtıdır; menüde kâğıt
+            // karoları aday olur. Menü dışında kâğıt yazı aday olmaz (gökyüzü, duvar ilanı). Kart yalnız gerçek siyahı olan
+            // karede aranır (kararmış arka plan; sıkışık aralıklı yayında gökyüzü kart sanılabiliyordu).
+            let cards = dimAllowed ? Self.paperCards(surface: surface, text: paper, tone: tone) : []
+            paperCardSeen = !cards.isEmpty
+            // Soluk yazı karoları (`dimText`) menü kanıtı sayılmaz: menü kararı eskisi gibi yalnız açık yazı karolarından
+            // (karanlık oyun sahnesinin HUD'u, görev yazısı menü sanılıp altyazı bekletilmesin); menüde ve menü dışında
+            // alan olurlar.
+            let classic = zip(candidate, dimOnly).map { $0 && !$1 }
+            let inMenu = isMenu(Self.components(classic) + cards, candidate: classic, now: now, card: !cards.isEmpty)
+            if inMenu, paper.contains(true) {
+                candidate = zip(candidate, paper).map { $0 || $1 }
+                all = Self.components(candidate)
+            }
             // Menü dışında tek karoluk bileşen (kısa etiket, simge) alan olmaz.
             // Menü dışında yalnız arayüz kanıtı olan bileşen alan olur: düz panel zemini ve yerinde sabitlik. Oyun dünyasındaki
             // yazı (poster, plaka, tabela) dokulu zeminde ya da kamerayla kayarak durur, çevrilmez (Windows ile aynı).
@@ -222,6 +265,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
             guard let index = tracked.firstIndex(where: { $0.id == id }) else { return }
             for tile in tracked[index].tiles {
                 tiles[tile].rejected = tiles[tile].last
+                tiles[tile].rejectedInk = tiles[tile].lastInk
                 tiles[tile].isRejected = true
             }
             tracked.remove(at: index)
@@ -306,13 +350,30 @@ public final class ScreenTextDetector: @unchecked Sendable {
         return (lumas, histogram)
     }
 
-    private static func measure(_ lumas: [UInt8], width: Int, table: [Int]?) -> [(Mask, Int, Int, Double, Int, Int, Double)] {
-        var result = [(Mask, Int, Int, Double, Int, Int, Double)](repeating: (Mask(), 0, 0, 0, 0, 0, 0), count: columns * rows)
+    /// Bir karonun ölçümü (`measure`).
+    struct Measure {
+        var mask = Mask()
+        var inkMask = Mask()
+        var bright = 0, dark = 0
+        var deviation = 0.0
+        var darkSum = 0, darkSquares = 0
+        var mean = 0.0
+        /// `dimLight` ve üstü noktalar (soluk ince yazı, #1774).
+        var lit = 0
+        /// `paperLow`..`paperHigh` arası noktalar ve parlaklık sapmaları (orta tonlu düz kâğıt zemin, #1774).
+        var paper = 0
+        var paperDeviation = 0.0
+        /// `inkDark` ve altı noktalar (kâğıt üstündeki koyu yazı).
+        var ink = 0
+    }
+
+    private static func measure(_ lumas: [UInt8], width: Int, table: [Int]?) -> [Measure] {
+        var result = [Measure](repeating: Measure(), count: columns * rows)
         lumas.withUnsafeBufferPointer { points in
             for row in 0..<rows {
                 for column in 0..<columns {
-                    var mask = Mask()
-                    var bright = 0, dark = 0, bit = 0, sum = 0, squares = 0, darkSum = 0, darkSquares = 0
+                    var m = Measure()
+                    var bit = 0, sum = 0, squares = 0, paperSum = 0, paperSquares = 0
                     for sy in 0..<samples {
                         let line = (row * samples + sy) * width
                         for sx in 0..<samples {
@@ -321,24 +382,103 @@ public final class ScreenTextDetector: @unchecked Sendable {
                             sum += luma
                             squares += luma * luma
                             if luma >= Self.bright {
-                                bright += 1
-                                mask.words[bit / 64] |= 1 << UInt64(bit % 64)
+                                m.bright += 1
+                                m.mask.words[bit / 64] |= 1 << UInt64(bit % 64)
                             } else if luma <= Self.dark {
-                                dark += 1
-                                darkSum += luma
-                                darkSquares += luma * luma
+                                m.dark += 1
+                                m.darkSum += luma
+                                m.darkSquares += luma * luma
+                            }
+                            if luma >= Self.dimLight { m.lit += 1 }
+                            if luma <= Self.inkDark {
+                                m.ink += 1
+                                m.inkMask.words[bit / 64] |= 1 << UInt64(bit % 64)
+                            }
+                            if luma >= Self.paperLow && luma <= Self.paperHigh {
+                                m.paper += 1
+                                paperSum += luma
+                                paperSquares += luma * luma
                             }
                             bit += 1
                         }
                     }
                     let count = Double(samples * samples)
-                    let mean = Double(sum) / count
-                    let deviation = max(0, Double(squares) / count - mean * mean).squareRoot()
-                    result[row * columns + column] = (mask, bright, dark, deviation, darkSum, darkSquares, mean)
+                    m.mean = Double(sum) / count
+                    m.deviation = max(0, Double(squares) / count - m.mean * m.mean).squareRoot()
+                    if m.paper > 0 {
+                        let paperMean = Double(paperSum) / Double(m.paper)
+                        m.paperDeviation = max(0, Double(paperSquares) / Double(m.paper) - paperMean * paperMean).squareRoot()
+                    }
+                    result[row * columns + column] = m
                 }
             }
         }
         return result
+    }
+
+    /// Soluk ince yazı (#1774): `dimLight` ve üstü en az `dimMin` nokta, noktaların en az dörtte üçü koyu ve koyu
+    /// noktaların ortalaması en çok `dimGround` (siyah düz panel). Lies of P'nin gri serif yazısı (silah özellikleri,
+    /// eşya açıklaması, tuş çubuğu) 1080p'de 14 px boyunda, noktaları 110-200: 160 eşiğiyle karoda 5-20 nokta kalıyor,
+    /// aday olmuyordu.
+    static let dimLight = 110
+    static let dimMin = 8
+    static let dimDark = 432
+    static let dimGround = 45
+    static func dimText(_ m: Measure) -> Bool {
+        (dimMin...288).contains(m.lit) && m.dark >= dimDark && m.darkSum <= dimGround * m.dark
+    }
+
+    /// Kâğıt zeminde koyu yazı (#1774, yalnız menüde; kart menüyü açabilir, bkz. `paperCards`): noktaların en az yarısı
+    /// orta tonlu (`paperLow`..`paperHigh`) ve düz (sapma en çok `paperFlat`), `inkDark` ve altı `inkMin`..288 nokta. Lies
+    /// of P eğitim kartı (kâğıt ~125, yazı ~40): ne açık zemin (`bright`) ne koyu zemin (`dark`) şartını karşılıyordu.
+    static let paperLow = 100
+    static let paperHigh = 200
+    static let paperFlat = 12.0
+    static let inkDark = 70
+    static let inkMin = 12
+    /// Kâğıt kartında en az bu kadar yazılı kâğıt karosu.
+    static let paperCardTiles = 8
+    /// Kartın en küçük boyu (karo) ve kâğıt karolarının kart dikdörtgenindeki en az payı (resim yeri boş kalabilir).
+    static let paperCardColumns = 6
+    static let paperCardRows = 4
+    static let paperCardFill = 0.5
+    /// Kartın çevresindeki karoların en az `paperCardRing`'i kâğıttan en az `paperCardContrast` koyu (kararmış arka plan).
+    static let paperCardRing = 0.7
+    static let paperCardContrast = 30.0
+
+    /// Düz kâğıt zemin karosu (yazılı ya da yazısız).
+    static func paperSurface(_ m: Measure) -> Bool { m.paper >= 288 && m.paperDeviation <= paperFlat }
+
+    /// Kâğıt kartları (#1774): düz kâğıt karolarının bileşeni ekranın kenarına değmez, en az `paperCardColumns` x
+    /// `paperCardRows` karo, dikdörtgeninin en az `paperCardFill`'i kâğıt, içinde en az `paperCardTiles` yazılı kâğıt karosu
+    /// var ve çevresi kâğıttan belirgin koyu. Gökyüzü ve duvar ilanı bu şartları karşılamaz (kenara değer ya da çevresi
+    /// açık). Dönen bileşenin karoları kartın yazılı karolarıdır. `tone`: karonun ortalama parlaklığı.
+    static func paperCards(surface: [Bool], text: [Bool], tone: [Double]) -> [(cells: Cells, tiles: [Int])] {
+        components(surface).compactMap { component in
+            let c = component.cells
+            guard c.left >= 1, c.top >= 1, c.right <= columns - 2, c.bottom <= rows - 2,
+                  c.right - c.left + 1 >= paperCardColumns, c.bottom - c.top + 1 >= paperCardRows,
+                  Double(component.tiles.count) >= paperCardFill * Double(c.area) else { return nil }
+            var written: [Int] = []
+            for row in c.top...c.bottom {
+                for column in c.left...c.right where text[row * columns + column] { written.append(row * columns + column) }
+            }
+            guard written.count >= paperCardTiles else { return nil }
+            let paper = component.tiles.map { tone[$0] }.reduce(0, +) / Double(component.tiles.count)
+            var ring = 0, darker = 0
+            for row in (c.top - 1)...(c.bottom + 1) {
+                for column in (c.left - 1)...(c.right + 1) where row == c.top - 1 || row == c.bottom + 1
+                    || column == c.left - 1 || column == c.right + 1 {
+                    ring += 1
+                    if tone[row * columns + column] <= paper - paperCardContrast { darker += 1 }
+                }
+            }
+            guard Double(darker) >= paperCardRing * Double(ring) else { return nil }
+            return (c, written)
+        }
+    }
+    static func paperText(_ m: Measure) -> Bool {
+        m.paper >= 288 && m.paperDeviation <= paperFlat && (inkMin...288).contains(m.ink)
     }
 
     /// Kontur yazı karosu (576 noktada): açık harf noktaları ve koyu kontur noktaları ikisi de `outlineMin`..288; geri
@@ -527,7 +667,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
         return Double(means.filter { abs($0 - median) <= Self.groundTone }.count) >= Self.groundShare * Double(means.count)
     }
 
-    private func isMenu(_ all: [(cells: Cells, tiles: [Int])], candidate: [Bool], now: Int) -> Bool {
+    private func isMenu(_ all: [(cells: Cells, tiles: [Int])], candidate: [Bool], now: Int, card: Bool = false) -> Bool {
         // Konuşma satırı az önce okundu: menü yok (#1240).
         if let spoken = dialogueAt, now - spoken <= Self.dialogueMs {
             mapHold = MapHold()
@@ -558,7 +698,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
             if !components.isEmpty { menuAnchors = Set(components.flatMap(\.tiles)) }
             return true
         }
-        guard components.count >= Self.menuComponents, quietShare >= Self.menuQuietShare else { return false }
+        guard components.count >= Self.menuComponents || card, quietShare >= Self.menuQuietShare else { return false }
         if menu, components.contains(where: { component in
             Double(component.tiles.filter(menuAnchors.contains).count) >= Self.keepOverlap * Double(component.tiles.count)
         }) {

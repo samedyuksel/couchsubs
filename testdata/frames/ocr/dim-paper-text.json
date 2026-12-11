@@ -1,0 +1,34 @@
+{
+  "about": "#1774 (Lies of P, Windows beta.126): siyah düz panelde soluk gri ince serif yazı (silah özellikleri, eşya açıklaması, tuş çubuğu) ve orta tonlu kâğıt üstünde koyu yazılı eğitim kartı otomatik ekran yazısında hiç alan olmuyordu. Kareler PS5'in kendi ekran görüntüleri (testdata/frames/lop-1774-*.jpg). Bulucu kareyi 100 ms arayla 12 kez örnekler (altyazı alanı `subtitle` menü dışında dışlanır); `covered` kutularının her biri bir otomatik alanın içinde kalmalı, `menu` verilmişse menü durumu o olmalı. `card`: kâğıt kartı bulunmalı. `noCard` karelerinde (dünyadaki kâğıt ilan, karanlık sahne, HUD) kâğıt kartı bulunmamalı. Kutular kareye oranla [sol, üst, sağ, alt]. Mac/iPhone (DimPaperTextTests.swift), Windows (DimPaperTextTests.cs) ve Android (DimPaperTextTest.kt) aynı dosyayı okur.",
+  "subtitle": [0.14, 0.62, 0.86, 0.97],
+  "covered": [
+    {
+      "file": "lop-1774-silah-ozellik.jpg",
+      "menu": true,
+      "boxes": {
+        "Weapon Durability": [0.736, 0.233, 0.821, 0.257],
+        "Physical ATK": [0.678, 0.495, 0.741, 0.517],
+        "Damage Reduction Rate while Guarding": [0.678, 0.622, 0.859, 0.643],
+        "Unequip": [0.540, 0.924, 0.581, 0.944],
+        "Character Info": [0.819, 0.922, 0.888, 0.941]
+      }
+    },
+    {
+      "file": "lop-1774-aciklama.jpg",
+      "boxes": {
+        "A gigantic pole weapon from an eastern land.": [0.383, 0.341, 0.600, 0.365],
+        "legend passed down for over a thousand years.": [0.383, 0.530, 0.600, 0.552]
+      }
+    },
+    {
+      "file": "lop-1774-guard.jpg",
+      "menu": true,
+      "card": true,
+      "boxes": {
+        "You can block enemy attacks by guarding.": [0.222, 0.383, 0.489, 0.528],
+        "Guard Regain accumulates, but gradually decreases over time.": [0.225, 0.563, 0.486, 0.610]
+      }
+    }
+  ],
+  "noCard": ["sentetik-1124-kagit-ilan.jpg", "elden-n1-hud.jpg", "rdr2-04-gorev.jpg", "gta6-19-gece.jpg", "gta6-20-gorev.jpg", "gta6-05-tabela.jpg"]
+}
