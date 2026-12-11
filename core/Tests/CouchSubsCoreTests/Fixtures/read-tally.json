@@ -1,0 +1,47 @@
+{
+  "note": "Otomatik alanın 'yazı okunmadı' ret satırının süzgeç dökümü (ReadTally, #1774) ve seyreltmesi (aynı alan + aynı sayılar 15 sn'de bir). Mac/iPhone ReadTallyTests.swift, Windows ReadTallyTests.cs, Android ReadTallyTest.kt aynı dosyayı okur.",
+  "summaries": [
+    { "name": "boş okuma", "read": 0, "drops": [], "expected": "okunan 0" },
+    {
+      "name": "#1774 örneği, süzgeçler sabit sırada",
+      "read": 7,
+      "drops": [
+        { "filter": "emin değil", "text": "Slightly Heavy" },
+        { "filter": "sözcük değil", "text": "1/2" },
+        { "filter": "düşük güven", "text": "Equipment and accessories for the puppet" },
+        { "filter": "sözcük değil", "text": "--" },
+        { "filter": "paket etiketi", "text": "PULCINELLA" },
+        { "filter": "düşük güven", "text": "vith" },
+        { "filter": "sözcük değil", "text": "99" }
+      ],
+      "expected": "okunan 7: paket etiketi 1, sözcük değil 3, düşük güven 2, emin değil 1; atılan: «Slightly Heavy», «1/2»"
+    },
+    {
+      "name": "uzun satır 30 karakterde kesilir, boşluklar kırpılır",
+      "read": 2,
+      "drops": [
+        { "filter": "kenar", "text": "  Equipment and accessories for the puppet  " },
+        { "filter": "tuş çubuğu", "text": "Menu" }
+      ],
+      "expected": "okunan 2: tuş çubuğu 1, kenar 1; atılan: «Equipment and accessories for…», «Menu»"
+    },
+    {
+      "name": "boş metin örnek olmaz, bilinmeyen süzgeç sona",
+      "read": 3,
+      "drops": [
+        { "filter": "başka", "text": "" },
+        { "filter": "telefon", "text": "" },
+        { "filter": "altyazı", "text": "I would never." }
+      ],
+      "expected": "okunan 3: telefon 1, altyazı 1, başka 1; atılan: «I would never.»"
+    }
+  ],
+  "throttle": [
+    { "at": 0, "area": "auto-1", "counts": "okunan 7: sözcük değil 3", "due": true },
+    { "at": 5000, "area": "auto-1", "counts": "okunan 7: sözcük değil 3", "due": false },
+    { "at": 6000, "area": "auto-1", "counts": "okunan 6: sözcük değil 2", "due": true },
+    { "at": 7000, "area": "auto-2", "counts": "okunan 7: sözcük değil 3", "due": true },
+    { "at": 14999, "area": "auto-1", "counts": "okunan 7: sözcük değil 3", "due": false },
+    { "at": 15000, "area": "auto-1", "counts": "okunan 7: sözcük değil 3", "due": true }
+  ]
+}

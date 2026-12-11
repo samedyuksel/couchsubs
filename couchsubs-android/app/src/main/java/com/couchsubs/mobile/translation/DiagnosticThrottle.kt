@@ -23,6 +23,12 @@ class DiagnosticThrottle {
     /** Kalıcı günlüğe yazılacak satır; yakın zamanda benzeri yazıldıysa ya da dakikalık sınır dolduysa null. */
     @Synchronized
     fun accept(line: String, nowMs: Long): String? {
+        // Otomatik alanın "yazı okunmadı" süzgeç dökümü (#1774) kendi seyreltmesiyle gelir (aynı alan + aynı sayılar 15 sn'de
+        // bir, [com.couchsubs.mobile.core.ReadTally.Log]): ilk 48 karakteri aynı alanın başka retleriyle aynı olduğundan burada
+        // yeniden seyreltilmez, dakikalık sınıra takılmaz.
+        if (line.contains(com.couchsubs.mobile.core.ReadTally.LOG_MARK) && line.contains("(okunan ")) {
+            return if (line.length > MAX_LENGTH) line.take(MAX_LENGTH) + "…" else line
+        }
         val key = keyOf(line)
         seen[key]?.let { if (nowMs >= it && nowMs - it < REPEAT_MS) return null }
         if (PRIORITY.none { line.startsWith(it) } && !line.contains(CARD_TRACE)) {

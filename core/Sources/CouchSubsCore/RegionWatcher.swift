@@ -178,6 +178,8 @@ public final class RegionWatcher {
         var unsure: [String] = []
         /// Harita kartının tanı satırı (`MissionCard.trace`, #1717); kart ya da kart adayı yoksa nil.
         var cardTrace: String? = nil
+        /// Okunan satırların hangi süzgeçte atıldığı (`ReadTally`, #1774; "yazı okunmadı" ret satırı için).
+        var tally = ReadTally()
     }
 
     /// Sadeleştirilmiş yazı; tuş simgeleri `ButtonIcons.marker` olarak kalır. Simgesi sonradan bulunan okuma
@@ -717,12 +719,19 @@ public final class RegionWatcher {
             }
         }
         let own = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(source) : source
+        // Okumadan önceki süzgeçlerin attığı satırlar da sayılır (#1774 tanısı; "yazı okunmadı" ret satırı).
+        let tally = ReadTally(read: reading.lines.count)
+        tally.dropped("telefon", before: reading.lines, after: shielded.kept.lines)
+        tally.dropped("altyazı", before: shielded.kept.lines, after: echoed.lines)
+        tally.dropped("harita tuş çubuğu", before: echoed.lines, after: source.lines)
+        tally.dropped("tuş çubuğu", before: source.lines, after: own.lines)
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Windows ve Android aynı.
         let painting = DispatchTime.now().uptimeNanoseconds
         var candidate = Self.candidate(own, in: region, frame: crop, auto: area.auto, menu: area.menu,
-                                       styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: writesBeside)
+                                       styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: writesBeside,
+                                       tally: tally)
         // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (`mapText`).
         // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
         // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
@@ -1008,8 +1017,11 @@ public final class RegionWatcher {
     /// `beside`: "Menülerde Türkçeyi yanına yaz" (`writesBeside`); false: arayüz yazısı yerinde örtülür (`inPlaceKind`).
     static func candidate(_ reading: Reading, in region: CropRegion, frame: CGImage? = nil, auto: Bool = false,
                           menu: Bool = false, styled: Bool = false, kind: ScreenTextKind? = nil,
-                          screen: ScreenFrame? = nil, beside: Bool = true) -> Candidate {
+                          screen: ScreenFrame? = nil, beside: Bool = true, tally: ReadTally? = nil) -> Candidate {
         let styled = auto || styled
+        // Süzgeçlerin attığı satırlar sayılır (#1774 tanısı); çağıran okumadan önceki süzgeçleri (telefon, altyazı, tuş
+        // çubuğu) kendisi sayıp verebilir. Davranış değişmez.
+        let tally = tally ?? ReadTally(read: reading.lines.count)
         // Ekran yazısı (otomatik alan, oyunun hazır yardım/mesaj alanı): simge ve bozuk okuma süzgeçleri menü durumundan
         // bağımsız (#1365 beta.105: menü düşünce "KM Collect…", "ocdich for the onurn Ape" geçip motora gidiyordu).
         let screenText = auto || kind == .help || kind == .phone
@@ -1021,8 +1033,10 @@ public final class RegionWatcher {
         // (`PackageText`, Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
         let place = TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)
         let unpacked = (auto ? marked : marked.withoutButtonPrompts()).withoutOcrNoise()
+        tally.dropped("çöp", before: marked.lines, after: unpacked.lines)
         let cleaned = (auto && kind != .phone ? PackageText.filter(unpacked, in: place, look: frame.map(PackageText.sampler)).kept
             : unpacked).lines
+        tally.dropped("paket etiketi", before: unpacked.lines, after: cleaned)
         // Otomatik alanda aynı satırın yan yana okunan parçaları (simgeden, renkli addan bölünen cümle) tek satırdır.
         // Kartın yanındaki harita işaretinin uzaklığı yazı tanımada kartın satırına katılmışsa ayrılır (#1391 beta.115).
         let joined: [TextLine] = auto
@@ -1040,16 +1054,16 @@ public final class RegionWatcher {
             auto ? ScreenTranslation.glossaryPieces(line) : [line]
         }
         var read: [TextLine] = tabs.filter { (line: TextLine) -> Bool in
-            guard ScreenTranslation.isWords(line.text) else { return false }
+            guard tally.keep("sözcük değil", line.text, ScreenTranslation.isWords(line.text)) else { return false }
             // Otomatik alanda yayın katmanı (logo, alan adı, "Canlı"), karenin kenarında kesilmiş tek sözcük ve menüde
             // alanın kenarında kesilmiş satır atılır.
             if auto {
-                if ScreenTextNoise.isOverlay(line.text) || cutAtEdge(line) { return false }
-                if menu && cutAtAreaEdge(line, region: region) { return false }
+                if ScreenTextNoise.isOverlay(line.text) || cutAtEdge(line) { return tally.keep("kenar", line.text, false) }
+                if menu && cutAtAreaEdge(line, region: region) { return tally.keep("kenar", line.text, false) }
             }
             // Ekran yazısında bozuk okuma (düşük güven, tuhaf harfler) atılır.
-            if screenText && ScreenTextNoise.isGarbled(line) { return false }
-            if styled && ScreenTranslation.isClock(line.text) { return false }
+            if screenText && ScreenTextNoise.isGarbled(line) { return tally.keep("düşük güven", line.text, false) }
+            if styled && ScreenTranslation.isClock(line.text) { return tally.keep("saat", line.text, false) }
             return true
         }
         read.sort { (a: TextLine, b: TextLine) -> Bool in (a.box?.top ?? 0) < (b.box?.top ?? 0) }
@@ -1057,14 +1071,19 @@ public final class RegionWatcher {
         // onunla aynı paragrafın satırları (`presetCut`), yardım alanında alt kenarın dışına süren liste (`listCutAtAreaBottom`).
         if !auto && kind == .phone {
             let cut = Self.presetCut(read, region: region)
+            for (line, edge) in zip(read, cut) where edge { tally.drop("kenar", line.text) }
             read = zip(read, cut).filter { !$0.1 }.map(\.0)
         }
-        if !auto && kind == .help && Self.listCutAtAreaBottom(read, region: region) { read = [] }
+        if !auto && kind == .help && Self.listCutAtAreaBottom(read, region: region) {
+            for line in read { tally.drop("kenar", line.text) }
+            read = []
+        }
         // Menüde güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri motoruna gitmez;
         // satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
         var unsure: [String] = []
         if screenText {
             unsure = read.filter(ScreenTextNoise.isUnsure).map(\TextLine.text)
+            for line in unsure { tally.drop("emin değil", line) }
             read.removeAll(where: ScreenTextNoise.isUnsure)
         }
         // Aynı yazının iki okunuşu tek satır kalır; satırın başındaki/sonundaki simge kutunun dışında kalır (#827;
@@ -1193,7 +1212,7 @@ public final class RegionWatcher {
         }
         return Candidate(paragraphs: paragraphs, box: box, lineHeight: lineHeight, key: key, icons: cut, blocks: blocks,
                          text: textKey(paragraphs), missionCard: missionCard, unsure: unsure,
-                         cardTrace: MissionCard.trace(lines, cards: cards, groups: groups, place: place))
+                         cardTrace: MissionCard.trace(lines, cards: cards, groups: groups, place: place), tally: tally)
     }
 
     /// Günlük için blokların çizim kipi ve boyu (kareye oranla yüzde, genişlik×yükseklik): "ikiz 43.8×33.9 (yazı 9.1×3.9)",
@@ -1845,8 +1864,18 @@ public final class RegionWatcher {
             }
         }
         if let rejected {
-            drops.note("RegionWatcher", "\(area.name): otomatik alan çevrilmedi, \(rejected)\(area.menu ? ", menü" : "")",
-                       IconText.plain(candidate.paragraphs.joined(separator: " ")), log: onLog)
+            if candidate.key.isEmpty {
+                // Okunan satırların hangi süzgeçte atıldığı (#1774): DropLog'un dakika ve tekrar sınırına takılmaz; aynı alan
+                // ve aynı sayılar 15 sn'de bir (`ReadTally.Log`). Windows ve Android aynı.
+                let tally = candidate.tally
+                if readTallyLog.due(area: area.id, counts: tally.countsText, now: now()) {
+                    onLog?("düşen satır [RegionWatcher] \(area.name): otomatik alan çevrilmedi, \(rejected)"
+                           + "\(area.menu ? ", menü" : "") (\(tally.summary))")
+                }
+            } else {
+                drops.note("RegionWatcher", "\(area.name): otomatik alan çevrilmedi, \(rejected)\(area.menu ? ", menü" : "")",
+                           IconText.plain(candidate.paragraphs.joined(separator: " ")), log: onLog)
+            }
             // Kendiliğinden bulunan alanda yazı yok ya da gürültü (sayaç, harita, kısa etiket): çevrilmez, dedektöre
             // bildirilir; o görüntü değişmedikçe alan yeniden önerilmez.
             if !state.shown.isEmpty || !(state.renderedText ?? "").isEmpty {
@@ -2463,6 +2492,8 @@ public final class RegionWatcher {
     /// Aynı alanın aynı kartı için `Candidate.cardTrace` satırı en çok bu kadar ms'de bir yazılır (#1717).
     static let cardTraceMs = 15_000
     private var cardTraces: [String: Int] = [:]
+    /// "Yazı okunmadı" ret satırının seyreltmesi (`ReadTally`, #1774).
+    private let readTallyLog = ReadTally.Log()
     private let cardTraceLock = NSLock()
 
     /// Kart tanı satırı (`Candidate.cardTrace`) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk iki noktasına

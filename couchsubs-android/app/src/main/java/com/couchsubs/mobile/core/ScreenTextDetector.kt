@@ -1017,8 +1017,8 @@ object AutoText {
         "BE", "DO", "SO", "AN", "AS", "IS", "A", "I")
 
     /** [place]: alanın karedeki yeri (satır kutuları alana oranlı); kart ölçütleri kareye oranla çalışır. */
-    fun clean(reading: Reading, menu: Boolean, place: TextBox? = null): Reading {
-        val lines = reading.lines.mapNotNull { line(it, menu) }
+    fun clean(reading: Reading, menu: Boolean, place: TextBox? = null, tally: ReadTally? = null): Reading {
+        val lines = reading.lines.mapNotNull { line(it, menu, tally) }
         val card = if (menu || lines.any { it.box == null }) emptySet() else MissionCard.find(lines, place).flatMap { it.all }.toSet()
         val body = lines.any { l -> l.text.any { it.isLowerCase() } && l.text.count { it.isLetter() } >= 8 }
         // Alandaki satırların yarısından alçak, büyük harfli satır logo ya da marka yazısıdır ("REPUBLIC OF GAMERS").
@@ -1026,23 +1026,24 @@ object AutoText {
         val median = if (heights.size >= 3) heights[heights.size / 2] else null
         return Reading(lines.filterIndexed { i, l ->
             val small = median != null && l.box != null && l.box.bottom - l.box.top < 0.5 * median && l.text.none { it.isLowerCase() }
-            i in card || (!small && keep(l.text, menu, body))
+            (i in card || (!small && keep(l.text, menu, body))).also { kept -> if (!kept) tally?.drop("logo", l.text) }
         })
     }
 
     private fun isLatin(c: Char) = c in 'A'..'Z' || c in 'a'..'z' || c in "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿĞğİıŞş"
 
-    private fun line(line: TextLine, menu: Boolean): TextLine? {
+    /** [tally]: atılan satır hangi süzgeçte atıldı (#1774 tanısı; davranış değişmez). */
+    private fun line(line: TextLine, menu: Boolean, tally: ReadTally? = null): TextLine? {
         // Eğik ya da perspektifli satır (sözcüklerin dikey ortaları tek yöne kayıyor) oyun dünyasındadır (poster, tabela).
         // Menüde aranmaz: menü arayüzdür, yazı tanıma uzun satırın sözcük kutularını biraz oynatır (GTA 6 haritasındaki görev
         // açıklamasının orta satırı eğik sayılıp atılıyordu). Ölçüt Mac/iPhone'daki ambalaj yazısının eğiklik ölçütü
         // ([PackageText.isTilted], kayma sözcük boyunun 0,35'i): önceki 0,15 sınırı düz kartın satırlarını da atıyordu
         // (#1717, GTA 6 portreli harita kartı: başlık ve açıklamanın ikinci satırı sözcük kutuları %17-21 kaydığı için
         // çevrilmiyordu; Mac'te çevriliyordu).
-        if (!menu && PackageText.isTilted(line.words)) return null
+        if (!menu && PackageText.isTilted(line.words)) return null.also { tally?.drop("eğik", line.text) }
         var text = LatinLookalikes.latin(line.text)
         val letters = text.filter { it.isLetter() }
-        if (letters.isNotEmpty() && letters.count { !isLatin(it) } > 0.3 * letters.length) return null
+        if (letters.isNotEmpty() && letters.count { !isLatin(it) } > 0.3 * letters.length) return null.also { tally?.drop("tuhaf harf", line.text) }
         val tokens = text.split(' ').filter { it.isNotEmpty() }.toMutableList()
         var before = 0
         var after = 0
@@ -1066,7 +1067,7 @@ object AutoText {
         }
         val cleaned = tokens.joinToString(" ")
         // Güveni düşük okuma çevrilmez; arayüz sözlüğünde birebir olan kısa etiket ("1 Мар" → "Map") yine de kalır.
-        if ((line.confidence ?: 1f) < 0.5f && UiCommands.translateLabelLoosely(cleaned) == null) return null
+        if ((line.confidence ?: 1f) < 0.5f && UiCommands.translateLabelLoosely(cleaned) == null) return null.also { tally?.drop("düşük güven", line.text) }
         if (before == 0 && after == 0) return line.copy(text = text)
         // Kutunun atılan kısmı daraltılır (stil örneklemesi simgeyi yazı saymasın): sözcük kutuları biliniyorsa kalan ilk ve
         // son sözcüğün kenarına, yoksa karakter oranıyla. Karakter oranı geniş simgede kutuyu simgenin içinde bırakıyordu
