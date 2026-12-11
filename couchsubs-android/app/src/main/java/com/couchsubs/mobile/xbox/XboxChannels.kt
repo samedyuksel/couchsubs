@@ -120,6 +120,22 @@ object XboxChannels {
         null
     }
 
+    /**
+     * Xbox'ın `/streaming/properties/titleinfo` bildirimindeki `focused` (oyun ekranın önünde mi); başka iletide null.
+     * Boşta uyarısından hemen sonra `false` gelince Xbox oturumu atıyordu (#1826), [XboxIdleGuard] dokunuşu yineler.
+     */
+    fun titleFocus(text: String): Boolean? = try {
+        val json = JSONObject(text)
+        if (!json.optString("target").endsWith("/properties/titleinfo")) {
+            null
+        } else {
+            val content = JSONObject(json.optString("content"))
+            if (content.has("focused")) content.getBoolean("focused") else null
+        }
+    } catch (error: Exception) {
+        null
+    }
+
     /** Xbox'ın başlattığı işlemin (TransactionStart) yanıtı; yanıtsız uyarıyı Xbox 1,5 sn arayla yineler. */
     fun transactionComplete(id: String): String =
         JSONObject().put("type", "TransactionComplete").put("content", "\"\"").put("id", id).put("cv", "").toString()

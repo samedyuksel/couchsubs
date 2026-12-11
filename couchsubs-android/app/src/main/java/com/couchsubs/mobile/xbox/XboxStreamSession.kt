@@ -131,6 +131,8 @@ class XboxStreamSession(
     private val acks = XboxFrameAckQueue()
     @Volatile private var acking = false
     @Volatile private var ackSequence = 0
+    /** Boşta atmaya karşı kumanda dokunuşlarının zamanı (#1599, #1826); yalnız [timers] iş parçacığında kullanılır. */
+    private val idleGuard = XboxIdleGuard()
     @Volatile private var acksSent = 0L
     @Volatile private var ackTask: ScheduledFuture<*>? = null
     /** Onay paketlerindeki anların sıfırı (oynatıcıdaki performance.now() gibi). */
@@ -616,6 +618,16 @@ class XboxStreamSession(
             }
             val text = String(bytes, Charsets.UTF_8)
             if (name == "message") XboxChannels.serverNotice(text)?.let { answer(it) }
+            if (name == "message") XboxChannels.titleFocus(text)?.let { focused ->
+                runCatching {
+                    timers.execute {
+                        if (idleGuard.focus(focused, SystemClock.elapsedRealtime().toDouble())) {
+                            log("boşta uyarısının ardından oyun odağı gitti: kumanda dokunuşu yinelendi")
+                            idlePulse()
+                        }
+                    }
+                }
+            }
             if (name != "message" || !XboxChannels.isHandshakeAck(text)) {
                 // Xbox'ın kapatma bildirimi gibi iletiler (ör. TransactionStart) burada görünür.
                 log("kanal $name: ${text.take(300)}")
@@ -626,6 +638,7 @@ class XboxStreamSession(
             sendText("control", XboxChannels.GAMEPAD_ADDED)
             send("input", XboxChannels.clientMetadataPacket(0, (SystemClock.elapsedRealtime() - clockStart).toDouble()), binary = true)
             XboxChannels.configurationMessages().forEach { sendText("message", it) }
+            runCatching { timers.execute { idleGuard.start(SystemClock.elapsedRealtime().toDouble()) } }
             startAcks()
         }
     }
@@ -642,9 +655,16 @@ class XboxStreamSession(
         if (!notice.isIdleWarning) return
         // Kare onaylarıyla aynı iş parçacığı ve sıra numarası: Xbox input kanalındaki paketleri sıra numarasıyla izler.
         runCatching {
-            timers.execute { sendGamepad(XboxChannels.IDLE_PULSE_LEFT_THUMB_X) }
-            timers.schedule({ sendGamepad(0) }, XboxChannels.IDLE_RECENTER_MS, TimeUnit.MILLISECONDS)
+            timers.execute {
+                if (idleGuard.warning(SystemClock.elapsedRealtime().toDouble(), notice.secondsUntilKick)) idlePulse()
+            }
         }
+    }
+
+    /** [timers] iş parçacığında: sol çubukta ölü bölgede kalan küçük bir itiş, [XboxChannels.IDLE_RECENTER_MS] sonra ortaya dönüş. */
+    private fun idlePulse() {
+        sendGamepad(XboxChannels.IDLE_PULSE_LEFT_THUMB_X)
+        runCatching { timers.schedule({ sendGamepad(0) }, XboxChannels.IDLE_RECENTER_MS, TimeUnit.MILLISECONDS) }
     }
 
     private fun sendGamepad(leftThumbX: Short) {
@@ -669,6 +689,9 @@ class XboxStreamSession(
             val tick = System.nanoTime()
             pipeStats.ackTick(tick - previous)
             previous = tick
+            // Boşta koruması: önleyici ve geri sayımdaki dokunuşlar (#1826).
+            // (Hata döngüyü durdurmasın: scheduleWithFixedDelay ilk hatada biter.)
+            runCatching { if (acking && idleGuard.tick(SystemClock.elapsedRealtime().toDouble())) idlePulse() }
             try {
                 val frames = acks.drain()
                 if (frames.isEmpty()) return@scheduleWithFixedDelay

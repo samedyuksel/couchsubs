@@ -42,6 +42,9 @@ jobs:
       - name: Günlük sunucusu
         working-directory: server/logs
         run: node --test
+      # Windows Xbox oynatıcısının boşta koruması (player.html) Mac/iPhone/Android ile aynı deneme dosyasından (#1826).
+      - name: Xbox boşta koruması (Windows oynatıcısı)
+        run: node --test scripts/xbox-idle-guard.test.js
 
   # Yalnız ilgili klasör değişince pahalı (özellikle macOS) işler çalışsın. Elle çalıştırmada hepsi çalışır.
   changes:

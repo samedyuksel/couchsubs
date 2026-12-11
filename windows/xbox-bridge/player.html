@@ -71,6 +71,48 @@
   const pipe = { frames: 0, mainMs: 0, mainMax: 0, encodeMs: 0, encodeMax: 0, binary: 0 };
   const acks = { last: 0, sends: 0, maxGap: 0, over: 0 };
   let pipeTimer = 0;
+  let idleTimer = 0;
+  // xbox-idle-guard başı (scripts/xbox-idle-guard.test.js bu bloğu ortak deneme dosyasıyla sınar)
+  // Xbox'ın boşta atmasına karşı kumanda dokunuşlarının zamanı (#1599, #1826; Mac/iPhone/Android XboxIdleGuard ile aynı).
+  // #1599 uyarıda tek dokunuş gönderiyordu; günlüklerde (#1826, #1717, CS-T5EBG4, CS-MHR3KN) bu yalnız uyarının ardından
+  // oyun odağı gitmediğinde işe yaradı, uyarıdan 0,1-0,3 sn sonra titleinfo focused:false gelince her seferinde 120 sn sonra
+  // atıldı. Şimdi: yayın sürerken 4 dk'da bir önleyici dokunuş, uyarıda hemen, odak gidince yine, geri sayımda 5/15/30/60/90. sn.
+  function makeIdleGuard() {
+    const KEEP_ALIVE_MS = 240000, RETRY_MS = [5000, 15000, 30000, 60000, 90000], DEFAULT_KICK_SECONDS = 120;
+    let lastPulse = null, warningAt = null, windowMs = 0, retries = 0;
+    return {
+      start(at) { lastPulse = at; warningAt = null; retries = 0; },
+      warning(at, secondsUntilKick) {
+        warningAt = at;
+        windowMs = (secondsUntilKick == null ? DEFAULT_KICK_SECONDS : secondsUntilKick) * 1000;
+        retries = 0;
+        lastPulse = at;
+        return true;
+      },
+      focus(focused, at) {
+        if (focused || warningAt == null || at - warningAt >= windowMs) return false;
+        lastPulse = at;
+        return true;
+      },
+      tick(at) {
+        if (lastPulse == null) return false;
+        if (warningAt != null) {
+          const since = at - warningAt;
+          if (since >= windowMs) warningAt = null;
+          else if (retries < RETRY_MS.length && since >= RETRY_MS[retries]) {
+            while (retries < RETRY_MS.length && since >= RETRY_MS[retries]) retries++;
+            lastPulse = at;
+            return true;
+          }
+        }
+        if (at - lastPulse < KEEP_ALIVE_MS) return false;
+        lastPulse = at;
+        return true;
+      },
+    };
+  }
+  // xbox-idle-guard sonu
+  let idleGuard = makeIdleGuard();
   function send(message) { window.chrome.webview.postMessage(message); }
   function makeEncoder() {
     if (encoder || encoderBroken) return encoder;
@@ -240,6 +282,15 @@
   function answerNotice(text) {
     let message, content = {};
     try { message = JSON.parse(text); } catch { return; }
+    if (String(message?.target || '').endsWith('/properties/titleinfo')) {
+      // Boşta uyarısından hemen sonra oyun odağı giderse dokunuş yinelenir (#1826).
+      try { content = JSON.parse(message.content || '{}') || {}; } catch { return; }
+      if (typeof content.focused === 'boolean' && idleGuard.focus(content.focused, performance.now())) {
+        log('boşta uyarısının ardından oyun odağı gitti: kumanda dokunuşu yinelendi');
+        idlePulse();
+      }
+      return;
+    }
     if (!String(message?.target || '').endsWith('/serverInitiatedDisconnect')) return;
     try { content = JSON.parse(message.content || '{}') || {}; } catch { /* boş içerik */ }
     const reason = content.reason || '?';
@@ -248,6 +299,9 @@
       : reason === 'KickForBeingIdle' ? 'Xbox oturumu boşta kaldı diye kapattı (KickForBeingIdle)' : 'Xbox oturumu kapatıyor (' + reason + ')');
     try { if (message.id) player.getChannelProcessor('message').sendTransaction(message.id, ''); } catch (error) { log('işlem yanıtı: ' + error); }
     if (!idle) return;
+    if (idleGuard.warning(performance.now(), typeof content.secondsUntilKick === 'number' ? content.secondsUntilKick : null)) idlePulse();
+  }
+  function idlePulse() {
     sendGamepad(IDLE_PULSE_LEFT_THUMB_X);
     setTimeout(() => sendGamepad(0), IDLE_RECENTER_MS);
   }
@@ -280,6 +334,9 @@
     player.setControllerRumble(false);
     watchAcks();
     pipeTimer = setInterval(reportPipe, 10000);
+    // Boşta koruması: önleyici ve geri sayımdaki dokunuşlar (#1826); sayaç el sıkışmada başlar.
+    idleGuard = makeIdleGuard();
+    idleTimer = setInterval(() => { if (idleGuard.tick(performance.now())) idlePulse(); }, 1000);
     player.getDataChannel('control')?.addEventListener('open', notifyKeyframeReady);
     // Veri kanallarının açılışı ve message kanalının el sıkışması günlüğe girer (telefonlardaki "kanal …" satırları gibi):
     // HandshakeAck gelmezse oynatıcı kontrol kanalında yetki isteğini göndermez, Xbox da görüntü göndermez.
@@ -299,7 +356,9 @@
     for (const name of ['message', 'control']) {
       player.getDataChannel(name)?.addEventListener('message', event => {
         if (typeof event.data !== 'string') return;
-        log(event.data.includes('"HandshakeAck"') ? 'kanal message: HandshakeAck' : 'kanal ' + name + ': ' + event.data.slice(0, 300));
+        const handshake = event.data.includes('"HandshakeAck"');
+        log(handshake ? 'kanal message: HandshakeAck' : 'kanal ' + name + ': ' + event.data.slice(0, 300));
+        if (handshake && name === 'message') idleGuard.start(performance.now());
         if (name === 'message') answerNotice(event.data);
       });
     }
@@ -393,6 +452,7 @@
     clearInterval(frameTimer);
     clearInterval(pictureTimer);
     clearInterval(pipeTimer);
+    clearInterval(idleTimer);
     encoder?.terminate();
     encoder = null;
     frameBuffer = null;

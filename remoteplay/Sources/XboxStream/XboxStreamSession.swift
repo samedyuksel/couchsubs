@@ -68,6 +68,8 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
     private var ackSequence: UInt32 = 0
     private var acksSent = 0
     private var ackTask: Task<Void, Never>?
+    /// Boşta atmaya karşı kumanda dokunuşlarının zamanı (#1599, #1826): önleyici, uyarıda, odak gidince, geri sayımda.
+    private var idleGuard = XboxIdleGuard()
     /// Onay paketlerindeki anların sıfırı (oynatıcıdaki performance.now() gibi).
     private var clockStart: TimeInterval = 0
     private var firstFrameAt: TimeInterval = 0
@@ -577,6 +579,11 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
         if name == "message", let notice = XboxChannels.serverNotice(text) {
             answer(notice)
         }
+        if name == "message", let focused = XboxChannels.titleFocus(text),
+           locked({ idleGuard.focus(focused, atMs: Double(Self.nowMs())) }) {
+            log("boşta uyarısının ardından oyun odağı gitti: kumanda dokunuşu yinelendi")
+            idlePulse()
+        }
         guard name == "message", XboxChannels.isHandshakeAck(text) else {
             // Xbox'ın kapatma bildirimi gibi iletiler (ör. TransactionStart) burada görünür.
             log("kanal \(name): \(text.prefix(300))")
@@ -587,6 +594,7 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
         send("control", Data(XboxChannels.gamepadAdded.utf8), binary: false)
         send("input", XboxChannels.clientMetadataPacket(timestampMs: sessionMs()), binary: true)
         XboxChannels.configurationMessages().forEach { send("message", Data($0.utf8), binary: false) }
+        locked { idleGuard.start(atMs: Double(Self.nowMs())) }
         startAcks()
     }
 
@@ -595,7 +603,13 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
     private func answer(_ notice: XboxChannels.ServerNotice) {
         log(XboxChannels.noticeLine(notice))
         if !notice.id.isEmpty { send("message", Data(XboxChannels.transactionComplete(id: notice.id).utf8), binary: false) }
-        guard notice.isIdleWarning else { return }
+        guard notice.isIdleWarning,
+              locked({ idleGuard.warning(atMs: Double(Self.nowMs()), secondsUntilKick: notice.secondsUntilKick) }) else { return }
+        idlePulse()
+    }
+
+    /// Sol çubukta oyunların ölü bölgesinde kalan küçük bir itiş, `idleRecenterMs` sonra ortaya dönüş.
+    private func idlePulse() {
         sendGamepad(leftThumbX: XboxChannels.idlePulseLeftThumbX)
         DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(XboxChannels.idleRecenterMs)) { [weak self] in
             self?.sendGamepad(leftThumbX: 0)
@@ -632,6 +646,8 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
                 let gap = now &- previous
                 previous = now
                 self.locked { self.pipeStats.ackTick(gapNanos: gap) }
+                // Boşta koruması: önleyici ve geri sayımdaki dokunuşlar (#1826).
+                if self.locked({ self.acking && self.idleGuard.tick(atMs: Double(Self.nowMs())) }) { self.idlePulse() }
                 let batch = self.locked { () -> (frames: [XboxFrameAck], sequence: UInt32)? in
                     guard self.acking, !self.pendingAcks.isEmpty else { return nil }
                     let frames = Array(self.pendingAcks.prefix(XboxChannels.maxFrameAcks))

@@ -295,6 +295,15 @@ public enum XboxChannels {
                             secondsUntilKick: (content["secondsUntilKick"] as? NSNumber)?.intValue)
     }
 
+    /// Xbox'ın `/streaming/properties/titleinfo` bildirimindeki `focused` (oyun ekranın önünde mi); başka iletide nil.
+    /// Boşta uyarısından hemen sonra `false` gelince Xbox oturumu atıyordu (#1826), `XboxIdleGuard` dokunuşu yineler.
+    public static func titleFocus(_ text: String) -> Bool? {
+        guard let json = try? parseJSON(text), let target = json["target"] as? String,
+              target.hasSuffix("/properties/titleinfo"),
+              let content = (json["content"] as? String).flatMap({ try? parseJSON($0) }) else { return nil }
+        return (content["focused"] as? NSNumber)?.boolValue
+    }
+
     /// Xbox'ın başlattığı işlemin (TransactionStart) yanıtı; yanıtsız uyarıyı Xbox 1,5 sn arayla yineler.
     public static func transactionComplete(id: String) -> String {
         jsonText(["type": "TransactionComplete", "content": "\"\"", "id": id, "cv": ""])

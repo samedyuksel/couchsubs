@@ -1,0 +1,81 @@
+{
+  "_": "Xbox boşta koruması (#1826): hangi anlarda kumandadan küçük bir dokunuş gider. Mac/iPhone XboxIdleGuardTests, Android XboxIdleGuardTest ve Windows scripts/xbox-idle-guard.test.js (player.html) aynı dosyayı okur. Olaylar: start (el sıkışma), tick (döngü turu), warning (WarningForBeingIdle, secondsUntilKick), focused (titleinfo). pulses: dokunuş giden olay anları (ms).",
+  "cases": [
+    {
+      "name": "yayın sürerken 4 dk'da bir önleyici dokunuş",
+      "events": [
+        { "at": 0, "start": true },
+        { "at": 1000, "tick": true },
+        { "at": 239999, "tick": true },
+        { "at": 240000, "tick": true },
+        { "at": 240016, "tick": true },
+        { "at": 479999, "tick": true },
+        { "at": 480000, "tick": true }
+      ],
+      "pulses": [240000, 480000]
+    },
+    {
+      "name": "el sıkışmadan önce dokunuş yok",
+      "events": [
+        { "at": 0, "tick": true },
+        { "at": 300000, "tick": true },
+        { "at": 300100, "focused": false }
+      ],
+      "pulses": []
+    },
+    {
+      "name": "uyarıda hemen, oyun odağı gidince yine, geri sayım boyunca yinelenir (#1826, CS-T5EBG4, #1717)",
+      "events": [
+        { "at": 0, "start": true },
+        { "at": 100000, "warning": 120 },
+        { "at": 100150, "focused": false },
+        { "at": 100290, "focused": false },
+        { "at": 104999, "tick": true },
+        { "at": 105000, "tick": true },
+        { "at": 105016, "tick": true },
+        { "at": 115000, "tick": true },
+        { "at": 130000, "tick": true },
+        { "at": 160000, "tick": true },
+        { "at": 190000, "tick": true },
+        { "at": 219000, "tick": true },
+        { "at": 220000, "tick": true },
+        { "at": 220500, "focused": false },
+        { "at": 429999, "tick": true },
+        { "at": 430000, "tick": true }
+      ],
+      "pulses": [100000, 100150, 100290, 105000, 115000, 130000, 160000, 190000, 430000]
+    },
+    {
+      "name": "odak geri gelince ya da uyarı yokken odak gidince dokunuş yok",
+      "events": [
+        { "at": 0, "start": true },
+        { "at": 50000, "focused": false },
+        { "at": 60000, "warning": 120 },
+        { "at": 60200, "focused": true }
+      ],
+      "pulses": [60000]
+    },
+    {
+      "name": "geç gelen tur kaçan yinelemeleri tek dokunuşta toplar",
+      "events": [
+        { "at": 0, "start": true },
+        { "at": 0, "warning": 120 },
+        { "at": 35000, "tick": true },
+        { "at": 36000, "tick": true },
+        { "at": 59999, "tick": true },
+        { "at": 60000, "tick": true }
+      ],
+      "pulses": [0, 35000, 60000]
+    },
+    {
+      "name": "secondsUntilKick yoksa 120 sn sayılır",
+      "events": [
+        { "at": 0, "start": true },
+        { "at": 1000, "warning": null },
+        { "at": 120999, "focused": false },
+        { "at": 121000, "focused": false }
+      ],
+      "pulses": [1000, 120999]
+    }
+  ]
+}
