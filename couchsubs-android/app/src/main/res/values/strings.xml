@@ -383,6 +383,11 @@
     <string name="subtitle_connected_xbox">Xbox bağlı</string>
     <string name="subtitle_waiting">Bağlanıyor</string>
     <string name="subtitle_screen_note">Oynarken telefonun ekranını açık tutun; ekran kapanınca çeviri durur. Şarja takılı olsun.</string>
+    <!-- Telefonda oyna (#1922) -->
+    <string name="play_show">Telefonda oyna</string>
+    <string name="play_hide">Oyunu gizle</string>
+    <string name="play_connect_controller">Oynamak için kumandanızı telefona Bluetooth ile bağlayın.</string>
+    <string name="play_waiting">Oyun görüntüsü bekleniyor…</string>
     <string name="subtitle_screen_gesture_hint">Altyazıyı parmağınızla yukarı ya da aşağı taşıyın; yazı boyunu iki parmakla değiştirin.</string>
     <string name="packs_auto">Oyun açılınca paket kendiliğinden seçilir. Pakette olmayan satır seçtiğin motorla çevrilir. Paketler ücretsiz; yenileri ve düzeltmeler kendiliğinden iner.</string>
     <string name="packs_now">şimdi</string>

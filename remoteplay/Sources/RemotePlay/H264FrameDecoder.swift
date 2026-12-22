@@ -61,7 +61,8 @@ final class H264FrameDecoder {
         VTDecompressionSessionInvalidate(session)
     }
 
-    func decode(annexB: Data, makeImage: Bool = true) -> CGImage? {
+    /// `display`: "Telefonda oyna" (#1922) açıksa çözülen her kare (BGRA) ekrana da verilir; ek çözme ya da kopya yok.
+    func decode(annexB: Data, makeImage: Bool = true, display: ((CVPixelBuffer) -> Void)? = nil) -> CGImage? {
         var slices: [Data] = []
         var newSPS: Data?
         var newPPS: Data?
@@ -98,6 +99,7 @@ final class H264FrameDecoder {
             (status, output) = decodeFrame(avcc)
         }
         if status != noErr { noteFailure("kare çözülemedi (OSStatus \(status))") }
+        if status == noErr, let display, let output { display(output) }
         guard status == noErr, makeImage, let pixelBuffer = output else { return nil }
         var image: CGImage?
         VTCreateCGImageFromCVPixelBuffer(pixelBuffer, options: nil, imageOut: &image)

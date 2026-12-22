@@ -547,6 +547,29 @@ struct RunningScreen: View {
     }
 }
 
+/// "Telefonda oyna" (#1922): kumanda bağlı değilse ya da görüntü gelmiyorsa ekranın altında kısa not (Android ile aynı kural).
+struct PlayNote: View {
+    @EnvironmentObject private var model: PhoneModel
+    /// Modelin kumanda bağlantısı (bağlanınca/kopunca not güncellenir).
+    @ObservedObject var gamepad: GamepadLink
+
+    var body: some View {
+        let note = PlayOnPhoneNote.of(streaming: model.sessionState == .streaming, controllerConnected: gamepad.connected)
+        if note != .none {
+            Text(note == .connectController ? "Connect your controller to the phone with Bluetooth to play."
+                                             : "Waiting for the game picture…")
+                .font(Mobile.TypeScale.caption)
+                .foregroundStyle(Mobile.Palette.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Mobile.Space.inline)
+                .padding(.vertical, Mobile.Space.micro)
+                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.bottom, Mobile.Space.inline)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// Çalışma ekranındaki canlı önizleme: oyun görüntüsü ve canlı altyazı. Uygulamadan çıkınca aynı görüntü Resim içinde
 /// resim penceresinde sürer; düğme pencereyi hemen açar.
 struct BackgroundPiPTile: View {
@@ -615,6 +638,14 @@ struct SubtitleScreen: View {
                         .onAppear { screenHeight = proxy.size.height }
                         .onChange(of: proxy.size.height) { screenHeight = $0 }
                 })
+            // "Telefonda oyna" (#1922): oyunun görüntüsü (16:9) altyazının ve ek alanların arkasında; ek alanlar aynı çerçevede
+            // oyundaki yerlerine çizilir. Kare çözücüden doğrudan (PlayOnPhone.swift).
+            if model.playing {
+                PlayVideoView(video: model.playVideo)
+                    .gameFrame(true)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             // "Arka planda sürdür" açıkken PiP katmanı altyazının arkasında, tam ekran ve neredeyse saydam: kullanıcı
             // görmez (siyah zeminde %1), iOS ise görünür sayar; bu ekrandan çıkınca görüntü küçük pencerede sürer.
             if model.backgroundPiP && BackgroundPiP.isSupported {
@@ -637,6 +668,8 @@ struct SubtitleScreen: View {
                         .font(Mobile.TypeScale.subtitle(landscape: true, scale: scale * CGFloat(wrapped.scale)))
                         .fontWeight(model.settings.style.bold ? .bold : nil)
                         .opacity(line.fading ? 0.4 : 1)
+                        // Telefonda oynarken oyunun görüntüsü üstünde: açık sahnede de okunsun diye koyu gölge (Android ile aynı).
+                        .shadow(color: model.playing ? .black.opacity(0.9) : .clear, radius: 5)
                         .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.5)
                 }
@@ -671,7 +704,7 @@ struct SubtitleScreen: View {
                         .position(x: proxy.size.width * (box.left + box.right) / 2, y: proxy.size.height * box.top + 24)
                 }
             }
-            .gameFrame(Self.pad)
+            .gameFrame(Self.pad || model.playing)
             .allowsHitTesting(false)
             // Bloklu ek alanlar (GTA 6 telefonunun mesajları, kendiliğinden bulunan ekran yazısı) ve "Ekranı çevir" sonuçları:
             // her çeviri kendi yazısının yerinde, aynı boyda ve özgün yazının stilinde (zemin ve yazı rengi, kalınlık, hiza;
@@ -719,10 +752,11 @@ struct SubtitleScreen: View {
                   }
                 }
             }
-            .gameFrame(Self.pad)
+            .gameFrame(Self.pad || model.playing)
             .allowsHitTesting(false)
             // Hizalı telefon paneli solarak gelir ve gider (TV, Mac, Windows, Android ile aynı).
             .animation(.easeOut(duration: 0.25), value: panel == nil)
+            if model.playing { PlayNote(gamepad: model.gamepad) }
             VStack(spacing: Mobile.Space.micro) {
                 Text("Drag the subtitle up or down; pinch to change the text size.")
                 Text("Keep the phone screen on while you play; translation stops when the screen turns off. Keep it plugged in.")
@@ -733,7 +767,7 @@ struct SubtitleScreen: View {
             .padding(.bottom, Mobile.Space.inline)
             .allowsHitTesting(false)
             // Altyazı ekrandayken ipucu gizlenir; altyazı ekranın altını da kullanır (#1903, Android ile aynı).
-            .opacity(model.phoneLines.isEmpty ? 1 : 0)
+            .opacity(model.phoneLines.isEmpty && !model.playing ? 1 : 0)
         }
         .coordinateSpace(name: Self.subtitleSpace)
         .background(GeometryReader { proxy in
@@ -767,6 +801,13 @@ struct SubtitleScreen: View {
                         Orientation.request(Orientation.subtitleMask(landscape: landscape))
                     }
                 }
+                // Telefonda oyna: görüntü, ses ve kumanda bu telefonda (Android ile aynı düğme).
+                if model.isRunning && !model.demoMode {
+                    IconButton(symbol: model.playing ? "gamecontroller.fill" : "gamecontroller",
+                               label: model.playing ? "Hide game" : "Play on phone") {
+                        model.setPlaying(!model.playing)
+                    }
+                }
                 if model.sessionState == .streaming {
                     IconButton(symbol: model.screenState == .idle ? "text.viewfinder" : "xmark.circle",
                                label: model.screenState == .idle ? "Translate screen" : "Remove screen translations") {
@@ -788,6 +829,7 @@ struct SubtitleScreen: View {
         }
         .onDisappear {
             Orientation.release(orientationToken)
+            model.setPlaying(false)
         }
     }
 

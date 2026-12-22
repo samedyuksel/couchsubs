@@ -152,16 +152,28 @@ object XboxChannels {
      * (f64, ms), kare sayısı (u8 = 1), kumanda no (u8 = 0), düğmeler (u16), dört eksen (i16), iki tetik (u16),
      * fiziksellik (u32 LE = 1, u32 BE = 1). 38 bayt; iPhone'daki `gamepadPacket` ile aynı.
      */
-    fun gamepadPacket(sequence: Int, timestampMs: Double, leftThumbX: Short = 0): ByteArray {
+    fun gamepadPacket(sequence: Int, timestampMs: Double, leftThumbX: Short = 0): ByteArray =
+        gamepadPacket(sequence, timestampMs, 0, intArrayOf(leftThumbX.toInt(), 0, 0, 0), 0, 0)
+
+    /** "Telefonda oyna" (#1922): telefona bağlı kumandanın tam durumu (düğmeler, dört eksen Y yukarı artı, iki tetik). */
+    fun gamepadPacket(sequence: Int, timestampMs: Double, state: com.couchsubs.mobile.core.GamepadState): ByteArray {
+        val m = com.couchsubs.mobile.core.GamepadMapping
+        return gamepadPacket(sequence, timestampMs, m.xboxButtons(state),
+            intArrayOf(m.axis(state.leftX), m.axis(state.leftY), m.axis(state.rightX), m.axis(state.rightY)),
+            m.xboxTrigger(state.leftTrigger), m.xboxTrigger(state.rightTrigger))
+    }
+
+    private fun gamepadPacket(sequence: Int, timestampMs: Double, buttons: Int, axes: IntArray, left: Int, right: Int): ByteArray {
         val buffer = ByteBuffer.allocate(38).order(ByteOrder.LITTLE_ENDIAN)
         buffer.putShort(2.toShort())
         buffer.putInt(sequence)
         buffer.putDouble(timestampMs)
         buffer.put(1.toByte())
         buffer.put(0.toByte())
-        buffer.putShort(0.toShort())
-        buffer.putShort(leftThumbX)
-        buffer.put(ByteArray(10))
+        buffer.putShort(buttons.toShort())
+        axes.forEach { buffer.putShort(it.toShort()) }
+        buffer.putShort(left.toShort())
+        buffer.putShort(right.toShort())
         buffer.putInt(1)
         buffer.order(ByteOrder.BIG_ENDIAN).putInt(1)
         return buffer.array()

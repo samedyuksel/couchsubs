@@ -931,6 +931,35 @@ class StreamSession(
     private var native = 0L
     private var nativeGeneration = 0
 
+    /**
+     * "Telefonda oyna" (#1922): oyun görüntüsünün çizileceği yüzey ve sesin bu telefonda çalınması. Yeniden bağlanınca yeni
+     * oturuma yeniden verilir (yalnız kuyrukta okunur).
+     */
+    @Volatile private var playSurface: android.view.Surface? = null
+    @Volatile private var playAudio = false
+
+    override fun setDisplaySurface(surface: android.view.Surface?) {
+        playSurface = surface
+        onQueue { if (native != 0L) NativeBridge.sessionSetSurface(native, surface) }
+    }
+
+    override fun setPlayMode(enabled: Boolean) {
+        playAudio = enabled
+        onQueue { if (native != 0L) NativeBridge.sessionSetAudio(native, enabled) }
+    }
+
+    override fun sendGamepad(state: com.couchsubs.mobile.core.GamepadState) {
+        val pad = com.couchsubs.mobile.core.GamepadMapping.chiaki(state)
+        onQueue {
+            if (native != 0L) NativeBridge.sessionSetController(native, pad.buttons, pad.l2, pad.r2, pad.leftX, pad.leftY, pad.rightX, pad.rightY)
+        }
+    }
+
+    /** Kuyruk kapandıysa (oturum bitti) iş atılır. */
+    private fun onQueue(block: () -> Unit) {
+        runCatching { queue.execute(block) }
+    }
+
     override fun start() {
         val current = bump(true)
         queue.execute {
@@ -1117,6 +1146,9 @@ class StreamSession(
         }
         native = ptr
         nativeGeneration = current
+        // "Telefonda oyna" açıkken yeniden bağlanıldı: görüntü ve ses yeni oturuma da gider.
+        playSurface?.let { NativeBridge.sessionSetSurface(ptr, it) }
+        if (playAudio) NativeBridge.sessionSetAudio(ptr, true)
     }
 
     /**

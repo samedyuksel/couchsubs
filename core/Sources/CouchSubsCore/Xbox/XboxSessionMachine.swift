@@ -318,15 +318,29 @@ public enum XboxChannels {
     /// (f64, ms), kare sayısı (u8 = 1), kumanda no (u8 = 0), düğmeler (u16), dört eksen (i16), iki tetik (u16),
     /// fiziksellik (u32 LE = 1, u32 BE = 1). 38 bayt; Android'deki `gamepadPacket` ile aynı.
     public static func gamepadPacket(sequence: UInt32, timestampMs: Double, leftThumbX: Int16 = 0) -> Data {
+        gamepadPacket(sequence: sequence, timestampMs: timestampMs, buttons: 0, axes: (leftThumbX, 0, 0, 0), triggers: (0, 0))
+    }
+
+    /// "Telefonda oyna" (#1922): telefona bağlı kumandanın tam durumu (düğmeler, dört eksen Y yukarı artı, iki tetik).
+    public static func gamepadPacket(sequence: UInt32, timestampMs: Double, state: GamepadState) -> Data {
+        gamepadPacket(sequence: sequence, timestampMs: timestampMs, buttons: GamepadMapping.xboxButtons(state),
+                      axes: (GamepadMapping.axis(state.leftX), GamepadMapping.axis(state.leftY),
+                             GamepadMapping.axis(state.rightX), GamepadMapping.axis(state.rightY)),
+                      triggers: (GamepadMapping.xboxTrigger(state.leftTrigger), GamepadMapping.xboxTrigger(state.rightTrigger)))
+    }
+
+    private static func gamepadPacket(sequence: UInt32, timestampMs: Double, buttons: UInt16,
+                                      axes: (Int16, Int16, Int16, Int16), triggers: (UInt16, UInt16)) -> Data {
         var data = Data()
         withUnsafeBytes(of: UInt16(2).littleEndian) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: sequence.littleEndian) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: timestampMs.bitPattern.littleEndian) { data.append(contentsOf: $0) }
         data.append(1)
         data.append(0)
-        withUnsafeBytes(of: UInt16(0).littleEndian) { data.append(contentsOf: $0) }
-        withUnsafeBytes(of: leftThumbX.littleEndian) { data.append(contentsOf: $0) }
-        data.append(contentsOf: [UInt8](repeating: 0, count: 10))
+        withUnsafeBytes(of: buttons.littleEndian) { data.append(contentsOf: $0) }
+        for axis in [axes.0, axes.1, axes.2, axes.3] { withUnsafeBytes(of: axis.littleEndian) { data.append(contentsOf: $0) } }
+        withUnsafeBytes(of: triggers.0.littleEndian) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: triggers.1.littleEndian) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: UInt32(1).littleEndian) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: UInt32(1).bigEndian) { data.append(contentsOf: $0) }
         return data

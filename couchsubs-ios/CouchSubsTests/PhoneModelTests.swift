@@ -3,6 +3,7 @@
 import CoreGraphics
 import CouchSubsCore
 import RemotePlay
+import CoreVideo
 import XCTest
 @testable import CouchSubs
 
@@ -18,6 +19,12 @@ private final class FakeStream: StreamControlling {
     private(set) var reconnects = 0
     func reconnectNow() { reconnects += 1 }
     var hasGivenUp = false
+    private(set) var playModes: [Bool] = []
+    private(set) var displays: [Bool] = []
+    private(set) var pads: [GamepadState] = []
+    func setPlayMode(_ enabled: Bool) { playModes.append(enabled) }
+    func setPlayDisplay(_ sink: ((CVPixelBuffer) -> Void)?) { displays.append(sink != nil) }
+    func sendGamepad(_ state: GamepadState) { pads.append(state) }
 }
 
 private final class FakeKeeper: KeeperControlling {
@@ -312,6 +319,25 @@ final class PhoneModelTests: XCTestCase {
         XCTAssertFalse(model.isRunning)
         XCTAssertTrue(services.stream.stopped)
         XCTAssertEqual(awake, [true, false])
+    }
+
+    /// "Telefonda oyna" (#1922): görüntü, ses ve kumanda oturuma gider; çeviri durunca kapanır.
+    func testPlayOnPhoneReachesTheSessionAndEndsWithIt() async throws {
+        let model = makeModel()
+        try await model.completePSNLogin(redirect: URL(string: "https://example.com")!)
+        try await model.register(host: "192.168.1.20", pin: "12345678")
+        model.settings.output = .computer
+        await model.start()
+        model.setPlaying(true)
+        XCTAssertTrue(model.playing)
+        XCTAssertEqual(services.stream.playModes, [true])
+        XCTAssertEqual(services.stream.displays, [true])
+        model.gamepad.onChange(GamepadState(buttons: .south))
+        XCTAssertEqual(services.stream.pads, [GamepadState(buttons: .south)])
+        model.stop()
+        XCTAssertFalse(model.playing)
+        XCTAssertEqual(services.stream.playModes, [true, false])
+        XCTAssertEqual(services.stream.displays, [true, false])
     }
 
     /// "Ekranı Karart" (#1584): parlaklık saklanır ve en aza iner; dokununca, arka plana geçince, çeviri durunca eski değer

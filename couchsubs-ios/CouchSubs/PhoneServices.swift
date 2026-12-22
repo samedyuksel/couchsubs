@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import AVFoundation
 import CoreGraphics
+import CoreVideo
 import CouchSubsCore
 import Foundation
 import RemotePlay
@@ -24,6 +26,12 @@ protocol StreamControlling: AnyObject {
     var pendingDecodes: Int? { get }
     /// Çözücü kareleri reddediyor (#1803): otomatik ekran yazısı bulucusu seyrekleşir.
     var decoderStrained: Bool { get }
+    /// "Telefonda oyna" (#1922): çözülen her kare ekrana da verilir (nil: kapalı). Okuma hattı aynı kalır.
+    func setPlayDisplay(_ sink: ((CVPixelBuffer) -> Void)?)
+    /// "Telefonda oyna": oyun sesi bu cihazda çalınır (PS5: Opus; Xbox: ses ayarından bağımsız).
+    func setPlayMode(_ enabled: Bool)
+    /// "Telefonda oyna": telefona bağlı kumandanın durumu konsola gider.
+    func sendGamepad(_ state: GamepadState)
 }
 
 extension StreamControlling {
@@ -31,6 +39,9 @@ extension StreamControlling {
     var connectStep: ConnectStep? { nil }
     var pendingDecodes: Int? { nil }
     var decoderStrained: Bool { false }
+    func setPlayDisplay(_ sink: ((CVPixelBuffer) -> Void)?) {}
+    func setPlayMode(_ enabled: Bool) {}
+    func sendGamepad(_ state: GamepadState) {}
 }
 
 /// TV uygulamasını açık tutan görevli (gerçekte `TVKeeper`).
@@ -42,12 +53,31 @@ protocol KeeperControlling: AnyObject {
 
 extension StreamSession: StreamControlling {
     var pendingDecodes: Int? { decodeBacklog }
+
+    func setPlayDisplay(_ sink: ((CVPixelBuffer) -> Void)?) { setDisplay(sink) }
+
+    func setPlayMode(_ enabled: Bool) {
+        // Ses medya oynatma oturumunda, kullanıcının seçtiği çıkıştan (PiP ve Xbox sesiyle aynı ayar).
+        audio.prepareSession = {
+            try? PhoneAudioPolicy.media.apply()
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
+        audio.setEnabled(enabled)
+    }
+
+    func sendGamepad(_ state: GamepadState) {
+        let pad = GamepadMapping.chiaki(state)
+        setController(buttons: pad.buttons, l2: pad.l2, r2: pad.r2, leftX: pad.leftX, leftY: pad.leftY,
+                      rightX: pad.rightX, rightY: pad.rightY)
+    }
 }
 /// Bu cihazın ev ağı adresini izleyen görevli (gerçekte `SenderAddressWatcher`).
 protocol AddressWatching: AnyObject { func stop() }
 extension SenderAddressWatcher: AddressWatching {}
 /// Xbox ev yayını (Beta): Mac uygulamasıyla ortak oturum (remoteplay/Sources/XboxStream).
-extension XboxStreamSession: StreamControlling {}
+extension XboxStreamSession: StreamControlling {
+    func setPlayDisplay(_ sink: ((CVPixelBuffer) -> Void)?) { setDisplay(sink) }
+}
 extension TVKeeper: KeeperControlling {}
 
 /// Deneme modunun "konsolu": uygulamadaki örnek kareleri (`DemoFrameSource`) akış gibi verir; ağ kullanmaz.

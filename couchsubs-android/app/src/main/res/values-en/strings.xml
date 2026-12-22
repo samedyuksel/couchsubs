@@ -376,6 +376,11 @@
     <string name="subtitle_connected_xbox">Xbox connected</string>
     <string name="subtitle_waiting">Connecting</string>
     <string name="subtitle_screen_note">Keep the phone screen on while you play; translation stops when the screen turns off. Keep it plugged in.</string>
+    <!-- Play on phone (#1922) -->
+    <string name="play_show">Play on phone</string>
+    <string name="play_hide">Hide game</string>
+    <string name="play_connect_controller">Connect your controller to the phone with Bluetooth to play.</string>
+    <string name="play_waiting">Waiting for the game picture…</string>
     <string name="subtitle_screen_gesture_hint">Drag the subtitle up or down; pinch to change the text size.</string>
     <string name="packs_auto">The pack is chosen automatically when the game opens. Lines not in the pack are translated with your chosen engine. Packs are free; new ones and fixes download automatically.</string>
     <string name="packs_now">now</string>

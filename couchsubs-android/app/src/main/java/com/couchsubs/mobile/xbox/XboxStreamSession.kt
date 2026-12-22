@@ -66,6 +66,63 @@ class XboxStreamSession(
      * bırakmadan gelen yeni istekte uzaktan oynatma hizmetini başlatamıyor, bağlantı geri gelmiyordu (#871).
      */
     override fun setPlayAudio(enabled: Boolean) {
+        settingAudio = enabled
+        applyAudio(enabled || playing)
+    }
+
+    /** "Xbox sesini bu cihazda çal" ayarı; "Telefonda oyna" açıkken ses ayardan bağımsız çalınır. */
+    @Volatile private var settingAudio = playAudio
+    /** "Telefonda oyna" (#1922) açık. */
+    @Volatile private var playing = false
+
+    override fun setPlayMode(enabled: Boolean) {
+        playing = enabled
+        applyAudio(enabled || settingAudio)
+    }
+
+    /**
+     * "Telefonda oyna": Xbox görüntüsü bu yüzeye de çizilir (libwebrtc'nin EglRenderer'ı; kare GPU'da çizilir, okuma hattına
+     * giden kare aynı kalır). null: çizim kapanır.
+     */
+    override fun setDisplaySurface(surface: android.view.Surface?) {
+        synchronized(surfaceLock) {
+            surfaceRenderer?.let { old ->
+                runCatching { videoTrack?.removeSink(old) }
+                runCatching { old.release() }
+            }
+            surfaceRenderer = null
+            surfaceEgl?.let { runCatching { it.release() } }
+            surfaceEgl = null
+            if (surface == null || !surface.isValid) return
+            val egl = runCatching { org.webrtc.EglBase.create() }.getOrNull() ?: return
+            val renderer = org.webrtc.EglRenderer("CouchSubs Xbox ekranı")
+            runCatching {
+                renderer.init(egl.eglBaseContext, org.webrtc.EglBase.CONFIG_PLAIN, org.webrtc.GlRectDrawer())
+                renderer.createEglSurface(surface)
+            }.onFailure {
+                Log.w(TAG, "Telefonda oyna: Xbox görüntüsü yüzeye bağlanamadı", it)
+                runCatching { renderer.release() }
+                runCatching { egl.release() }
+                return
+            }
+            surfaceEgl = egl
+            surfaceRenderer = renderer
+            videoTrack?.let { runCatching { it.addSink(renderer) } }
+            log("telefonda oyna: görüntü ekrana çiziliyor")
+        }
+    }
+
+    private val surfaceLock = Any()
+    private var surfaceEgl: org.webrtc.EglBase? = null
+    private var surfaceRenderer: org.webrtc.EglRenderer? = null
+
+    /** "Telefonda oyna": telefona bağlı kumandanın durumu `input` kanalından gider. */
+    override fun sendGamepad(state: com.couchsubs.mobile.core.GamepadState) {
+        val sequence = ++ackSequence
+        send("input", XboxChannels.gamepadPacket(sequence, (SystemClock.elapsedRealtime() - clockStart).toDouble(), state), binary = true)
+    }
+
+    private fun applyAudio(enabled: Boolean) {
         if (playAudio == enabled) return
         playAudio = enabled
         audioModule?.setSpeakerMute(!enabled)
@@ -177,6 +234,7 @@ class XboxStreamSession(
         machine.stop()
         ended?.countDown()
         log("oturum durduruluyor: bağlantı ve Xbox oturumu kapatılıyor")
+        setDisplaySurface(null)
         val closing = closeGate.begin()
         try {
             worker.execute {
@@ -546,6 +604,8 @@ class XboxStreamSession(
             ?: throw XboxException(XboxError.SERVICE, "Görüntü alıcısı kurulamadı")
         track.addSink(sink)
         videoTrack = track
+        // "Telefonda oyna" açıkken yeniden bağlanıldı: yeni parça da ekrana çizilir.
+        synchronized(surfaceLock) { surfaceRenderer?.let { runCatching { track.addSink(it) } } }
 
         val offer = await<SessionDescription>("SDP teklifi") { result -> connection.createOffer(result.creating(), MediaConstraints()) }
         val munged = SessionDescription(SessionDescription.Type.OFFER, XboxChannels.mungeOffer(offer.description))

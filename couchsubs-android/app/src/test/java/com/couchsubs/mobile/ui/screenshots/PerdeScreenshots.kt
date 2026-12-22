@@ -38,6 +38,8 @@ import com.couchsubs.mobile.ui.TabBarState
 import com.couchsubs.mobile.ui.Tokens
 import com.couchsubs.mobile.ui.TvInstallScreen
 import com.couchsubs.mobile.ui.WelcomeScreen
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.aspectRatio
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Before
 import org.junit.Test
@@ -236,6 +238,40 @@ class PerdeScreenshots {
                         com.couchsubs.mobile.ui.PhoneSubtitleStack(previous = null, current = current, showHint = current.isEmpty(),
                             style = Tokens.Type.subtitleLandscape, scale = 2.8f, offset = offset,
                             color = androidx.compose.ui.graphics.Color.White, speakerColors = false, wholeLine = false)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * "Telefonda oyna" (#1922), telefon yatay: önce siyah zeminde altyazı, sonra oyunun görüntüsü (16:9) arkada, altyazı
+     * üstünde; kumanda bağlı değilse altta not.
+     */
+    @Test fun telefondaOyna() {
+        val line = "Lucia: Bu sefer işler ters gitmeyecek, söz veriyorum."
+        RuntimeEnvironment.setQualifiers("+tr-w915dp-h412dp-land-xxhdpi")
+        RuntimeEnvironment.setFontScale(1f)
+        val frame = com.couchsubs.mobile.remoteplay.SampleFrameSource({}, {}).picture(2).asImageBitmap()
+        for ((name, playing, note) in listOf(
+            Triple("once", false, com.couchsubs.mobile.core.PlayOnPhoneNote.NONE),
+            Triple("kumandasiz", true, com.couchsubs.mobile.core.PlayOnPhoneNote.CONNECT_CONTROLLER),
+            Triple("kumandali", true, com.couchsubs.mobile.core.PlayOnPhoneNote.NONE))) {
+            Tokens.appearance = AppAppearance.DARK
+            captureRoboImage(File(out, "android-telefonda-oyna-$name.png").path) {
+                CouchSubsTheme(forceDark = true) {
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(Tokens.Space.screen)) {
+                        if (playing) androidx.compose.foundation.Image(frame, contentDescription = null,
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.Center).aspectRatio(16f / 9f))
+                        androidx.compose.foundation.layout.Row(Modifier.align(androidx.compose.ui.Alignment.TopEnd)) {
+                            com.couchsubs.mobile.ui.IconAction(com.couchsubs.mobile.ui.CouchIcons.Gamepad,
+                                if (playing) "Oyunu gizle" else "Telefonda oyna") {}
+                        }
+                        com.couchsubs.mobile.ui.PhoneSubtitleStack(previous = null, current = line, showHint = false,
+                            style = if (playing) com.couchsubs.mobile.ui.playShadow(Tokens.Type.subtitleLandscape) else Tokens.Type.subtitleLandscape,
+                            scale = 1f, offset = 0.12f,
+                            color = androidx.compose.ui.graphics.Color.White, speakerColors = false, wholeLine = false)
+                        Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { com.couchsubs.mobile.ui.PlayNoteLabel(note) }
                     }
                 }
             }

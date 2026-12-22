@@ -60,6 +60,18 @@ interface FrameSource {
 
     /** PS5: çözücü kareleri reddediyor (DecoderFallback.strained); otomatik ekran yazısı bulucusu seyrekleşir (#1803). */
     val decoderStrained: Boolean get() = false
+
+    /**
+     * "Telefonda oyna" (#1922): oyun görüntüsü bu yüzeye de çizilir (null: çizim kapanır). Okuma hattı aynı kalır; görüntü
+     * çözücüden doğrudan yüzeye gider.
+     */
+    fun setDisplaySurface(surface: android.view.Surface?) {}
+
+    /** "Telefonda oyna": oyun sesi bu telefonda çalınır (PS5: Opus; Xbox: "Xbox sesini bu cihazda çal" ayarından bağımsız). */
+    fun setPlayMode(enabled: Boolean) {}
+
+    /** "Telefonda oyna": telefona bağlı kumandanın durumu konsola gider. */
+    fun sendGamepad(state: com.couchsubs.mobile.core.GamepadState) {}
 }
 
 /** PS5 oturumunun yerine kare kaynağı kuran üretici (yalnız geliştirme yapısında kullanılır). */

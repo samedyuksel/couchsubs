@@ -17,6 +17,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -141,6 +143,9 @@ class PhoneSubtitleActivity : ComponentActivity() {
                             settings.phoneSubtitleScale = phoneScale
                         }
                     }) {
+                    // "Telefonda oyna" (#1922): oyunun görüntüsü (16:9) altyazının ve ek alanların arkasında; ek alanlar aynı
+                    // çerçevede oyundaki yerlerine çizilir.
+                    if (playing) PlayVideo(Modifier.align(Alignment.Center).aspectRatio(16f / 9f))
                     Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
                         val connected = status.running && status.streaming
@@ -164,6 +169,9 @@ class PhoneSubtitleActivity : ComponentActivity() {
                         if (!tablet) IconAction(Icons.Filled.Refresh, stringResource(R.string.screen_rotate)) {
                             requestedOrientation = nextOrientation(requestedOrientation)
                         }
+                        // Telefonda oyna: görüntü, ses ve kumanda bu telefonda (iPhone ile aynı düğme).
+                        if (status.running && !status.demo) IconAction(CouchIcons.Gamepad,
+                            stringResource(if (playing) R.string.play_hide else R.string.play_show)) { playing = !playing }
                         if (connected) IconAction(
                             if (status.screenState == LiveStatus.ScreenState.IDLE) Icons.Filled.Search else Icons.Filled.Delete,
                             stringResource(if (status.screenState == LiveStatus.ScreenState.IDLE) R.string.screen_translate else R.string.screen_remove),
@@ -175,13 +183,14 @@ class PhoneSubtitleActivity : ComponentActivity() {
                     val currentText = status.current.ifEmpty { if (status.running) "" else "CouchSubs" }
                     PhoneSubtitleStack(
                         previous = status.previous.takeIf { stackPrevious && it.isNotEmpty() && status.current.isNotEmpty() && it != status.current },
-                        current = currentText, showHint = status.current.isEmpty(),
-                        style = Tokens.Type.subtitleLandscape.let { base -> weight?.let { base.copy(fontWeight = it) } ?: base },
+                        current = currentText, showHint = status.current.isEmpty() && !playing,
+                        style = Tokens.Type.subtitleLandscape.let { base -> weight?.let { base.copy(fontWeight = it) } ?: base }
+                            .let { if (playing) playShadow(it) else it },
                         scale = scale * phoneScale, offset = phoneOffset, color = color,
                         speakerColors = speakerColors, wholeLine = wholeLine)
                     // "Ekranı çevir" sonuçları: her çeviri kendi yazısının yerinde, aynı boyda ve özgün yazının stilinde
                     // (TV'deki gibi); GTA 6 telefonunun yazıları yanında mesaj kartı olarak gelir.
-                    androidx.compose.foundation.layout.BoxWithConstraints(gameFrame(tablet)) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(gameFrame(tablet || playing)) {
                         // GTA 6 telefonunun sohbet paneli akışla çizilir (PhonePanel; Mac, iPhone, Windows, TV ile aynı).
                         val screenPanel = com.couchsubs.mobile.core.ScreenPhoneCard.panel(status.screen)
                         FadingPhonePanel(screenPanel, maxWidth, maxHeight)
@@ -207,7 +216,7 @@ class PhoneSubtitleActivity : ComponentActivity() {
                         }
                     }
                     // Ek alanların (görev, telefon, bildirim) çevirisi oyundaki yerinde küçük kutuda (TV ve iPhone'daki gibi).
-                    androidx.compose.foundation.layout.BoxWithConstraints(gameFrame(tablet)) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(gameFrame(tablet || playing)) {
                         // Telefon paneli solarak gelir ve gider; "Ekranı çevir"in paneli ekrandayken o çizilir.
                         FadingPhonePanel(status.regions.firstNotNullOfOrNull { region ->
                             region.blocks?.let { com.couchsubs.mobile.core.ScreenPhoneCard.panel(it) }
@@ -248,6 +257,13 @@ class PhoneSubtitleActivity : ComponentActivity() {
                         }
                     }
                 }
+                // Telefonda oyna: kumanda yoksa ya da görüntü gelmiyorsa kısa not (altta, altyazının altında).
+                if (playing) {
+                    val note = com.couchsubs.mobile.core.PlayOnPhoneNote.of(status.running && status.streaming, controllerConnected)
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Tokens.Space.screen), contentAlignment = Alignment.BottomCenter) {
+                        PlayNoteLabel(note)
+                    }
+                }
                 // TV'nin eşleştirme isteği tam ekran altyazıdayken de görünür (onay penceresi ve üstte onay satırı).
                 TvPairingPrompt(status.pairing)
             }
@@ -260,6 +276,73 @@ class PhoneSubtitleActivity : ComponentActivity() {
 
     /** Küçük pencerede (Resim içinde resim) mi; içerik buna göre çizilir. */
     private var inPip by mutableStateOf(false)
+
+    /** "Telefonda oyna" (#1922) açık: oyunun görüntüsü, sesi ve kumanda bu ekranda. */
+    private var playing by mutableStateOf(false)
+    /** Telefona bağlı bir kumanda var. */
+    private var controllerConnected by mutableStateOf(false)
+    private val gamepad = GamepadReader { TranslationService.sendGamepad(it) }
+    private val inputListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) { controllerConnected = hasGamepad() }
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            controllerConnected = hasGamepad()
+            if (!controllerConnected) gamepad.release()
+        }
+        override fun onInputDeviceChanged(deviceId: Int) { controllerConnected = hasGamepad() }
+    }
+
+    private fun hasGamepad(): Boolean = android.view.InputDevice.getDeviceIds().any { id ->
+        android.view.InputDevice.getDevice(id)?.let { !it.isVirtual && GamepadReader.isGamepad(it.sources) } == true
+    }
+
+    /** Oyun görüntüsü: SurfaceView'in yüzeyi çeviri hizmetine verilir; kare çözücüden doğrudan bu yüzeye çizilir. */
+    @androidx.compose.runtime.Composable
+    private fun PlayVideo(modifier: Modifier) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            TranslationService.setPlaying(true)
+            onDispose {
+                TranslationService.setPlaySurface(null)
+                TranslationService.setPlaying(false)
+                gamepad.release()
+            }
+        }
+        androidx.compose.ui.viewinterop.AndroidView(modifier = modifier, factory = { context ->
+            android.view.SurfaceView(context).apply {
+                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: android.view.SurfaceHolder) = TranslationService.setPlaySurface(holder.surface)
+                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
+                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = TranslationService.setPlaySurface(null)
+                })
+            }
+        })
+    }
+
+    /** Telefonda oynarken kumandanın düğmeleri konsola gider (arayüzde gezinmez, B "geri" sayılmaz). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (playing && GamepadReader.isGamepad(event.source) && event.action != KeyEvent.ACTION_MULTIPLE &&
+            gamepad.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (playing && GamepadReader.isGamepad(event.source) && event.action == MotionEvent.ACTION_MOVE) {
+            gamepad.axes { axis -> event.getAxisValue(axis) }
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(inputListener, null)
+        controllerConnected = hasGamepad()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(inputListener)
+        gamepad.release()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -276,6 +359,23 @@ class PhoneSubtitleActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
     }
+}
+
+/** Telefonda oynarken altyazı oyunun görüntüsü üstünde: açık sahnede de okunsun diye koyu gölge (TV'deki gibi). */
+internal fun playShadow(style: androidx.compose.ui.text.TextStyle) =
+    style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.9f), blurRadius = 10f))
+
+/**
+ * "Telefonda oyna" (#1922) notu: kumanda bağlı değilse ya da görüntü gelmiyorsa ekranın altında (iPhone PlayNote ile aynı).
+ */
+@androidx.compose.runtime.Composable
+internal fun PlayNoteLabel(note: com.couchsubs.mobile.core.PlayOnPhoneNote) {
+    if (note == com.couchsubs.mobile.core.PlayOnPhoneNote.NONE) return
+    Text(androidx.compose.ui.res.stringResource(if (note == com.couchsubs.mobile.core.PlayOnPhoneNote.CONNECT_CONTROLLER)
+        R.string.play_connect_controller else R.string.play_waiting), style = Tokens.Type.caption, color = Tokens.Color.secondary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 /**

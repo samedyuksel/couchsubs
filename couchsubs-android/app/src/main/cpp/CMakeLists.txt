@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # couchsubs-jni: libchiaki (third-party/chiaki-ng, değiştirilmeden) + Android MediaCodec görüntü çözücü.
 # Seçenekler Mac/Windows'la aynı (scripts/build-chiaki-macos.sh, windows/native/CMakeLists.txt): yalnız PS5 arama,
-# uyandırma, kayıt ve görüntü akışı. Ses, kol, arayüz ve FFmpeg kapalı.
+# uyandırma, kayıt ve görüntü akışı. Arayüz ve FFmpeg kapalı; ses (Opus) MediaCodec ile, kumanda libchiaki ile
+# ("Telefonda oyna", play-output.c).
 cmake_minimum_required(VERSION 3.20)
 project(couchsubs_jni C CXX)
 
@@ -26,8 +27,8 @@ set(oboe_DIR "${CMAKE_CURRENT_SOURCE_DIR}/oboe-stub" CACHE PATH "" FORCE)
 
 add_subdirectory("${CHIAKI_SOURCE_DIR}" chiaki EXCLUDE_FROM_ALL)
 
-add_library(couchsubs-jni SHARED couchsubs-jni.c video-decoder.c video-decoder.h)
-target_link_libraries(couchsubs-jni PRIVATE chiaki-lib log mediandk android)
+add_library(couchsubs-jni SHARED couchsubs-jni.c video-decoder.c video-decoder.h play-output.c play-output.h)
+target_link_libraries(couchsubs-jni PRIVATE chiaki-lib log mediandk android aaudio)
 set_target_properties(couchsubs-jni PROPERTIES C_VISIBILITY_PRESET hidden)
 target_compile_options(couchsubs-jni PRIVATE -Wall)
 # 16 KB sayfa boyutlu cihazlar (Android 15+, Play şartı): LOAD segmentleri 16 KB hizalı. chiaki-ng ve OpenSSL bu

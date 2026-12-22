@@ -2,6 +2,7 @@
 
 import CChiaki
 import CoreGraphics
+import CoreVideo
 import Foundation
 
 /// Saniyede en fazla belirli sayıda karenin geçmesine izin verir.
@@ -853,7 +854,9 @@ final class ChiakiSessionBox {
         info.video_profile_auto_downgrade = true
         info.enable_keyboard = false
         info.enable_dualsense = false
-        info.audio_video_disabled = CHIAKI_AUDIO_DISABLED
+        // Ses alınır (yalnız yerelde; PS5'e giden istek aynı, TV sesi değişmez). "Telefonda oyna" kapalıyken paketler
+        // OpusAudioPlayer'da hemen atılır. CHIAKI_AUDIO_DISABLED da yalnız yerelde atıyordu (libchiaki takion.c).
+        info.audio_video_disabled = ChiakiDisableAudioVideo(rawValue: 0)
         info.auto_regist = false
         info.holepunch_session = nil
         info.rudp_sock = nil
@@ -868,6 +871,24 @@ final class ChiakiSessionBox {
         }
         if !error.isSuccess { markUnused() }
         return error
+    }
+
+    /// "Telefonda oyna" (#1922): kumanda durumu. Oturum kapatıldıysa yok sayılır (kilit, kapanış bitene dek bekletir:
+    /// yalnız girdi kuyruğundan çağrılır).
+    func setController(_ state: ChiakiControllerState) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !torn else { return }
+        var state = state
+        _ = chiaki_session_set_controller_state(pointer, &state)
+    }
+
+    /// "Telefonda oyna": ekran yeni açıldı, PS5'ten anahtar kare istenir (görüntü hemen gelsin).
+    func requestKeyFrame() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !torn else { return }
+        _ = chiaki_session_request_idr(pointer)
     }
 
     /// Oturumu durdurur ve iş parçacığını bekler. libchiaki iş parçacığından çağrılmamalı.
@@ -895,9 +916,45 @@ final class ChiakiSessionBox {
 }
 
 /// PS5'e (ikinci hesapla) Remote Play bağlantısı kurar ve görüntüyü kare kare verir.
-/// Ses kapalıdır, kol girdisi gönderilmez. Bağlantı koparsa kendiliğinden yeniden bağlanır.
+/// Ses ve kol girdisi yalnız "Telefonda oyna"da (#1922). Bağlantı koparsa kendiliğinden yeniden bağlanır.
 public final class StreamSession: @unchecked Sendable {
     public var onFrame: ((CGImage) -> Void)?
+
+    // MARK: "Telefonda oyna" (#1922)
+
+    /// Oyun sesi (Opus); kapalıyken paketler atılır.
+    public let audio = OpusAudioPlayer()
+    private let playLock = NSLock()
+    /// Ekrana çizilecek her çözülen kare (nil: çizim yok). Çözme kuyruğundan çağrılır.
+    private var display: ((CVPixelBuffer) -> Void)?
+    /// Girdi yalnız bu kuyruktan oturuma gider (oturum kapanırken kilit bekletir; arayüzü bekletmesin).
+    private let inputQueue = DispatchQueue(label: "couchsubs.stream-input")
+    /// Girdinin gideceği oturum (`playLock`): `box` yalnız `queue`'dadır.
+    private var inputBox: ChiakiSessionBox?
+
+    /// Çözülen her kare `sink`'e de verilir (nil: kapalı). Açılınca PS5'ten anahtar kare istenir.
+    public func setDisplay(_ sink: ((CVPixelBuffer) -> Void)?) {
+        let target = playLock.withLock { () -> ChiakiSessionBox? in
+            display = sink
+            return inputBox
+        }
+        if sink != nil, let target { inputQueue.async { target.requestKeyFrame() } }
+    }
+
+    /// Kumanda durumu (libchiaki alanları; Y aşağı artı).
+    public func setController(buttons: UInt32, l2: UInt8, r2: UInt8, leftX: Int16, leftY: Int16, rightX: Int16, rightY: Int16) {
+        guard let target = playLock.withLock({ inputBox }) else { return }
+        var state = ChiakiControllerState()
+        chiaki_controller_state_set_idle(&state)
+        state.buttons = buttons
+        state.l2_state = l2
+        state.r2_state = r2
+        state.left_x = leftX
+        state.left_y = leftY
+        state.right_x = rightX
+        state.right_y = rightY
+        inputQueue.async { target.setController(state) }
+    }
     public var onState: ((SessionState) -> Void)?
     /// PS5 ağda yeni bir adreste bulununca (oturum kuyruğunda) çağrılır; yeni adres kaydedilmelidir.
     public var onConsoleMoved: ((RegisteredConsole) -> Void)?
@@ -1147,12 +1204,29 @@ public final class StreamSession: @unchecked Sendable {
         })
         chiaki_session_ctrl_set_display_sink(box.pointer, &displaySink)
 
+        // Oyun sesi (Opus): "Telefonda oyna" kapalıyken OpusAudioPlayer paketleri hemen atar.
+        box.pointer.pointee.audio_sink = ChiakiAudioSink(user: user, header_cb: { header, user in
+            guard let header, let user else { return }
+            let h = header.pointee
+            Unmanaged<ChiakiSessionBox>.fromOpaque(user).takeUnretainedValue().owner?.audio
+                .header(channels: Int(h.channels), rate: Int(h.rate), frameSize: Int(h.frame_size))
+        }, frame_cb: { buffer, size, user in
+            guard let buffer, let user, size > 0, size < 1 << 16 else { return }
+            guard let owner = Unmanaged<ChiakiSessionBox>.fromOpaque(user).takeUnretainedValue().owner, owner.audio.isEnabled else { return }
+            owner.audio.packet(Data(bytes: buffer, count: size))
+        })
+
         let started = chiaki_session_start(box.pointer)
         guard started.isSuccess else {
             chiaki_session_fini(box.pointer)
             return scheduleReconnect(current, reason: .other(ChiakiError(code: started).description), initialized: false, box: box)
         }
         self.box = box
+        let wantsPicture = playLock.withLock { () -> Bool in
+            inputBox = box
+            return display != nil
+        }
+        if wantsPicture { inputQueue.async { box.requestKeyFrame() } }
     }
 
     /// Geçerli oturumu kapatır. Kapatma join içerdiği için kuyruğu bekletmemek adına arka planda yapılır.
@@ -1164,6 +1238,7 @@ public final class StreamSession: @unchecked Sendable {
         watch { $0.ended() }
         guard let box else { return }
         self.box = nil
+        playLock.withLock { if inputBox === box { inputBox = nil } }
         RemotePlayLog.write(Self.closingLine(why))
         DispatchQueue.global().async { box.tearDown() }
     }
@@ -1388,7 +1463,8 @@ public final class StreamSession: @unchecked Sendable {
             guard let self else { return }
             defer { self.backlogLock.withLock { self.backlog -= 1 } }
             let wanted = self.throttle.shouldPass()
-            if let image = self.decoder.decode(annexB: sample, makeImage: wanted), wanted {
+            let display = self.playLock.withLock { self.display }
+            if let image = self.decoder.decode(annexB: sample, makeImage: wanted, display: display), wanted {
                 self.watch { $0.picture() }
                 self.onFrame?(image)
             }

@@ -87,4 +87,10 @@ object NativeBridge {
     @JvmStatic external fun sessionFrames(ptr: Long): Long
     /** libchiaki'nin son kare özeti satırı ("Video in the last …"); okununca silinir, yeni satır yoksa null. */
     @JvmStatic external fun sessionVideoStats(ptr: Long): String?
+    /** "Telefonda oyna" (#1922): görüntü bu yüzeye de çizilir (null: kapatılır); PS5'ten anahtar kare istenir. */
+    @JvmStatic external fun sessionSetSurface(ptr: Long, surface: android.view.Surface?): Boolean
+    /** "Telefonda oyna": PS5 sesi bu telefonda çalınır (Opus → AAudio). */
+    @JvmStatic external fun sessionSetAudio(ptr: Long, enabled: Boolean)
+    /** "Telefonda oyna": kumanda durumu ([com.couchsubs.mobile.core.ChiakiPad]; Y aşağı artı). 0 başarı. */
+    @JvmStatic external fun sessionSetController(ptr: Long, buttons: Int, l2: Int, r2: Int, leftX: Int, leftY: Int, rightX: Int, rightY: Int): Int
 }

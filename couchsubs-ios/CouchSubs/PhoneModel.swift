@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import CoreGraphics
+import CoreVideo
 import CouchSubsCore
 import Foundation
 import Combine
@@ -329,6 +330,40 @@ final class PhoneModel: ObservableObject {
     private var serverRestarting = false
     @Published private(set) var serverPort: UInt16 = AppIdentity.serverPort
     private var session: StreamControlling?
+
+    // MARK: Telefonda oyna (#1922)
+
+    /// Altyazı ekranı oyunu gösteriyor: görüntü, ses ve telefona bağlı kumanda bu cihazda (okuma ve çeviri aynı kalır).
+    @Published private(set) var playing = false
+    /// Oyunun görüntüsünü çizen katman (kareler çözücüden doğrudan).
+    let playVideo = PlayVideo()
+    /// Telefona bağlı kumanda.
+    let gamepad = GamepadLink()
+
+    /// "Telefonda oyna" açılır ya da kapanır (altyazı ekranının düğmesi; ekran kapanınca da kapanır).
+    func setPlaying(_ on: Bool) {
+        guard playing != on else { return }
+        playing = on
+        if on {
+            gamepad.onChange = { [weak self] state in self?.session?.sendGamepad(state) }
+            gamepad.start()
+        } else {
+            gamepad.stop()
+            playVideo.clear()
+        }
+        if let session { applyPlay(to: session) }
+        let line = on ? "açıldı (görüntü, ses ve kumanda bu cihazda)" : "kapandı"
+        RemotePlayLog.write("Telefonda oyna \(line)")
+    }
+
+    /// Oturuma "Telefonda oyna" durumu verilir (yeni kurulan oturuma da: yeniden bağlanınca görüntü ve ses sürer).
+    private func applyPlay(to session: StreamControlling) {
+        let video = playVideo
+        let sink: ((CVPixelBuffer) -> Void)? = playing ? { video.show($0) } : nil
+        session.setPlayDisplay(sink)
+        session.setPlayMode(playing)
+    }
+
     private var keeper: KeeperControlling?
     /// Her yeni bekçide artar: durdurulan bekçinin geç gelen açma sonucu yenisininkiyle karışmaz.
     private var keeperGeneration = 0
@@ -984,6 +1019,7 @@ final class PhoneModel: ObservableObject {
             }
         }
         frameMailbox = mailbox
+        if playing { applyPlay(to: session) }
         return (session, consoleName)
     }
 
@@ -1059,6 +1095,7 @@ final class PhoneModel: ObservableObject {
         packInUse = nil
         gameChoice.stop()
         gameAreas.stop()
+        setPlaying(false)
         session?.stop()
         session = nil
         updateGameProbe(connected: false)

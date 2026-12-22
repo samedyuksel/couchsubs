@@ -130,6 +130,37 @@ class TranslationService : Service() {
         /** Çalışan hizmet ("ekranı çevir" düğmesi buraya gelir). */
         @Volatile private var current: TranslationService? = null
 
+        /**
+         * "Telefonda oyna" (#1922): altyazı ekranı oyunu gösteriyor. Yüzey, ses ve kumanda çalışan oturuma verilir; yeniden
+         * bağlanınca ([reconnectSession]) yeni oturuma da. Okuma ve çeviri hattı aynı kalır.
+         */
+        @Volatile private var playSurface: android.view.Surface? = null
+        @Volatile private var playing = false
+
+        fun setPlaySurface(surface: android.view.Surface?) {
+            playSurface = surface
+            current?.session?.setDisplaySurface(surface)
+        }
+
+        fun setPlaying(enabled: Boolean) {
+            if (playing == enabled) return
+            playing = enabled
+            current?.session?.setPlayMode(enabled)
+            Log.i(TAG, if (enabled) "Telefonda oyna açıldı" else "Telefonda oyna kapandı")
+            Backend.breadcrumb(if (enabled) "telefonda oyna açıldı" else "telefonda oyna kapandı")
+        }
+
+        fun sendGamepad(state: com.couchsubs.mobile.core.GamepadState) {
+            if (playing) current?.session?.sendGamepad(state)
+        }
+
+        /** Yeni kurulan oturuma "Telefonda oyna" durumu verilir. */
+        private fun applyPlay(source: FrameSource) {
+            if (!playing) return
+            source.setPlayMode(true)
+            playSurface?.let(source::setDisplaySurface)
+        }
+
         /** Uygulamanın ekranı arka plana geçti (MainActivity.onStop): arka plan süresi ısı satırına yazılır (iPhone ile aynı). */
         fun appLeft() {
             val service = current ?: return
@@ -1483,6 +1514,7 @@ class TranslationService : Service() {
             }
             session = source
             Backend.breadcrumb(if (xboxConsole != null) "çeviri: Xbox oturumu açılıyor" else "çeviri: PS5 oturumu açılıyor")
+            applyPlay(source)
             source.start()
         }
         markReconnectStart()
@@ -2191,6 +2223,7 @@ class TranslationService : Service() {
             session?.dispose()
             val source = factory()
             session = source
+            applyPlay(source)
             source.start()
         }
         markReconnectStart()

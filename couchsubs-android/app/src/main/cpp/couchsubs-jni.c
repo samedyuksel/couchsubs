@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Kotlin'deki com.couchsubs.mobile.remoteplay.NativeBridge'in yerel tarafı: libchiaki ile PS5 arama, uyandırma,
  * kayıt ve görüntü akışı. Davranış Windows'taki windows/native/couchsubs_native.c ile aynıdır (1080p30 H.264,
- * ses kapalı, kol girdisi yok); çözme FFmpeg yerine Android MediaCodec'le yüzeysiz yapılır, karenin parlaklık düzlemi
- * kare dinleyicisine verilir (video-decoder.c).
+ * ses ve kol girdisi yalnız "Telefonda oyna"da); çözme FFmpeg yerine Android MediaCodec'le yüzeysiz yapılır, karenin
+ * parlaklık düzlemi kare dinleyicisine verilir (video-decoder.c). "Telefonda oyna"nın ekran ve ses çıkışı play-output.c.
  * JNI kalıpları chiaki-ng'nin android/app/src/main/cpp/chiaki-jni.c dosyasından uyarlandı. */
 
 #include <jni.h>
@@ -25,6 +25,9 @@
 #include <time.h>
 
 #include "video-decoder.h"
+#include "play-output.h"
+
+#include <chiaki/controller.h>
 
 #define TAG "CouchSubsChiaki"
 #define JNI_FCN(name) Java_com_couchsubs_mobile_remoteplay_NativeBridge_##name
@@ -487,6 +490,9 @@ typedef struct {
 	ChiakiLog log;
 	cs_log_sink sink;
 	CouchSubsVideoDecoder decoder;
+	/* "Telefonda oyna" (#1922): yüzeye çizen ikinci çözücü ve PS5 sesi (play-output.c); kapalıyken iş yapmazlar. */
+	CouchSubsDisplayDecoder display;
+	CouchSubsAudioPlayer audio;
 	jobject listener;
 	jmethodID on_event;
 } cs_session;
@@ -577,8 +583,19 @@ static void cs_session_cant_display(void *user, bool cant_display)
 	CHIAKI_LOGI(&session->log, "PS5 stream %s", cant_display ? "can't display (protected content)" : "can display again");
 }
 
+/* libchiaki görüntü geri çağrısı: örnek okuma hattının çözücüsüne, "Telefonda oyna" açıksa ekrana çizen çözücüye de gider. */
+static bool cs_video_sample(uint8_t *buf, size_t buf_size, int32_t frames_lost, bool frame_recovered, void *user)
+{
+	cs_session *session = user;
+	bool result = couchsubs_video_decoder_video_sample(buf, buf_size, frames_lost, frame_recovered, &session->decoder);
+	couchsubs_display_decoder_sample(&session->display, buf, buf_size);
+	return result;
+}
+
 static void cs_session_free(JNIEnv *env, cs_session *session)
 {
+	couchsubs_display_decoder_fini(&session->display);
+	couchsubs_audio_player_fini(&session->audio);
 	couchsubs_video_decoder_fini(&session->decoder, env);
 	if(session->listener)
 		(*env)->DeleteGlobalRef(env, session->listener);
@@ -601,6 +618,8 @@ JNIEXPORT jlong JNICALL JNI_FCN(sessionStart)(JNIEnv *env, jclass cls, jstring h
 	chiaki_log_init(&session->log, LOG_MASK, cs_sink_cb, &session->sink);
 	session->listener = (*env)->NewGlobalRef(env, listener);
 	session->on_event = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, listener), "onEvent", "(IILjava/lang/String;)V");
+	couchsubs_display_decoder_init(&session->display, &session->log, width, height);
+	couchsubs_audio_player_init(&session->audio, &session->log);
 
 	if(couchsubs_video_decoder_init(&session->decoder, &session->log, width, height) != CHIAKI_ERR_SUCCESS
 			|| !couchsubs_video_decoder_start(&session->decoder, env, frame_listener, swap_decoder == JNI_TRUE))
@@ -630,7 +649,9 @@ JNIEXPORT jlong JNICALL JNI_FCN(sessionStart)(JNIEnv *env, jclass cls, jstring h
 	info.video_profile_auto_downgrade = true;
 	info.enable_keyboard = false;
 	info.enable_dualsense = false;
-	info.audio_video_disabled = CHIAKI_AUDIO_DISABLED;
+	/* Ses alınır (yalnız yerelde; PS5'e giden istek aynı, TV sesi değişmez): "Telefonda oyna" kapalıyken paketler
+	 * play-output.c'de hemen atılır. CHIAKI_AUDIO_DISABLED da yalnız yerelde atıyordu (takion.c). */
+	info.audio_video_disabled = 0;
 	info.auto_regist = false;
 	info.holepunch_session = NULL;
 	info.rudp_sock = NULL;
@@ -648,7 +669,10 @@ JNIEXPORT jlong JNICALL JNI_FCN(sessionStart)(JNIEnv *env, jclass cls, jstring h
 		return 0;
 	}
 	chiaki_session_set_event_cb(&session->session, cs_session_event, session);
-	chiaki_session_set_video_sample_cb(&session->session, couchsubs_video_decoder_video_sample, &session->decoder);
+	chiaki_session_set_video_sample_cb(&session->session, cs_video_sample, session);
+	ChiakiAudioSink audio_sink = { .user = &session->audio, .header_cb = couchsubs_audio_player_header,
+		.frame_cb = couchsubs_audio_player_frame };
+	chiaki_session_set_audio_sink(&session->session, &audio_sink);
 	ChiakiCtrlDisplaySink display_sink = { .user = session, .cantdisplay_cb = cs_session_cant_display };
 	chiaki_session_ctrl_set_display_sink(&session->session, &display_sink);
 	err = chiaki_session_start(&session->session);
@@ -728,4 +752,47 @@ JNIEXPORT jlong JNICALL JNI_FCN(sessionFrames)(JNIEnv *env, jclass cls, jlong pt
 	(void)env; (void)cls;
 	cs_session *session = (cs_session *)(intptr_t)ptr;
 	return session ? (jlong)atomic_load(&session->decoder.frames_out) : 0;
+}
+
+/* "Telefonda oyna" (#1922): görüntüyü bu yüzeye de çizer (surface null ise kapatır). Yeni yüzey için PS5'ten anahtar kare
+ * istenir; yoksa yüzey bir sonraki anahtar kareye kadar boş kalırdı. */
+JNIEXPORT jboolean JNICALL JNI_FCN(sessionSetSurface)(JNIEnv *env, jclass cls, jlong ptr, jobject surface)
+{
+	(void)cls;
+	cs_session *session = (cs_session *)(intptr_t)ptr;
+	if(!session)
+		return JNI_FALSE;
+	bool ok = couchsubs_display_decoder_set_surface(&session->display, env, surface);
+	if(ok && surface)
+		chiaki_session_request_idr(&session->session);
+	return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+/* "Telefonda oyna": PS5 sesi bu telefonda çalınsın mı. */
+JNIEXPORT void JNICALL JNI_FCN(sessionSetAudio)(JNIEnv *env, jclass cls, jlong ptr, jboolean enabled)
+{
+	(void)env; (void)cls;
+	cs_session *session = (cs_session *)(intptr_t)ptr;
+	if(session)
+		couchsubs_audio_player_set_enabled(&session->audio, enabled == JNI_TRUE);
+}
+
+/* "Telefonda oyna": telefona bağlı kumandanın durumu (GamepadMapping.chiaki; Y aşağı artı). */
+JNIEXPORT jint JNICALL JNI_FCN(sessionSetController)(JNIEnv *env, jclass cls, jlong ptr, jint buttons, jint l2, jint r2,
+		jint left_x, jint left_y, jint right_x, jint right_y)
+{
+	(void)env; (void)cls;
+	cs_session *session = (cs_session *)(intptr_t)ptr;
+	if(!session)
+		return CHIAKI_ERR_INVALID_DATA;
+	ChiakiControllerState state;
+	chiaki_controller_state_set_idle(&state);
+	state.buttons = (uint32_t)buttons;
+	state.l2_state = (uint8_t)l2;
+	state.r2_state = (uint8_t)r2;
+	state.left_x = (int16_t)left_x;
+	state.left_y = (int16_t)left_y;
+	state.right_x = (int16_t)right_x;
+	state.right_y = (int16_t)right_y;
+	return (jint)chiaki_session_set_controller_state(&session->session, &state);
 }

@@ -114,6 +114,7 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
         self.console = console
         self.home = XboxHome(auth: auth, http: http)
         self.playAudio = playAudio
+        self.settingAudio = playAudio
         self.openSession = openSession
         self.describe = describe
         self.stopText = stopped
@@ -160,6 +161,42 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
     /// açılmaz. Eskiden ayar değişince yayın kapatılıp hemen yeniden açılıyordu; Xbox eski oturumu kapatmadan gelen yeni
     /// istekte uzaktan oynatma hizmetini başlatamıyor, bağlantı kopup geri gelmiyordu (#871).
     public func setPlayAudio(_ enabled: Bool) {
+        locked { settingAudio = enabled }
+        applyAudio(enabled || locked { playing })
+    }
+
+    // MARK: "Telefonda oyna" (#1922)
+
+    /// "Xbox sesini bu cihazda çal" ayarı; "Telefonda oyna" açıkken ses ayardan bağımsız çalınır (`lock`).
+    private var settingAudio = true
+    private var playing = false
+    /// Ekrana çizilecek kare (VideoToolbox'ın CVPixelBuffer'ı; ek kopya yok). WebRTC'nin alıcısından çağrılır (`lock`).
+    private var display: ((CVPixelBuffer) -> Void)?
+
+    /// "Telefonda oyna": ses ayardan bağımsız bu cihazda.
+    public func setPlayMode(_ enabled: Bool) {
+        let setting = locked { () -> Bool in
+            playing = enabled
+            return settingAudio
+        }
+        applyAudio(enabled || setting)
+    }
+
+    /// "Telefonda oyna": gelen her kare (`sink`) ekrana da verilir (nil: kapalı).
+    public func setDisplay(_ sink: ((CVPixelBuffer) -> Void)?) {
+        locked { display = sink }
+    }
+
+    /// "Telefonda oyna": telefona bağlı kumandanın durumu `input` kanalından gider.
+    public func sendGamepad(_ state: GamepadState) {
+        let sequence = locked { () -> UInt32 in
+            ackSequence &+= 1
+            return ackSequence
+        }
+        send("input", XboxChannels.gamepadPacket(sequence: sequence, timestampMs: sessionMs(), state: state), binary: true)
+    }
+
+    private func applyAudio(_ enabled: Bool) {
         let track = locked { () -> RTCMediaStreamTrack? in
             guard playAudio != enabled else { return nil }
             playAudio = enabled
@@ -791,6 +828,8 @@ extension XboxStreamSession: RTCVideoRenderer {
     /// `onFrame` `frameQueue`'da yapılır (yalnız en son kare; yetişilemeyen kare atlanır).
     public func renderFrame(_ frame: RTCVideoFrame?) {
         guard let frame else { return }
+        // "Telefonda oyna": her kare ekrana (çözücünün CVPixelBuffer'ı; okuma hattının seyreltmesinden önce).
+        if let display = locked({ display }), let pixel = frame.buffer as? RTCCVPixelBuffer { display(pixel.pixelBuffer) }
         let started = DispatchTime.now().uptimeNanoseconds
         defer {
             let spent = DispatchTime.now().uptimeNanoseconds &- started

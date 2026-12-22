@@ -71,11 +71,7 @@ class SampleFrameSource(
 
     /** Kareyi çizer ve okuma hattının beklediği parlaklık (Y) düzlemine çevirir. */
     private fun render(line: Int?): VideoFrame {
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        drawScene(canvas, (line ?: 0) / 4)
-        drawText(canvas, DemoScript.objective.english, 24f, centered = false, top = 0.08f)
-        if (line != null) drawText(canvas, DemoScript.lines[line % DemoScript.lines.size].english, 36f, centered = true, top = SUBTITLE_BASELINE)
+        val bitmap = picture(line)
         val pixels = IntArray(WIDTH * HEIGHT)
         bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
         bitmap.recycle()
@@ -88,6 +84,16 @@ class SampleFrameSource(
         }
         luma.clear()
         return VideoFrame(luma, WIDTH, HEIGHT, WIDTH)
+    }
+
+    /** Örnek oyun karesi (deneme modu ve "Telefonda oyna" ekran görüntüleri). */
+    fun picture(line: Int?): Bitmap {
+        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawScene(canvas, (line ?: 0) / 4)
+        drawText(canvas, DemoScript.objective.english, 24f, centered = false, top = 0.08f)
+        if (line != null) drawText(canvas, DemoScript.lines[line % DemoScript.lines.size].english, 36f, centered = true, top = SUBTITLE_BASELINE)
+        return bitmap
     }
 
     private fun drawScene(canvas: Canvas, scene: Int) {
