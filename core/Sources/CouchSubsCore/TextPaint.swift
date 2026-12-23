@@ -784,10 +784,19 @@ public enum TextPainter {
                 let text = members.reduce(0) { $0 + (covers[$1].r - covers[$1].l) * (covers[$1].b - covers[$1].t) }
                 if Double(text) < twinFill * Double(max(1, (r - l) * (b - t))) { return false }
             }
-            guard members.allSatisfy({ targets[$0].rows <= 1 }), prompt || members.count == 1 else { return true }
             let ul = members.map { covers[$0].l }.min()!, ut = members.map { covers[$0].t }.min()!
             let ur = members.map { covers[$0].r }.max()!, ub = members.map { covers[$0].b }.max()!
             let line = members.map { lines[$0] }.max()!
+            // Çok satırlı yazının da (açıklama paragrafı, başlık + açıklama) kutusu yazıyı dikeyde sarmalı: RDR2 günlüğünün
+            // fırça boyalı koyu sayfası düz zemin sayılıp sayfanın tamamı panel oluyordu; açıklama iki satır okununca
+            // ekranın ~%28×%27'si boyunda ikiz kutuya, tek satır okununca yanına yazılıyor, aynı yazı okumadan okumaya
+            // yer ve boy değiştiriyordu (#1927). Yazıların üstünde ve altında en çok `labelPadLines` satır boşluk olabilir
+            // (yanlar serbest: kişi resmi, kart ayrıntıları). Windows TextPaint.cs, Android TextPaint.kt aynı.
+            if !prompt, !members.allSatisfy({ targets[$0].rows <= 1 }) {
+                let padY = labelPadLines * line
+                if Double(ut - t) > padY || Double(b - ub) > padY { return false }
+            }
+            guard members.allSatisfy({ targets[$0].rows <= 1 }), prompt || members.count == 1 else { return true }
             // Aynı satırdaki birden çok tuş istemi (tuş çubuğu "◯ Geri  ✕ Seç") tek kutu değil, ayrı küçük etiketlerdir.
             if members.count >= 2, prompt,
                members.map({ covers[$0].t }).max()! < members.map({ covers[$0].b }).min()! { return false }

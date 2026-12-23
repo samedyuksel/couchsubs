@@ -3755,6 +3755,84 @@
           "mode": "cover"
         }
       ]
+    },
+    {
+      "id": "boyali-sayfada-cok-satirli-aciklama-dev-ikiz-yok",
+      "width": 640,
+      "height": 360,
+      "background": {
+        "kind": "solid",
+        "from": "#B8B8B0"
+      },
+      "rects": [
+        {
+          "box": [
+            40,
+            40,
+            300,
+            165
+          ],
+          "color": "#121416"
+        },
+        {
+          "box": [
+            60,
+            52,
+            200,
+            66
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            60,
+            76,
+            270,
+            104
+          ],
+          "color": "#FFFFFF"
+        }
+      ],
+      "targets": [
+        {
+          "box": [
+            60,
+            52,
+            200,
+            66
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#121416",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "left",
+          "kind": "mission"
+        },
+        {
+          "box": [
+            60,
+            76,
+            270,
+            104
+          ],
+          "line": 14,
+          "rows": 2,
+          "bg": "#121416",
+          "fg": "#FFFFFF",
+          "upper": false,
+          "align": "left",
+          "kind": "mission"
+        }
+      ],
+      "expect": [
+        {
+          "mode": "beside"
+        },
+        {
+          "mode": "beside"
+        }
+      ]
     }
   ]
 }

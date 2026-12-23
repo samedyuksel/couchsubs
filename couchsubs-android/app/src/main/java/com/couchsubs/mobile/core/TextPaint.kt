@@ -997,12 +997,20 @@ object TextPainter {
                 val text = members.sumOf { (covers[it].r - covers[it].l) * (covers[it].b - covers[it].t) }
                 if (text.toDouble() < TWIN_FILL * max(1, (r - l) * (b - t)).toDouble()) return false
             }
-            if (!members.all { targets[it].rows <= 1 } || !(prompt || members.size == 1)) return true
             val ul = members.minOf { covers[it].l }
             val ut = members.minOf { covers[it].t }
             val ur = members.maxOf { covers[it].r }
             val ub = members.maxOf { covers[it].b }
             val line = members.maxOf { lines[it] }
+            // Çok satırlı yazının da (açıklama paragrafı, başlık + açıklama) kutusu yazıyı dikeyde sarmalı: RDR2 günlüğünün
+            // fırça boyalı koyu sayfası düz zemin sayılıp sayfanın tamamı panel oluyordu; açıklama iki satır okununca dev
+            // ikiz kutuya, tek satır okununca yanına yazılıyor, aynı yazı yer ve boy değiştiriyordu (#1927). Üstte ve altta
+            // en çok [LABEL_PAD_LINES] satır boşluk (yanlar serbest). Mac TextPainter, Windows TextPaint.cs aynı.
+            if (!prompt && !members.all { targets[it].rows <= 1 }) {
+                val padMulti = LABEL_PAD_LINES * line
+                if (ut - t > padMulti || b - ub > padMulti) return false
+            }
+            if (!members.all { targets[it].rows <= 1 } || !(prompt || members.size == 1)) return true
             // Aynı satırdaki birden çok tuş istemi (tuş çubuğu "◯ Geri  ✕ Seç") tek kutu değil, ayrı küçük etiketlerdir.
             if (members.size >= 2 && prompt && members.maxOf { covers[it].t } < members.minOf { covers[it].b }) return false
             val padY = (if (prompt) PROMPT_PAD_LINES else LABEL_PAD_LINES) * line

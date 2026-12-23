@@ -1057,10 +1057,19 @@ public static class TextPainter
                 var text = members.Sum(m => (covers[m].R - covers[m].L) * (covers[m].B - covers[m].T));
                 if ((double)text < TwinFill * Math.Max(1, (r - l) * (b - t))) return false;
             }
-            if (!members.All(m => targets[m].Rows <= 1) || !(prompt || members.Count == 1)) return true;
             int ul = members.Min(m => covers[m].L), ut = members.Min(m => covers[m].T);
             int ur = members.Max(m => covers[m].R), ub = members.Max(m => covers[m].B);
             var line = members.Max(m => lines[m]);
+            // Çok satırlı yazının da (açıklama paragrafı, başlık + açıklama) kutusu yazıyı dikeyde sarmalı: RDR2 günlüğünün
+            // fırça boyalı koyu sayfası düz zemin sayılıp sayfanın tamamı panel oluyordu; açıklama iki satır okununca dev
+            // ikiz kutuya, tek satır okununca yanına yazılıyor, aynı yazı yer ve boy değiştiriyordu (#1927). Üstte ve altta
+            // en çok LabelPadLines satır boşluk (yanlar serbest). Mac TextPainter, Android TextPaint.kt aynı.
+            if (!prompt && !members.All(m => targets[m].Rows <= 1))
+            {
+                var padMulti = LabelPadLines * line;
+                if (ut - t > padMulti || b - ub > padMulti) return false;
+            }
+            if (!members.All(m => targets[m].Rows <= 1) || !(prompt || members.Count == 1)) return true;
             // Aynı satırdaki birden çok tuş istemi (tuş çubuğu "◯ Geri  ✕ Seç") tek kutu değil, ayrı küçük etiketlerdir.
             if (members.Count >= 2 && prompt && members.Max(m => covers[m].T) < members.Min(m => covers[m].B)) return false;
             var padY = (prompt ? PromptPadLines : LabelPadLines) * line;
