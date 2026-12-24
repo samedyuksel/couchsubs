@@ -99,13 +99,13 @@
                             <c:SpacedStack x:Name="KeyPanel">
                                 <!-- Model adı yazılamaz; yalnız ortak listedeki modeller seçilir. -->
                                 <c:Unit x:Name="ModelPanel" Title="{t:T 'Model'}">
-                                    <ComboBox x:Name="ModelChoice" SelectionChanged="OnModel" />
+                                    <ComboBox x:Name="ModelChoice" AutomationProperties.Name="{t:T 'Model'}" SelectionChanged="OnModel" />
                                 </c:Unit>
                                 <!-- Yerel model (Ollama, LM Studio): adres ve model adı alandan çıkınca kaydedilir (Mac ile aynı). -->
                                 <c:SpacedStack x:Name="LocalPanel" Visibility="Collapsed">
                                     <c:Unit Title="{t:T 'Server address'}">
                                         <StackPanel>
-                                            <TextBox x:Name="LocalAddress" LostFocus="OnLocalChanged" KeyDown="OnLocalKey" />
+                                            <TextBox x:Name="LocalAddress" AutomationProperties.Name="{t:T 'Server address'}" LostFocus="OnLocalChanged" KeyDown="OnLocalKey" />
                                             <c:SpacedStack Orientation="Horizontal" Gap="xs" Margin="{t:Sp '0,s,0,0'}">
                                                 <Button Content="{t:T 'Use Ollama'}" Style="{StaticResource CompactButton}" Click="OnUseOllama" />
                                                 <Button Content="{t:T 'Use LM Studio'}" Style="{StaticResource CompactButton}" Click="OnUseLmStudio" />
@@ -115,7 +115,7 @@
                                     </c:Unit>
                                     <c:Unit Title="{t:T 'Model name'}"
                                             Hint="{t:T 'Type the model name as the server shows it. In Ollama, download it first: ollama pull qwen2.5:7b (downloaded models: ollama list). In LM Studio, load the model and start the local server.'}">
-                                        <TextBox x:Name="LocalModel" LostFocus="OnLocalChanged" KeyDown="OnLocalKey" />
+                                        <TextBox x:Name="LocalModel" AutomationProperties.Name="{t:T 'Model name'}" LostFocus="OnLocalChanged" KeyDown="OnLocalKey" />
                                     </c:Unit>
                                     <TextBlock x:Name="LocalKeyLabel" Text="{t:T 'API key (optional)'}" Style="{StaticResource UnitTitleText}" />
                                 </c:SpacedStack>
@@ -125,7 +125,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <PasswordBox x:Name="KeyBox" />
+                                        <PasswordBox x:Name="KeyBox" AutomationProperties.Name="{t:T 'API key'}" />
                                         <Button x:Name="KeySave" Grid.Column="1" Content="{t:T 'Save and test'}" Margin="{t:Sp 's,0,0,0'}" Click="OnKeySave" />
                                     </Grid>
                                     <TextBlock x:Name="NoKeyHint" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}"
@@ -167,7 +167,7 @@
                                 <StackPanel>
                                     <c:Unit Title="{t:T 'Game Language'}" Hint="{t:T 'Translated into Turkish.'}">
                                         <Grid>
-                                            <ComboBox x:Name="GameLanguage" SelectionChanged="OnLanguage" />
+                                            <ComboBox x:Name="GameLanguage" AutomationProperties.Name="{t:T 'Game Language'}" SelectionChanged="OnLanguage" />
                                             <TextBlock x:Name="GameLanguageOnly" Visibility="Collapsed" />
                                         </Grid>
                                     </c:Unit>
@@ -245,7 +245,7 @@
                                         Hint="{t:T 'In fixed position you can also move subtitles with the ▲ and ▼ buttons on the TV remote.'}">
                                     <StackPanel>
                                         <!-- Sürüklerken TV'de örnek altyazı görünür; böylece yer doğrudan ekranda ayarlanır. -->
-                                        <Slider x:Name="Position" Minimum="0" Maximum="85" IsMoveToPointEnabled="True"
+                                        <Slider x:Name="Position" AutomationProperties.Name="{t:T 'Height'}" Minimum="0" Maximum="85" IsMoveToPointEnabled="True"
                                                 ValueChanged="OnPosition" PreviewMouseDown="OnPositionStart" />
                                         <DockPanel Style="{StaticResource SliderRange}">
                                             <TextBlock Text="{t:T 'Bottom'}" Style="{StaticResource SliderRangeText}" />
@@ -312,7 +312,7 @@
                                                        Typography.NumeralAlignment="Tabular" />
                                             <TextBlock Text="{t:T 'Vertical position'}" Style="{StaticResource UnitTitleText}" />
                                         </DockPanel>
-                                        <Slider x:Name="VerticalPosition" Minimum="0" Maximum="95" SmallChange="1" LargeChange="5"
+                                        <Slider x:Name="VerticalPosition" AutomationProperties.Name="{t:T 'Vertical position'}" Minimum="0" Maximum="95" SmallChange="1" LargeChange="5"
                                                 IsMoveToPointEnabled="True" ValueChanged="OnVertical" />
                                     </StackPanel>
                                     <StackPanel>
@@ -321,7 +321,7 @@
                                                        Typography.NumeralAlignment="Tabular" />
                                             <TextBlock Text="{t:T 'Height'}" Style="{StaticResource UnitTitleText}" />
                                         </DockPanel>
-                                        <Slider x:Name="AreaHeight" Minimum="5" Maximum="100" SmallChange="1" LargeChange="5"
+                                        <Slider x:Name="AreaHeight" AutomationProperties.Name="{t:T 'Height'}" Minimum="5" Maximum="100" SmallChange="1" LargeChange="5"
                                                 IsMoveToPointEnabled="True" ValueChanged="OnVertical" />
                                     </StackPanel>
                                 </c:SpacedStack>
@@ -333,7 +333,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ExtraName" TextChanged="OnAreaName" />
+                                    <TextBox x:Name="ExtraName" AutomationProperties.Name="{t:T 'Area name'}" TextChanged="OnAreaName" />
                                     <Button Grid.Column="1" Content="{t:T 'Remove'}" Style="{StaticResource CompactButton}" Margin="{t:Sp 's,0,0,0'}" VerticalAlignment="Center" Click="OnRemoveArea" />
                                 </Grid>
                             </c:Unit>
@@ -465,7 +465,7 @@
                                         <Button Content="{t:T 'Enter IP Address'}" Margin="{t:Sp '0,0,0,xs'}" Click="OnEnterPs5Address" />
                                     </WrapPanel>
                                     <Grid x:Name="Ps5AddressPanel" Visibility="Collapsed">
-                                        <TextBox x:Name="Ps5Address" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" KeyDown="OnPs5AddressKey"
+                                        <TextBox x:Name="Ps5Address" AutomationProperties.Name="{t:T 'IP address, e.g. 192.168.1.20'}" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" KeyDown="OnPs5AddressKey"
                                                  ToolTip="{t:T 'IP address, e.g. 192.168.1.20'}" />
                                         <Button Content="{t:T 'Save'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right"
                                                 VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" Click="OnUsePs5Address" />
@@ -513,7 +513,7 @@
                                                   Content="{t:T 'Window or OBS'}" Checked="OnFrameSource" />
                                 </StackPanel>
                                 <c:Unit x:Name="RemotePlayAppPanel" Title="{t:T 'Remote Play app'}">
-                                    <ComboBox x:Name="RemotePlayAppChoice" SelectionChanged="OnRemotePlayApp">
+                                    <ComboBox x:Name="RemotePlayAppChoice" AutomationProperties.Name="{t:T 'Remote Play app'}" SelectionChanged="OnRemotePlayApp">
                                         <ComboBoxItem Content="{t:T 'Whichever is open'}" Tag="Automatic" />
                                         <ComboBoxItem Content="{t:T 'PS Remote Play (Sony)'}" Tag="Sony" />
                                         <ComboBoxItem Content="{t:T 'chiaki-ng'}" Tag="Chiaki" />
@@ -530,7 +530,7 @@
                                         <TextBlock Text="{t:T 'OBS projector or game window'}" Style="{StaticResource UnitTitleText}" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <StackPanel x:Name="CaptureWindowCards" />
-                                    <ComboBox x:Name="CaptureWindowChoice" Visibility="Collapsed" SelectionChanged="OnCaptureWindowChanged" />
+                                    <ComboBox x:Name="CaptureWindowChoice" AutomationProperties.Name="{t:T 'OBS projector or game window'}" Visibility="Collapsed" SelectionChanged="OnCaptureWindowChanged" />
                                     <TextBlock x:Name="CaptureWindowEmpty" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}"
                                                Text="{t:T 'No suitable windows found. Open OBS or the game first, then refresh.'}" />
                                     <!-- OBS'in Program/Önizleme projektörü CouchSubs'ın OBS katmanını da içerir (OwnSubtitles). -->
@@ -571,7 +571,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <PasswordBox x:Name="PasscodeBox" MaxLength="4" />
+                                        <PasswordBox x:Name="PasscodeBox" AutomationProperties.Name="{t:T 'PS5 login passcode'}" MaxLength="4" />
                                         <Button Grid.Column="1" Content="{t:T 'Save'}" Margin="{t:Sp 's,0,0,0'}" Click="OnPasscodeSave" />
                                     </Grid>
                                     <DockPanel x:Name="SavedPasscode" LastChildFill="False">
@@ -624,7 +624,7 @@
                                         <Button Content="{t:T 'Enter IP Address'}" Margin="{t:Sp '0,0,0,xs'}" Click="OnEnterTvAddress" />
                                     </WrapPanel>
                                     <Grid x:Name="TvAddressPanel" Visibility="Collapsed">
-                                        <TextBox x:Name="TvAddress" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" KeyDown="OnTvAddressKey"
+                                        <TextBox x:Name="TvAddress" AutomationProperties.Name="{t:T 'TV\'s IP Address'}" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" KeyDown="OnTvAddressKey"
                                                  ToolTip="{t:T 'IP address, e.g. 192.168.1.20'}" />
                                         <Button Content="{t:T 'Add'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right"
                                                 VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" Click="OnUseTvAddress" />
@@ -666,7 +666,7 @@
                                            Text="{t:T 'If OBS runs on another computer, use the network address of this PC instead of localhost. The overlay only shows subtitles while the translation is running.'}" />
                                 <c:Unit Title="{t:T 'Stream window'}"
                                         Hint="{t:T 'For streaming apps without a transparent browser source (TikTok LIVE Studio, Streamlabs and others): open the stream window, add it with Window capture (the window is called CouchSubs Stream) and remove its background with a Chroma key filter.'}">
-                                    <ComboBox x:Name="StreamBackgroundChoice" SelectionChanged="OnStreamBackground">
+                                    <ComboBox x:Name="StreamBackgroundChoice" AutomationProperties.Name="{t:T 'Stream window'}" SelectionChanged="OnStreamBackground">
                                         <ComboBoxItem Content="{t:T 'Green'}" Tag="Green" />
                                         <ComboBoxItem Content="{t:T 'Black'}" Tag="Black" />
                                         <ComboBoxItem Content="{t:T 'Magenta'}" Tag="Magenta" />
@@ -784,7 +784,7 @@
                                         <TextBlock x:Name="MisreadWaitValue" DockPanel.Dock="Right" Style="{StaticResource SliderValueText}" />
                                         <TextBlock Text="{t:T 'Wait for a Misread Line'}" Style="{StaticResource UnitTitleText}" />
                                     </DockPanel>
-                                    <Slider x:Name="MisreadWait" Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                                    <Slider x:Name="MisreadWait" AutomationProperties.Name="{t:T 'Wait for a Misread Line'}" Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
                                             IsMoveToPointEnabled="True" ValueChanged="OnMisreadWait" />
                                     <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}"
                                                Text="{t:T 'When a line is read with words that are not in the dictionary, a better reading is awaited for at most this long. Measured in GTA V, translations from misread lines compared with 0 s: 0.2 s → 77%, 0.4 s → 49%, 0.6 s → 41%, 0.8 s (recommended) → 34%, 1.0 s → 31%.'}" />
@@ -794,7 +794,7 @@
                                         <TextBlock x:Name="PartialWaitValue" DockPanel.Dock="Right" Style="{StaticResource SliderValueText}" />
                                         <TextBlock Text="{t:T 'Wait for a half-read line'}" Style="{StaticResource UnitTitleText}" />
                                     </DockPanel>
-                                    <Slider x:Name="PartialWait" Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                                    <Slider x:Name="PartialWait" AutomationProperties.Name="{t:T 'Wait for a half-read line'}" Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
                                             IsMoveToPointEnabled="True" ValueChanged="OnPartialWait" />
                                     <TextBlock Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}"
                                                Text="{t:T 'When a line looks cut off (no sentence ending, such as a mission text with a colored word), the full line is awaited for at most this long. Its effect is small: at 0 s a few more lines arrive cut off. Recommended: 0.3 s.'}" />
@@ -803,7 +803,7 @@
                                 <c:Unit x:Name="InstructionPanel" Title="{t:T 'Extra instruction'}"
                                         Hint="{t:T 'Added to the end of the AI translator\'s instructions (up to 1000 characters). Leave it empty if you don\'t need it.'}">
                                     <Grid>
-                                        <TextBox x:Name="Instruction" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160"
+                                        <TextBox x:Name="Instruction" AutomationProperties.Name="{t:T 'Extra instruction'}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160"
                                                  VerticalScrollBarVisibility="Auto" MaxLength="1000"
                                                  LostFocus="OnInstructionChanged" TextChanged="OnInstructionTyped" />
                                         <TextBlock x:Name="InstructionPlaceholder" Style="{StaticResource HintText}" IsHitTestVisible="False"
@@ -816,7 +816,7 @@
                                              Checked="OnGeminiPaidTier" Unchecked="OnGeminiPaidTier" />
                                 <c:Unit Title="{t:T 'Free translation device'}">
                                     <StackPanel>
-                                        <ComboBox x:Name="TranslationDeviceChoice" SelectionChanged="OnTranslationDevice">
+                                        <ComboBox x:Name="TranslationDeviceChoice" AutomationProperties.Name="{t:T 'Free translation device'}" SelectionChanged="OnTranslationDevice">
                                             <ComboBoxItem Content="{t:T 'CPU (default)'}" Tag="Cpu" />
                                             <ComboBoxItem Content="{t:T 'GPU (Beta) · NVIDIA CUDA'}" Tag="Gpu" />
                                         </ComboBox>
@@ -829,7 +829,7 @@
                                 </c:Unit>
                                 <c:Unit x:Name="CpuThreadPanel" Title="{t:T 'CPU translation threads'}" Visibility="Collapsed">
                                     <StackPanel>
-                                        <ComboBox x:Name="CpuThreadChoice" SelectionChanged="OnCpuThreads" />
+                                        <ComboBox x:Name="CpuThreadChoice" AutomationProperties.Name="{t:T 'CPU translation threads'}" SelectionChanged="OnCpuThreads" />
                                         <TextBlock x:Name="CpuThreadWarning" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,unitHint,0,0'}" Visibility="Collapsed"
                                                    Text="{t:T 'This uses most of your CPU threads and may slow down the game.'}" />
                                     </StackPanel>
@@ -845,7 +845,7 @@
                                 <!-- Yazı tanıma: Windows'unki ya da gelişmiş (PP-OCRv6, PaddleOcrReader). -->
                                 <c:Unit x:Name="OcrEnginePanel" Title="{t:T 'Text recognition'}">
                                     <StackPanel>
-                                        <ComboBox x:Name="OcrEngineChoice" SelectionChanged="OnOcrEngine">
+                                        <ComboBox x:Name="OcrEngineChoice" AutomationProperties.Name="{t:T 'Text recognition'}" SelectionChanged="OnOcrEngine">
                                             <ComboBoxItem Content="{t:T 'Windows (default)'}" Tag="Windows" />
                                             <ComboBoxItem Content="{t:T 'Advanced · reads bright scenes better'}" Tag="Advanced" />
                                         </ComboBox>
@@ -892,7 +892,7 @@
                             <c:SpacedStack>
                                 <c:Unit Title="{t:T 'Background area'}"
                                         Hint="{t:T 'A full-width band also covers the sides of the English subtitle.'}">
-                                    <ComboBox x:Name="BackgroundShape" SelectionChanged="OnBackgroundShape">
+                                    <ComboBox x:Name="BackgroundShape" AutomationProperties.Name="{t:T 'Background area'}" SelectionChanged="OnBackgroundShape">
                                         <ComboBoxItem Content="{t:T 'Fit the text'}" Tag="Fit" />
                                         <ComboBoxItem Content="{t:T 'Full-width band'}" Tag="Band" />
                                     </ComboBox>
@@ -903,7 +903,7 @@
                                 <!-- Yalnız Android TV: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor. -->
                                 <c:Unit x:Name="DisplayModePanel" Title="{t:T 'Picture mode'}" Visibility="Collapsed"
                                         Hint="{t:T 'Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen.'}">
-                                    <ComboBox x:Name="DisplayMode" SelectionChanged="OnDisplayMode">
+                                    <ComboBox x:Name="DisplayMode" AutomationProperties.Name="{t:T 'Picture mode'}" SelectionChanged="OnDisplayMode">
                                         <ComboBoxItem Content="{t:T 'Automatic (recommended)'}" Tag="Auto" />
                                         <ComboBoxItem Content="{t:T 'Inside the app'}" Tag="InAppOnly" />
                                         <ComboBoxItem Content="{t:T 'Overlay (for a black screen)'}" Tag="Overlay" />
@@ -913,7 +913,7 @@
                                 <c:Unit x:Name="OverlayZoomPanel" Title="{t:T 'Does the TV zoom the picture?'}" Visibility="Collapsed"
                                         Hint="{t:T 'Overlay only. Some TVs slightly enlarge the PS5 picture on their own HDMI input, which moves the English subtitle. Test on TV makes the cover see-through for a minute and frames the subtitle: if the English fits the red frame, choose No; if it fits the green one, choose Yes. With Not sure the cover hides both places and is taller.'}">
                                     <StackPanel>
-                                        <ComboBox x:Name="OverlayZoom" SelectionChanged="OnOverlayZoom">
+                                        <ComboBox x:Name="OverlayZoom" AutomationProperties.Name="{t:T 'Does the TV zoom the picture?'}" SelectionChanged="OnOverlayZoom">
                                             <ComboBoxItem Content="{t:T 'Not sure'}" Tag="Auto" />
                                             <ComboBoxItem Content="{t:T 'No, it doesn\'t zoom'}" Tag="None" />
                                             <ComboBoxItem Content="{t:T 'Yes, it zooms'}" Tag="Zoomed" />
@@ -957,7 +957,9 @@
                                    VerticalAlignment="Center" Visibility="Collapsed" />
                     </c:SpacedStack>
                     <!-- Kapak rafı (Perde): her paket 3:4 kapak + satır sayısı; oynanan oyunun kapağı amber halka ve kapak
-                         ışımasıyla. Tıklayınca kapak seçilir, sağ tıkta seç/kaldır. -->
+                         ışımasıyla. Tıklayınca kapak seçilir, sağ tıkta paketi kapat/aç, kapağı seç/kaldır, içe aktarılanı sil. -->
+                    <TextBlock Style="{StaticResource HintText}"
+                               Text="{t:T 'Right-click a game to turn its pack on or off. You can delete the packs you imported there too.'}" />
                     <ItemsControl x:Name="PackList" Margin="{t:Sp 'xxs,0,0,0'}" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -1004,7 +1006,7 @@
                             <StackPanel x:Name="GameProfileList" />
                             <c:Unit x:Name="GameProfileEditor" Title="{t:T 'Game name'}" Visibility="Collapsed">
                                 <StackPanel>
-                                    <TextBox x:Name="GameProfileName" KeyDown="OnGameProfileNameKey" />
+                                    <TextBox x:Name="GameProfileName" AutomationProperties.Name="{t:T 'Game name'}" KeyDown="OnGameProfileNameKey" />
                                     <TextBlock x:Name="GameProfileProblem" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" Visibility="Collapsed" />
                                     <c:SpacedStack Orientation="Horizontal" Gap="xs" Margin="{t:Sp '0,s,0,0'}">
                                         <Button x:Name="GameProfileCommit" Style="{StaticResource CompactButton}" Click="OnCommitGameProfile" />

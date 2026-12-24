@@ -81,6 +81,8 @@ public static class Responsive
 /// Cam çubukların arkasından kayan içeriğin kenarında ince solma (Mac SettingsScrollFade, #1617): çubuklar neredeyse
 /// opak olduğundan arkalarındaki yarım kart kesik sanılıyordu. <c>Insets</c> (shell.inset) kadar üstte ve altta içerik
 /// görünmez, çubuğun kenarından itibaren <c>l</c> (24) boyunca saydamdan tama solar. Alt çubuk yoksa altta solma yok.
+/// Maske görünümün kendi ölçüsüyle (mutlak) çizilir: göreli maske çizilen içeriğin sınırına gerilir, kısa sayfada
+/// başlığı ve son kartı siliyordu.
 /// </summary>
 public static class ScrollFade
 {
@@ -121,7 +123,10 @@ public static class ScrollFade
     {
         var stops = Stops(view.ActualHeight, GetInsets(view), Sp.V("l"));
         if (stops.Length == 0) return;
-        var brush = new System.Windows.Media.LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        var brush = new System.Windows.Media.LinearGradientBrush
+        {
+            MappingMode = System.Windows.Media.BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(0, view.ActualHeight),
+        };
         foreach (var (offset, visible) in stops)
             brush.GradientStops.Add(new System.Windows.Media.GradientStop(visible ? System.Windows.Media.Colors.Black : System.Windows.Media.Colors.Transparent, offset));
         brush.Freeze();

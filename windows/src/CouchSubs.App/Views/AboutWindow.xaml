@@ -11,6 +11,8 @@
     <!-- Perde: arkada üstten düşen durağan projeksiyon ışığı; logonun arkasında amber ışıma. -->
     <Grid>
     <c:ProjectorLight />
+    <!-- Küçük ya da %150 ölçekli ekranda pencere ekrana sığar (MaxHeight), içerik kayar; "Kapat" ekran dışında kalmaz. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
     <Border Style="{StaticResource CardBorder}" Margin="{t:Sp 'l'}">
         <StackPanel>
             <TextBlock Text="{t:T 'About'}" Style="{StaticResource SectionLabel}" />
@@ -39,5 +41,6 @@
             <Button Content="{t:T 'Close'}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="{t:Sp '0,m,0,0'}" IsDefault="True" IsCancel="True" Click="OnClose" />
         </StackPanel>
     </Border>
+    </ScrollViewer>
     </Grid>
 </Window>

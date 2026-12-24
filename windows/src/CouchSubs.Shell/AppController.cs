@@ -182,6 +182,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (settings.ActiveAreaProfile is not null || settings.GeneralAreas is not null) settings = settings.WithGeneralAreas();
         services.Translation.SelectCpuThreads(settings.CpuTranslationThreads);
         services.Translation.SelectDevice(settings.TranslationDevice);
+        disabledPacks = [.. store.Load<string[]>(StoreKeys.DisabledPacks) ?? []];
         // Listede olmayan model varsayılana döndüyse ayar hemen kaydedilir.
         if (settings != loaded) settingsStore.Save(settings);
         var paired = tv is not null && store.Load<string>(StoreKeys.TvKey) is not null;
@@ -1431,6 +1432,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             consoleKindLocked = true;
             store.Save(StoreKeys.ConsoleKindLocked, true);
             Changed(nameof(ConsoleKindLocked));
+            // Konsol seçildi: görüntü o konsoldan okunur. Önceki kurulumdan kalan Remote Play ya da OBS penceresi seçimi
+            // kalırsa kurulum bitince eşleşen konsol hiç kullanılmıyordu (Mac ile aynı).
+            Settings = IsXbox ? settings with { XboxFrameSource = XboxFrameSource.Xbox } : settings with { FrameSource = FrameSource.Ps5 };
         }
         // Ayarlar'dan Xbox bağlanırken Xbox seçilince kurulumun geri kalanı atlanır.
         if (linkingXbox && step == OnboardingStep.Console)
@@ -3107,7 +3111,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         server.Clear();
     }
 
-    /// <summary>Kurulumu baştan başlatır (kayıtlı her şeyi siler).</summary>
+    /// <summary>Kurulumu baştan başlatır: konsol, hesap ve TV eşleşmesi silinir, görüntü kaynağı konsola döner; öteki ayarlar kalır.</summary>
     public void ResetSetup()
     {
         Stop();
@@ -3125,6 +3129,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         tv = null;
         tvAppMissing = false;
         TvApp = TvAppState.Unknown;
+        // Görüntü kaynağı da başa döner: pencere seçili kalınca yarıda kapatılan yeni kurulum açılışta bitmiş sayılıyordu.
+        Settings = settings with { FrameSource = FrameSource.Ps5, XboxFrameSource = XboxFrameSource.Xbox };
         Step = OnboardingStep.Welcome;
         Changed(nameof(HasAccount), nameof(Console), nameof(ConsoleKind), nameof(ConsoleKindLocked), nameof(IsXbox), nameof(ConsoleTitle), nameof(HasXboxAccount),
             nameof(SelectedXboxConsole), nameof(StepCount), nameof(StepNumber), nameof(Ps5StatusText), nameof(Tv), nameof(CanReinstallTvApp), nameof(CanReconnectTv), nameof(CanChangeTv), nameof(HasTv), nameof(NeedsTv), nameof(CanStart), nameof(HasLoginPasscode));
@@ -3778,6 +3784,65 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         });
     }
 
+    /// <summary>Kapatılan paketler; değişince küme yenisiyle değiştirilir (okuma hattı başka iş parçacığında bakar).</summary>
+    private volatile HashSet<string> disabledPacks = [];
+
+    /// <summary>Raftaki paket açık mı: oyunun asıl paketi ve "(ek satırlar)" paketi birlikte açılır ya da kapanır.</summary>
+    public bool PackEnabled(PackShelfItem pack) => !pack.PackIds.Any(disabledPacks.Contains);
+
+    /// <summary>Paketi açar ya da kapatır (iPhone setPacks ile aynı); kapalı paketin satırları çeviri motoruna gider.</summary>
+    public void SetPack(PackShelfItem pack, bool on)
+    {
+        SaveDisabledPacks(on ? disabledPacks.Except(pack.PackIds) : disabledPacks.Union(pack.PackIds));
+        SubtitleLog.Write($"paket {(on ? "açıldı" : "kapatıldı")}: {string.Join(", ", pack.PackIds)}");
+        // Ekranda duran görev ve ipuçları da yeni duruma göre yeniden çevrilir (oyun değişince olduğu gibi).
+        regionWatcher?.Reset();
+        Changed(nameof(InstalledPacks));
+    }
+
+    private void SaveDisabledPacks(IEnumerable<string> ids)
+    {
+        disabledPacks = [.. ids];
+        try
+        {
+            store.Save(StoreKeys.DisabledPacks, disabledPacks.Order(StringComparer.Ordinal).ToArray());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Dosya o an kilitli: seçim bu oturumda geçerli kalır.
+            SubtitleLog.Write($"kapalı paket listesi kaydedilemedi ({error.GetType().Name})");
+        }
+    }
+
+    /// <summary>Pakette içe aktarılmış (silinebilir) bir dosya var mı.</summary>
+    public bool CanDeletePack(PackShelfItem pack) =>
+        services.GamePacks?.Folder is { } folder && pack.PackIds.Any(id => GamePackImporter.IsImported(id, folder));
+
+    /// <summary>İçe aktarılan paketi siler ve paketleri yeniden okur. Yeniden içe aktarılırsa açık gelir.</summary>
+    /// <exception cref="IOException">Dosya silinemedi (kullanımda).</exception>
+    /// <exception cref="UnauthorizedAccessException">Silme izni yok.</exception>
+    public async Task DeletePackAsync(PackShelfItem pack)
+    {
+        if (services.GamePacks?.Folder is not { } folder) return;
+        var imported = pack.PackIds.Where(id => GamePackImporter.IsImported(id, folder)).ToList();
+        if (imported.Count == 0) return;
+        await Task.Run(() => imported.ForEach(id => GamePackImporter.Remove(id, folder)));
+        SaveDisabledPacks(disabledPacks.Except(imported));
+        SubtitleLog.Write($"içe aktarılan paket silindi: {string.Join(", ", imported)}");
+        await ReloadGamePacks();
+    }
+
+    /// <summary>
+    /// Açık paketlerde arama. Paketler tek sözlükte birleştiği için eşleşmeyi veren paket bulanık aramanın kapsamından
+    /// (son tam eşleşmenin paketi) okunur; o paket kapalıysa satır motorla çevrilir (iPhone connectPacks ile aynı).
+    /// </summary>
+    private PackMatch? FindInEnabledPacks(string line)
+    {
+        var found = services.FindInPacks(line);
+        return found is null || disabledPacks.Count == 0 || services.GamePacks?.SearchScope is not { } scope || !disabledPacks.Contains(scope)
+            ? found : null;
+    }
+
     /// <summary>Oynanan oyunun adı (bilinmiyorsa null): ana ekrandaki "Oynanan oyun: X · Değiştir".</summary>
     public string? PlayedGame { get => playedGame; private set => Set(ref playedGame, value); }
 
@@ -4313,18 +4378,18 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             target.PackLookup = null;
             return;
         }
-        target.PackLookup = PacksActive ? services.FindInPacks : null;
+        target.PackLookup = PacksActive ? FindInEnabledPacks : null;
     }
 
     /// <summary>
     /// Paketler kapalıyken motorla çevrilen satır pakette yalnız oyunu tanımak için aranır (çeviri paketten gelmez): satır
     /// yalnız tek bir oyunun paketinde varsa o pakete bir oy (<see cref="GameSense.NoteLine"/>). #1443: paketler kapalı ve PS5
     /// çalışan oyunu bildirmeyince oyun hiç tanınmıyor, GTA 6 telefonu hiç aranmıyordu (Mac, iPhone ve Android ile aynı).
-    /// Paketler açıkken motordan gelen satır pakette yoktur: oy yok.
+    /// Paketler açıkken motordan gelen satır pakette yoktur: oy yok (kapatılan paketin satırı oyunu yine tanıtır).
     /// </summary>
     private GamePackLibrary.Info? IdentifyFromPacks(string source)
     {
-        if (PacksActive || demoMode || services.GamePacks is not { } packs) return null;
+        if (PacksActive && disabledPacks.Count == 0 || demoMode || services.GamePacks is not { } packs) return null;
         packs.TakeDistinctiveHit();
         return services.FindInPacks(source) is null ? null : packs.TakeDistinctiveHit();
     }
@@ -4336,11 +4401,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         target.CleanWait = Math.Clamp(settings.PartialWaitMs, 0, 2000);
     }
 
-    /// <summary>Pakette olmayan İngilizce satır havuza önerilir (paketler kapalıysa da yalnız hiçbir pakette olmayanlar).</summary>
+    /// <summary>Pakette olmayan İngilizce satır havuza önerilir (paketler ya da o paket kapalıysa da yalnız hiçbir pakette olmayanlar).</summary>
     private void OfferToPool(string text)
     {
         if (demoMode || settings.SourceLanguage != "en" || services.Pool is not { } pool) return;
-        if (!PacksActive && services.FindInPacks(text) is not null) return;
+        if ((!PacksActive || disabledPacks.Count > 0) && services.FindInPacks(text) is not null) return;
         pool.Offer(text);
     }
 
@@ -4678,7 +4743,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var detector = screenText;
             regionWatcher.Rejected = detector is null ? null : detector.Reject;
             regionWatcher.Hud = detector is null ? null : detector.MarkHud;
-            regionWatcher.PackLookup = PacksActive && !demoMode ? services.FindInPacks : null;
+            regionWatcher.PackLookup = PacksActive && !demoMode ? FindInEnabledPacks : null;
             regionWatcher.SkipsTurkish = settings.TargetLanguage == "tr";
             regionWatcher.TranslatesUiCommands = settings.SourceLanguage == "en" && settings.TargetLanguage == "tr";
             regionWatcher.EnglishPhoneMessages = settings.SourceLanguage == "en";

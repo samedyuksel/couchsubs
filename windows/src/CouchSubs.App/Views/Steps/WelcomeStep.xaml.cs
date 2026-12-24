@@ -80,6 +80,6 @@ public partial class WelcomeStep : UserControl
             return;
         }
         Requirements.Text = text["You will need:"] + "\n• " + text["A PS5 or PS4 on the same network as this computer"]
-            + "\n• " + text["An LG TV with the CouchSubs TV app"] + "\n• " + text["A free second PlayStation Network account"];
+            + "\n• " + text["To show the subtitles: an LG, Samsung, Android TV or Google TV, or this computer's screen"] + "\n• " + text["A free second PlayStation Network account"];
     }
 }

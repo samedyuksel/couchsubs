@@ -216,6 +216,20 @@ public static partial class GamePackImporter
         return destination;
     }
 
+    /// <summary>
+    /// Paket bu bilgisayarda içe aktarılmış mı (dosyası <paramref name="directory"/>'de): yalnız bunlar silinebilir.
+    /// Uygulamayla gelen ve sunucudan inen paketler zaten geri gelir (iPhone PackImportFiles ile aynı).
+    /// </summary>
+    public static bool IsImported(string id, string directory) =>
+        id.StartsWith(GamePackLibrary.CommunityPrefix, StringComparison.Ordinal)
+        && id.IndexOfAny(['/', '\\', ':']) < 0 && File.Exists(DestinationPath(Path.GetFullPath(directory), id));
+
+    /// <summary>İçe aktarılan paketin dosyasını siler; içe aktarılmış değilse hiçbir şey yapmaz.</summary>
+    public static void Remove(string id, string directory)
+    {
+        if (IsImported(id, directory)) File.Delete(DestinationPath(Path.GetFullPath(directory), id));
+    }
+
     /// <summary>Parça ya da OCR verisi taşıyan paket: biçim 2 (<see cref="GamePack.Decode"/>).</summary>
     private static void WriteFormatTwo(Stream stream, GamePackImportPreview preview, string id, string title)
     {

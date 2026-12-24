@@ -56,6 +56,34 @@ public class UiLintTests
             "Ham boşluk sayısı yerine {t:Sp ...} / Sp.T(...) belirteci kullanın ya da gerekçesiyle izin listesine ekleyin:\n" + string.Join("\n", violations));
     }
 
+    /// <summary>Kaydırıcı, liste ve yazı kutularının ekran okuyucuya okunan bir adı var: yanındaki başlık ayrı bir yazıdır, kutuya bağlanmaz.</summary>
+    [Fact]
+    public void InputsHaveAccessibleNames()
+    {
+        XNamespace ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var inputs = Directory.GetFiles(Path.Combine(App, "Views"), "*.xaml", SearchOption.AllDirectories)
+            .SelectMany(file => XDocument.Load(file).Descendants()
+                .Where(e => e.Name == ui + "Slider" || e.Name == ui + "ComboBox" || e.Name == ui + "TextBox" || e.Name == ui + "PasswordBox")
+                .Select(e => (File: Path.GetFileName(file), Element: e)))
+            .ToList();
+        Assert.NotEmpty(inputs);
+        Assert.Empty(inputs.Where(i => i.Element.Attribute("AutomationProperties.Name") is null)
+            .Select(i => $"{i.File}: {i.Element.Name.LocalName} {i.Element.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value}"));
+    }
+
+    /// <summary>Düğme stilleri klavye odağını göstermeden bırakmaz: odak görselini kapatan düğme stili kendi odak tetiğini taşır.</summary>
+    [Fact]
+    public void ButtonStylesShowKeyboardFocus()
+    {
+        XNamespace ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var styles = XDocument.Load(Path.Combine(App, "Theme", "Styles.xaml")).Descendants(ui + "Style")
+            .Where(s => (string?)s.Attribute("TargetType") is "Button" or "ToggleButton" or "RadioButton").ToList();
+        Assert.NotEmpty(styles);
+        Assert.Empty(styles.Where(s => s.Elements(ui + "Setter").Any(e => (string?)e.Attribute("Property") == "FocusVisualStyle" && (string?)e.Attribute("Value") == "{x:Null}")
+                && !s.Descendants(ui + "Trigger").Any(t => (string?)t.Attribute("Property") is "IsKeyboardFocused" or "IsKeyboardFocusWithin"))
+            .Select(s => s.Attributes().FirstOrDefault(a => a.Name.LocalName == "Key")?.Value ?? (string?)s.Attribute("TargetType")));
+    }
+
     [Fact]
     public void SpacingTokensExistInDesignFile()
     {

@@ -90,13 +90,13 @@
                     <TextBlock Style="{StaticResource ChecklistText}" Text="{t:T '1. On the TV, open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address &amp; Port” at the top of that screen below. If you type only the IP address, CouchSubs looks up the port itself.'}" />
                     <TextBlock Style="{StaticResource ChecklistText}" Text="{t:T '2. The first time, press “Pair device with pairing code” on the TV. Type the “IP address &amp; Port” and the “Wi-Fi pairing code” from that window (its port is different from the one above), then press Pair and install while the window is still open.'}" />
                     <c:Unit Title="{t:T '“IP address &amp; Port” on the TV\'s Wireless debugging screen (e.g. 192.168.1.13:41234)'}">
-                        <TextBox x:Name="WirelessAddress" FontFamily="{StaticResource MonoFont}" />
+                        <TextBox x:Name="WirelessAddress" AutomationProperties.Name="{t:T '“IP address &amp; Port” on the TV\'s Wireless debugging screen (e.g. 192.168.1.13:41234)'}" FontFamily="{StaticResource MonoFont}" />
                     </c:Unit>
                     <c:Unit Title="{t:T '“IP address &amp; Port” in the “Pair device with pairing code” window (e.g. 192.168.1.13:37099)'}">
-                        <TextBox x:Name="WirelessPairAddress" FontFamily="{StaticResource MonoFont}" />
+                        <TextBox x:Name="WirelessPairAddress" AutomationProperties.Name="{t:T '“IP address &amp; Port” in the “Pair device with pairing code” window (e.g. 192.168.1.13:37099)'}" FontFamily="{StaticResource MonoFont}" />
                     </c:Unit>
                     <c:Unit Title="{t:T '“Wi-Fi pairing code” (6 digits; leave empty if already paired)'}">
-                        <TextBox x:Name="WirelessCode" FontFamily="{StaticResource MonoFont}" MaxLength="7" />
+                        <TextBox x:Name="WirelessCode" AutomationProperties.Name="{t:T '“Wi-Fi pairing code” (6 digits; leave empty if already paired)'}" FontFamily="{StaticResource MonoFont}" MaxLength="7" />
                     </c:Unit>
                     <TextBlock x:Name="WirelessProblem" Style="{StaticResource ErrorText}" Visibility="Collapsed" />
                     <Button x:Name="WirelessInstall" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}" Content="{t:T 'Pair and install'}" Click="OnWirelessInstall" />
@@ -110,7 +110,7 @@
                         Hint="{t:T 'Open the Developer Mode app on the TV, turn on Key Server and keep the app on screen. Type the Passphrase it shows.'}">
                     <StackPanel>
                         <Grid>
-                            <TextBox x:Name="Passphrase" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" ToolTip="{t:T 'Passphrase'}"
+                            <TextBox x:Name="Passphrase" AutomationProperties.Name="{t:T 'Passphrase'}" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" ToolTip="{t:T 'Passphrase'}"
                                      TextChanged="OnPassphraseChanged" />
                             <Button x:Name="InstallWithPassphrase" Content="{t:T 'Install on the TV'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right"
                                     VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" Click="OnInstall" IsEnabled="False" />

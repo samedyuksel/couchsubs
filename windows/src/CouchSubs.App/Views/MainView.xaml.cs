@@ -58,6 +58,14 @@ public partial class MainView : UserControl
             tick.Start();
             Preview.SetFrame(controller.LastFrame);
         };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape || !controller.AskingGame) return;
+            controller.DismissGame();
+            e.Handled = true;
+        };
+        // Kart başka sekme açıkken belirdiyse arama kutusu odağı ana ekrana dönünce alır.
+        IsVisibleChanged += (_, _) => FocusGameSearch();
         Services.CrashWatch.Changed += OnCrashChanged;
         Unloaded += (_, _) =>
         {
@@ -131,10 +139,10 @@ public partial class MainView : UserControl
         var text = Localizer.Current;
         var running = controller.IsRunning;
         Preview.SetLive(running);
-        // Kaynak + kare hızı (pencereden okunurken kaynak adı yok; Mac frameRate).
+        // Kaynak (kayıtlı konsolun adı: PS5, PS4, Xbox) + kare hızı; pencereden okunurken kaynak adı yok (Mac frameRate).
         var rate = text.Format("%lld Frames/s", framesPerSecond);
         var windowSource = controller.IsXbox ? controller.XboxReadsWindow : controller.Settings.FrameSource == FrameSource.CaptureWindow;
-        Preview.SetRate(running ? windowSource ? rate : $"{(controller.IsXbox ? "Xbox" : "PS5")} · {rate}" : null);
+        Preview.SetRate(running ? windowSource ? rate : $"{controller.ConsoleTitle} · {rate}" : null);
         ShowProblem();
         ShowStats();
     }
@@ -340,7 +348,8 @@ public partial class MainView : UserControl
     private void OnTvTile(object sender, RoutedEventArgs e)
     {
         if (controller.ShowsOnTv && !controller.HasTv) controller.Step = OnboardingStep.Tv;
-        else SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Devices);
+        // TV kullanılmıyorsa altyazının nerede gösterileceği Altyazı sayfasında seçilir (Mac ile aynı).
+        else SettingsView.Open(Window.GetWindow(this), controller, controller.ShowsOnTv ? SettingsDestination.Devices : SettingsDestination.Subtitles);
     }
 
     private void OnGameTile(object sender, RoutedEventArgs e) => controller.AskGame();
@@ -379,6 +388,8 @@ public partial class MainView : UserControl
             ConsoleTile.Show(text["Window"], controller.ConsoleTitle, shortState, consoleTone, "\uE8A7", IconTone.Gray);
         else if (controller.IsXbox)
             ConsoleTile.Show(text["Xbox · Beta"], "Xbox", shortState, consoleTone, "\uE7FC", IconTone.Olive);
+        else if (settings.FrameSource == FrameSource.RemotePlayWindow)
+            ConsoleTile.Show("PS5", text["Remote Play Window on This PC"], shortState, consoleTone, "\uE7FC", IconTone.Gray);
         else
         {
             // Kayıtlı konsolun türü (PS5 ya da PS4).
@@ -387,7 +398,8 @@ public partial class MainView : UserControl
                 shortState ?? (controller.CanStart ? text["Ready"] : null), consoleTone, "\uE7FC", IconTone.Gray);
         }
 
-        if (!controller.ShowsOnTv) TvTile.Show(text["Computer Screen"], text["This PC"], null, StatusTone.Good, "\uE7F8", IconTone.Teal);
+        if (!controller.ShowsOnTv)
+            TvTile.Show(text["Computer Screen"], text[settings.Output == SubtitleOutput.Obs ? "OBS Only (Streaming)" : "This PC"], null, StatusTone.Good, "\uE7F8", IconTone.Teal);
         else if (!controller.HasTv) TvTile.Show("TV", text["Not Set Up"], null, StatusTone.Idle, "\uE7F4", IconTone.Gray);
         else
         {
@@ -399,7 +411,7 @@ public partial class MainView : UserControl
 
         var packs = GameCatalog.PackShelf(controller.InstalledPacks);
         var game = controller.PlayedGame;
-        var hasPack = game is not null && settings.GamePacks && packs.Any(item => item.Titles.Append(item.Title).Any(title => GameName.Key(title) == GameName.Key(game)));
+        var hasPack = game is not null && settings.GamePacks && packs.Any(item => controller.PackEnabled(item) && item.Titles.Append(item.Title).Any(title => GameName.Key(title) == GameName.Key(game)));
         // Xbox oynanan oyunu bildirmez: oyun seçilmediyse karo amber halkayla vurgulanır (zorlayıcı kart açılmaz).
         var needsGame = controller.XboxNeedsGame;
         GameTile.Show(text["Game"], game ?? text["Not Recognized"], hasPack ? text["Pack"] : needsGame ? text["Choose"] : null,
@@ -632,17 +644,56 @@ public partial class MainView : UserControl
         var asking = controller.AskingGame;
         GameRow.Visibility = asking ? Visibility.Collapsed : Visibility.Visible;
         var wasAsking = GameAsk.Visibility == Visibility.Visible;
+        // Kart klavyeyle kapatıldıysa odak açılmadan önceki düğmeye döner.
+        if (asking && !wasAsking) focusBeforeAsk = System.Windows.Input.Keyboard.FocusedElement;
+        var giveBack = !asking && wasAsking && GameAsk.IsKeyboardFocusWithin ? focusBeforeAsk : null;
         GameAsk.Visibility = asking ? Visibility.Visible : Visibility.Collapsed;
+        giveBack?.Focus();
         // Kart açıkken ana ekran bulanıklaşır ve soluklaşır (tasarım: filter blur(2px), opacity .5).
         Body.Effect = asking ? new System.Windows.Media.Effects.BlurEffect { Radius = 4 } : null;
         Body.Opacity = asking ? 0.5 : 1;
-        if (asking && !wasAsking) Theme.Motion.EnterFrom((FrameworkElement)GameAsk.Children[0], 12, Theme.Motion.Page);
+        if (asking && !wasAsking)
+        {
+            Theme.Motion.EnterFrom((FrameworkElement)GameAsk.Children[0], 12, Theme.Motion.Page);
+            FocusGameSearch();
+        }
         PlayedGameText.Text = controller.PlayedGame ?? text["Not known"];
         GameChangeButton.Content = text[controller.PlayedGame is null ? "Choose" : "Change"];
         XboxGameNote.Visibility = controller.XboxNeedsGame && !asking ? Visibility.Visible : Visibility.Collapsed;
         if (asking) ShowGameSuggestions();
         else GameSearch.Text = "";
         ShowAreaProfile(asking);
+    }
+
+    /// <summary>Kart açılmadan önce klavye odağı neredeydi.</summary>
+    private System.Windows.IInputElement? focusBeforeAsk;
+
+    /// <summary>
+    /// Kart açıkken arama kutusuna odak verir. Kart çeviri sürerken kendiliğinden de açılır: pencere arkadaysa (kullanıcı
+    /// oyunda) odak çalınmaz, pencere öne gelince verilir.
+    /// </summary>
+    private void FocusGameSearch() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+    {
+        if (!controller.AskingGame || !IsVisible || GameAsk.IsKeyboardFocusWithin || Window.GetWindow(this) is not { } window) return;
+        if (window.IsActive)
+        {
+            GameSearch.Focus();
+            return;
+        }
+        void Activated(object? sender, EventArgs e)
+        {
+            window.Activated -= Activated;
+            FocusGameSearch();
+        }
+        window.Activated += Activated;
+    });
+
+    /// <summary>Kartın dışına (bulanık zemine) tıklama kartı kapatır; kartın içindeki tıklamalar buraya kendi öğesiyle gelir.</summary>
+    private void OnGameAskBackdrop(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource != sender) return;
+        controller.DismissGame();
+        e.Handled = true;
     }
 
     /// <summary>
@@ -681,7 +732,7 @@ public partial class MainView : UserControl
         GameList.Children.Clear();
         foreach (var name in suggestions)
         {
-            var hasPack = shelf.Any(item => item.Titles.Append(item.Title).Any(title => GameName.Key(title) == GameName.Key(name)));
+            var hasPack = shelf.Any(item => controller.PackEnabled(item) && item.Titles.Append(item.Title).Any(title => GameName.Key(title) == GameName.Key(name)));
             var status = hasPack ? text["Pack Available"] : name == last ? text["Last Played"] : null;
             var cover = new GameCover(name, status, GameName.Key(name) == chosen) { Margin = GameList.Children.Count == 0 ? new Thickness(0) : Sp.T("s", "0", "0", "0") };
             cover.Click += (_, _) => controller.ChooseGame(name);

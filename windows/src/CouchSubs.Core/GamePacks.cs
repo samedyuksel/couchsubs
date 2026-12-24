@@ -248,6 +248,9 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
     public static string UserDirectory { get; } =
         Path.Combine(AppDataPaths.Root, "packs");
 
+    /// <summary>Kullanıcının paket klasörü (içe aktarılanlar burada); yoksa null.</summary>
+    public string? Folder => userDirectory;
+
     private readonly object gate = new();
     private bool loaded;
     private Dictionary<ulong, string> entries = [];

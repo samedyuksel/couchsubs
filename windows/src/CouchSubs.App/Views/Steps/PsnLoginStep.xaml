@@ -25,7 +25,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="BrowserUrl" PreviewKeyDown="OnBrowserKeyDown" />
+                            <TextBox x:Name="BrowserUrl" AutomationProperties.Name="{t:T 'Address from the browser'}" PreviewKeyDown="OnBrowserKeyDown" />
                             <Button Grid.Column="1" Content="{t:T 'Save'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp 's,0,0,0'}" Click="OnSaveBrowser" />
                         </Grid>
                         <Button Content="{t:T 'Open the Browser Again'}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Click="OnOpenBrowser" />
@@ -43,7 +43,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ManualId" MaxLength="24" FontFamily="{StaticResource MonoFont}" PreviewKeyDown="OnManualKeyDown" />
+                                <TextBox x:Name="ManualId" AutomationProperties.Name="{t:T 'Enter Account ID Manually'}" MaxLength="24" FontFamily="{StaticResource MonoFont}" PreviewKeyDown="OnManualKeyDown" />
                                 <Button Grid.Column="1" Content="{t:T 'Save'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp 's,0,0,0'}" Click="OnSaveManual" />
                             </Grid>
                             <TextBlock x:Name="ManualError" Style="{StaticResource ErrorText}" TextWrapping="Wrap"

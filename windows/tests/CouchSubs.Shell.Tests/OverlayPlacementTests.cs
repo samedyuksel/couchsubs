@@ -247,6 +247,49 @@ public class OverlayPlacementTests
         Assert.Equal(2120, OverlayPlacement.Place(saved, Both, Work, Height, []).Left);
     }
 
+    /// <summary>Yazı boyu pencerenin durduğu ekrana göre: 1080p ana ekranın yanındaki 4K ekranda altyazı yarı boyda kalıyordu.</summary>
+    [Fact]
+    public void ScaleFollowsTheScreenTheWindowIsOn()
+    {
+        var large = new DisplayArea(@"\\.\DISPLAY2", new ScreenArea(1920, 0, 3840, 2160));
+        var all = new ScreenArea(0, 0, 5760, 2160);
+        var saved = OverlayPlacement.ToSave(2400, 1300, 2000, 800, 800, [Main, large])!;
+        var placed = OverlayPlacement.PlaceOnScreen(saved, all, Work, Main.Area, 46, [Main, large]);
+        Assert.Equal(large.Area, placed.Screen);
+        Assert.Equal((2400, 1300), (placed.Bounds.Left, placed.Bounds.Top));
+        // Kayıt yoksa ana ekran.
+        Assert.Equal(Main.Area, OverlayPlacement.PlaceOnScreen(null, all, Work, Main.Area, 46, [Main, large]).Screen);
+        // Ekran adı taşımayan eski kayıt da üstünde durduğu ekranı kullanır.
+        Assert.Equal(large.Area, OverlayPlacement.PlaceOnScreen(new OverlayBounds(2400, 1300, 2000), all, Work, Main.Area, 46, [Main, large]).Screen);
+    }
+
+    /// <summary>Çeviri sürerken ekran çıkarılınca pencere görünmeyen yerde kalmaz: ana ekrana, ana ekranın boyuyla döner.</summary>
+    [Fact]
+    public void DisconnectedScreenBringsTheWindowBackToThePrimaryScreen()
+    {
+        var saved = OverlayPlacement.ToSave(2120, 900, 1400, 500, 500, [Main, Second])!;
+        Assert.Equal(Second.Area, OverlayPlacement.PlaceOnScreen(saved, Both, Work, Main.Area, 46, [Main, Second]).Screen);
+        var alone = OverlayPlacement.PlaceOnScreen(saved, Screen, Work, Main.Area, 46, [Main]);
+        Assert.Equal(Main.Area, alone.Screen);
+        Assert.InRange(alone.Bounds.Left, 0, 1920 - alone.Bounds.Width);
+        Assert.InRange(alone.Bounds.Top, 0, 1080);
+        // Kayıt silinmedi: ekran yeniden takılınca aynı yere döner.
+        Assert.Equal(2120, OverlayPlacement.PlaceOnScreen(saved, Both, Work, Main.Area, 46, [Main, Second]).Bounds.Left);
+    }
+
+    /// <summary>Pencerenin ekranının çözünürlüğü düşünce ölçek yeni çözünürlüğe göre.</summary>
+    [Fact]
+    public void ResolutionChangeRescales()
+    {
+        var before = new DisplayArea(@"\\.\DISPLAY1", new ScreenArea(0, 0, 3840, 2160));
+        var after = new DisplayArea(@"\\.\DISPLAY1", new ScreenArea(0, 0, 1280, 720));
+        var saved = OverlayPlacement.ToSave(600, 1500, 2600, 600, 600, [before])!;
+        var placed = OverlayPlacement.PlaceOnScreen(saved, after.Area, new ScreenArea(0, 0, 1280, 680), after.Area, 46, [after]);
+        Assert.Equal(after.Area, placed.Screen);
+        Assert.InRange(placed.Bounds.Width, 1, 1280);
+        Assert.InRange(placed.Bounds.Top, -1, 720);
+    }
+
     [Fact]
     public void HeightScaleIsClampedAndKept()
     {

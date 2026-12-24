@@ -131,6 +131,29 @@ public static class OverlayPlacement
         return new OverlayBounds(work.Left + (work.Width - placed) / 2, work.Bottom - work.Height * 0.04 - height, placed);
     }
 
+    /// <summary>
+    /// Kayıtlı yer (<see cref="Place"/>) ve pencerenin açılacağı ekran. Yazı boyu ve yükseklik ana ekrana değil bu ekrana
+    /// göredir: 1080p ana ekranın yanındaki 4K ekranda altyazı yarı boyda kalıyordu. Ekran takılıp çıkarılınca ve
+    /// çözünürlük değişince yeniden çağrılır.
+    /// </summary>
+    public static (OverlayBounds Bounds, ScreenArea Screen) PlaceOnScreen(OverlayBounds? saved, ScreenArea virtualScreen, ScreenArea workArea,
+        ScreenArea primary, int fontSize, IReadOnlyList<DisplayArea> displays)
+    {
+        // Yükseklik ekrana, ekran yere, yer yüksekliğe bağlı: önce kaydın gösterdiği ekranla, pencere başka ekrana
+        // düştüyse (o ekran küçülmüş) bir kez de o ekranla.
+        var named = displays.FirstOrDefault(d => d.Name is not null && d.Name == saved?.Screen && d.Area.IsUsable);
+        var screen = named.Name is not null ? named.Area
+            : saved is { } s && ScreenUnder(s, VisiblePart, displays) is { } under ? under : primary;
+        var height = Height(fontSize, Scale(screen.Height));
+        var bounds = Place(saved, virtualScreen, workArea, height, displays);
+        var actual = ScreenUnder(bounds, height * bounds.HeightScale, displays) ?? primary;
+        if (actual == screen) return (bounds, screen);
+        return (Place(saved, virtualScreen, workArea, Height(fontSize, Scale(actual.Height)), displays), actual);
+    }
+
+    private static ScreenArea? ScreenUnder(OverlayBounds bounds, double height, IReadOnlyList<DisplayArea> displays) =>
+        DisplayOf(bounds.Left, bounds.Top, bounds.Width, height, displays)?.Area;
+
     /// <summary>Pencerenin üstünde en çok kaldığı ekran (yoksa null).</summary>
     public static DisplayArea? DisplayOf(double left, double top, double width, double height, IReadOnlyList<DisplayArea> displays)
     {

@@ -101,6 +101,43 @@ public class ComputerScreenTests
         Assert.Equal(OnboardingStep.Welcome, Make(store: store).Step);
     }
 
+    /// <summary>
+    /// Kurulum sıfırlanınca görüntü kaynağı da konsola döner: pencere seçili kalınca yarıda kapatılan yeni kurulum bir
+    /// sonraki açılışta bitmiş sayılıyor, eşleşen konsol da hiç kullanılmıyordu.
+    /// </summary>
+    [Fact]
+    public void SetupAgainReadsFromTheConsoleAgain()
+    {
+        var store = StoreWithoutTv();
+        var settings = new MemorySettings();
+        settings.Save(new UserSettings { FrameSource = FrameSource.RemotePlayWindow, XboxFrameSource = XboxFrameSource.CaptureWindow,
+            Output = SubtitleOutput.Computer, TargetLanguage = "de" });
+        var controller = Make(store: store, settings: settings);
+        controller.Step = OnboardingStep.Done;
+        controller.ResetSetup();
+        Assert.Equal(FrameSource.Ps5, controller.Settings.FrameSource);
+        Assert.Equal(XboxFrameSource.Xbox, controller.Settings.XboxFrameSource);
+        // Çeviri ve görünüm ayarları kalır.
+        Assert.Equal("de", controller.Settings.TargetLanguage);
+        Assert.Equal(OnboardingStep.Welcome, Make(store: store, settings: settings).Step);
+    }
+
+    /// <summary>Kurulumda konsol seçilince kaynak o konsol olur (önceki pencere seçimi kalmaz); öbür konsolun kaynağına dokunulmaz.</summary>
+    [Theory]
+    [InlineData(GameConsoleKind.PlayStation, FrameSource.Ps5, XboxFrameSource.CaptureWindow)]
+    [InlineData(GameConsoleKind.Xbox, FrameSource.RemotePlayWindow, XboxFrameSource.Xbox)]
+    public void ChoosingAConsoleInSetupReadsFromIt(GameConsoleKind kind, FrameSource playStation, XboxFrameSource xbox)
+    {
+        var settings = new MemorySettings();
+        settings.Save(new UserSettings { FrameSource = FrameSource.RemotePlayWindow, XboxFrameSource = XboxFrameSource.CaptureWindow });
+        var controller = AppControllerTests.Make(new FakeServices { Xbox = new FakeXbox([]) }, new MemoryStore(), settings);
+        controller.Step = OnboardingStep.Welcome;
+        controller.SelectConsoleKind(kind);
+        controller.Advance();
+        Assert.Equal(playStation, controller.Settings.FrameSource);
+        Assert.Equal(xbox, controller.Settings.XboxFrameSource);
+    }
+
     [Fact]
     public async Task StartWithoutTvShowsOnComputerOnly()
     {

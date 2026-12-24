@@ -374,7 +374,9 @@
         <!-- "Hangi Oyunu Oynuyorsunuz?" (Perde): ana ekran bulanıklaşır, ortada 560 genişlikte yükseltilmiş kart; arama,
              kapak rafı (öneriler 3:4 kapak; paketi olan ya da son oynanan cam hapla, seçili oyun amber halka + kapak ışıması),
              havuz notu, "Listede Yok" ve "Sorma". -->
-        <Grid x:Name="GameAsk" Visibility="Collapsed" Background="{DynamicResource scrimBrush}">
+        <!-- Kart açılınca arama kutusu odak alır, Tab kartın içinde döner; Esc ve kartın dışına tıklama kapatır (Mac ile aynı). -->
+        <Grid x:Name="GameAsk" Visibility="Collapsed" Background="{DynamicResource scrimBrush}" MouseLeftButtonDown="OnGameAskBackdrop"
+              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
             <Border Style="{StaticResource RaisedBorder}" Width="560" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
                     <TextBlock Text="{t:T 'Game being played'}" Style="{StaticResource SectionLabel}" />

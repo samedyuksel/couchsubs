@@ -161,6 +161,7 @@ public partial class OnboardingView : UserControl
 
     private void OnReset(object sender, RoutedEventArgs e)
     {
+        if (!SettingsView.ConfirmReset(Window.GetWindow(this))) return;
         controller.ResetSetup();
         ShowStep();
     }

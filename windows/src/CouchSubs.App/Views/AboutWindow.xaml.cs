@@ -14,6 +14,7 @@ public partial class AboutWindow : Window
     internal AboutWindow()
     {
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
         // Derleme sürümü (AssemblyVersion) ön sürüm ekini taşımaz: 0.1.0-beta.38 "0.1.0" görünüyordu. Etiketteki sürüm
         // InformationalVersion'dadır; güncelleme denetimi de onu kullanır.
         Version.Text = AppVersion.Current(Assembly.GetEntryAssembly() ?? typeof(AboutWindow).Assembly);

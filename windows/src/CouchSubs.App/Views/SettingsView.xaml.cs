@@ -144,6 +144,7 @@ public partial class SettingsView : UserControl
         NavHost.SizeChanged += (_, _) => MoveSelection(false);
         SizeChanged += (_, e) => { if (e.WidthChanged) UseCompactNav(ActualWidth < CompactNavBelow); };
         Unloaded += (_, _) => StopRecording();
+        Unloaded += (_, _) => CloseLayoutNotice();
         loading = false;
     }
 
@@ -208,6 +209,14 @@ public partial class SettingsView : UserControl
     private void OnDownloadChiaki(object sender, RoutedEventArgs e) => OpenUrl(AppController.ChiakiDownload);
     private static void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
+    /// <summary>Kayıtlı konsolun "Eşli" hapı yalnız görüntü gelirken yeşil: kapalı PS5 yeşil "Bağlı" görünüyordu (TV satırı ile aynı kural).</summary>
+    private void ShowPs5BadgeTone()
+    {
+        if (controller.Console is null) return;
+        var live = !controller.IsXbox && controller.Settings.FrameSource == FrameSource.Ps5 && controller.IsRunning && controller.Ps5Tone == StatusTone.Good;
+        ConsolePs5Badge.Tone = live ? Controls.ChipTone.Ok : Controls.ChipTone.Muted;
+    }
+
     /// <summary>"Hesabı bağla": sihirbaz ikinci hesap adımından açılır; ayar penceresi kapanır, sihirbaz ana pencerede görünür.</summary>
     /// <summary>Konsol kartı ve konsola bağlı bölümler (Mac Ayarlar › Konsol ile aynı).</summary>
     private void ShowConsole()
@@ -223,10 +232,10 @@ public partial class SettingsView : UserControl
         var text = Localizer.Current;
         if (controller.Console is { } ps5)
         {
-            ConsolePs5Row.Title = string.IsNullOrEmpty(ps5.Name) ? "PS5" : ps5.Name;
+            ConsolePs5Row.Title = string.IsNullOrEmpty(ps5.Name) ? global::CouchSubs.RemotePlay.ConsoleTarget.Name(ps5.Kind) : ps5.Name;
             ConsolePs5Row.Text = ps5.Host;
-            ConsolePs5Badge.Text = text["Connected"];
-            ConsolePs5Badge.Tone = Controls.ChipTone.Ok;
+            ConsolePs5Badge.Text = text["Linked"];
+            ShowPs5BadgeTone();
         }
         else
         {
@@ -396,6 +405,7 @@ public partial class SettingsView : UserControl
             });
         if (e.PropertyName is nameof(AppController.Ps5AddressProblem)) Dispatcher.BeginInvoke(ShowPs5AddressProblem);
         if (e.PropertyName is nameof(AppController.Console)) Dispatcher.BeginInvoke(ShowConsole);
+        if (e.PropertyName is nameof(AppController.Ps5Tone)) Dispatcher.BeginInvoke(ShowPs5BadgeTone);
         // Menü arkasındaki renk geçişi çeviri sürerken durur (işlemci oyuna kalsın).
         if (e.PropertyName == nameof(AppController.IsRunning)) Dispatcher.BeginInvoke(() => Glow.Paused = controller.IsRunning);
         if (e.PropertyName is nameof(AppController.ObsAddress) or nameof(AppController.NetworkObsAddress) or nameof(AppController.LegacyTvWarning))
@@ -764,14 +774,16 @@ public partial class SettingsView : UserControl
     /// <summary>
     /// Paket karosu (Perde, Mac PackTile): 120 genişlikte 3:4 kapak (kullanıcının seçtiği görsel ya da adından türeyen
     /// degrade, alttan scrim üstünde kalın beyaz ad); oynanan oyunun paketi "Oynanıyor" cam hapı + amber halka + kapak
-    /// ışıması; altında yeşil nokta ve mono satır sayısı. Kapağa tıklayınca görsel seçilir, sağ tıkta seç/kaldır.
+    /// ışıması; altında yeşil nokta ve mono satır sayısı. Kapağa tıklayınca görsel seçilir; sağ tıkta paketi kapat/aç, görsel
+    /// seç/kaldır, içe aktarılmışsa sil. Kapalı paket soluk ve "Kapalı" (iPhone ile aynı).
     /// </summary>
     private FrameworkElement PackTile(PackShelfItem pack, string lines)
     {
         var text = Localizer.Current;
         const double width = 120;
         var playing = controller.PlayedGame is { } game && pack.Titles.Append(pack.Title).Any(title => GameName.Key(title) == GameName.Key(game));
-        var cover = new Controls.GameCover(pack.Title, playing ? text["Playing"] : null, playing, width)
+        var enabled = controller.PackEnabled(pack);
+        var cover = new Controls.GameCover(pack.Title, !enabled ? text["Off"] : playing ? text["Playing"] : null, playing && enabled, width)
         {
             ToolTip = CoverText("Choose game cover…", "Oyun kapağı seç…"),
         };
@@ -818,20 +830,44 @@ public partial class SettingsView : UserControl
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
-        cover.ContextMenu = new ContextMenu { Items = { choose, remove } };
+        var toggle = new MenuItem { Header = text[enabled ? "Turn Pack Off" : "Turn Pack On"] };
+        toggle.Click += (_, _) => controller.SetPack(pack, !enabled);
+        cover.ContextMenu = new ContextMenu { Items = { toggle, choose, remove } };
+        if (controller.CanDeletePack(pack))
+        {
+            var delete = new MenuItem { Header = text["Delete"] };
+            delete.Click += (_, _) => DeletePack(pack);
+            cover.ContextMenu.Items.Add(new Separator());
+            cover.ContextMenu.Items.Add(delete);
+        }
+        if (!enabled) System.Windows.Automation.AutomationProperties.SetItemStatus(cover, text["Off"]);
 
         var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = Sp.T("0", "0", "xxs", "0") };
-        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "successBrush");
+        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, enabled ? "successBrush" : "faintBrush");
         var count = new TextBlock { Text = lines, FontSize = 11, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
         System.Windows.Documents.Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
         count.SetResourceReference(TextBlock.ForegroundProperty, "mutedBrush");
         var meta = new StackPanel { Orientation = Orientation.Horizontal, Margin = Sp.T("0", "xs", "0", "0") };
         meta.Children.Add(dot);
         meta.Children.Add(count);
-        var tile = new StackPanel { Width = width, Margin = Sp.T("0", "s", "m", "s") };
+        var tile = new StackPanel { Width = width, Margin = Sp.T("0", "s", "m", "s"), Opacity = enabled ? 1 : 0.5 };
         tile.Children.Add(cover);
         tile.Children.Add(meta);
         return tile;
+    }
+
+    /// <summary>İçe aktarılan paketi onay alıp siler (iPhone'daki "Paket silinsin mi?").</summary>
+    private async void DeletePack(PackShelfItem pack)
+    {
+        var text = Localizer.Current;
+        if (MessageBox.Show(Host, text.Format("%@ is removed from this computer. To use it again, import the file again.", pack.Title), text["Delete pack?"],
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        try { await controller.DeletePackAsync(pack); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (IsLoaded)
+                MessageBox.Show(Host, text["The game pack could not be deleted."], text["Game packs"], MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     /// <summary>Kapak kartının içindeki degrade katmanı (seçilen görsel onun hemen üstüne konur).</summary>
@@ -1554,6 +1590,8 @@ public partial class SettingsView : UserControl
         PlaceAreaCard();
         MoveSelection(true);
         ShowHeading();
+        // Yeni sayfa baştan başlar; önceki sayfanın kaydırması kalınca başlık ve ilk kart görünmüyordu.
+        (Sections.Template?.FindName("PageScroll", Sections) as ScrollViewer)?.ScrollToTop();
         if (Sections.SelectedContent is FrameworkElement page) Theme.Motion.EnterFrom(page, 8, Theme.Motion.Medium);
     }
 
@@ -1783,7 +1821,7 @@ public partial class SettingsView : UserControl
             gotIt.SetResourceReference(StyleProperty, "CompactButton");
             gotIt.Click += (_, _) =>
             {
-                controller.Settings = controller.Settings with { SettingsLayoutNoticeSeen = true };
+                CloseLayoutNotice();
                 ShowHeading();
             };
             notice.Content = gotIt;
@@ -1813,6 +1851,12 @@ public partial class SettingsView : UserControl
         row.Children.Add(names);
         top.Children.Add(row);
         Sections.Tag = top;
+    }
+
+    /// <summary>"Ayarlar yenilendi" notu bir kez gösterilir: "Anladım"a basılınca ya da Ayarlar'dan çıkılınca kapanır (Mac ile aynı).</summary>
+    private void CloseLayoutNotice()
+    {
+        if (!controller.Settings.SettingsLayoutNoticeSeen) controller.Settings = controller.Settings with { SettingsLayoutNoticeSeen = true };
     }
 
     /// <summary>Menüde amber simge karesinin simgesi koyu (Perde: amberde koyu, diğer tonlarda beyaz).</summary>
@@ -2259,14 +2303,18 @@ public partial class SettingsView : UserControl
 
     private void OnReset(object sender, RoutedEventArgs e)
     {
-        var text = Localizer.Current;
-        var answer = MessageBox.Show(Host, text["The saved PS5, account and TV connection will be removed."], text["Set up again?"],
-            MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.OK) return;
+        if (!ConfirmReset(Host)) return;
         controller.ResetSetup();
         Leave();
     }
 
+    /// <summary>"Yeniden kurulsun mu?" onayı; Ayarlar'daki ve sihirbazdaki sıfırlama düğmeleri aynı soruyu sorar.</summary>
+    internal static bool ConfirmReset(Window? owner)
+    {
+        var text = Localizer.Current;
+        return MessageBox.Show(owner, text["The saved PS5, account and TV connection will be removed."], text["Set up again?"],
+            MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+    }
 
     private void OnStreamBackground(object sender, SelectionChangedEventArgs e)
     {

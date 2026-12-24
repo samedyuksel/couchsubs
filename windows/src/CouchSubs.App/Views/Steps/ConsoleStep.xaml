@@ -32,7 +32,7 @@
                     </DockPanel>
                     <TextBlock x:Name="NotFound" Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,xs'}"
                                Text="{t:T 'No PS5 found. Make sure it is on and on the same network, or enter its IP address.'}" />
-                    <TextBox x:Name="ManualHost" MaxWidth="320" HorizontalAlignment="Left" Width="320" FontFamily="{StaticResource MonoFont}" PreviewKeyDown="OnFieldKeyDown" />
+                    <TextBox x:Name="ManualHost" AutomationProperties.Name="{t:T 'IP address, e.g. 192.168.1.20'}" MaxWidth="320" HorizontalAlignment="Left" Width="320" FontFamily="{StaticResource MonoFont}" PreviewKeyDown="OnFieldKeyDown" />
                     <!-- Elle yazılan adreste konsol türü: Otomatik'te adres sorulur, yanıt yoksa PS5 ve PS4 ikisi de denenir (#1672). -->
                     <StackPanel x:Name="ManualKindPanel" Visibility="Collapsed" Margin="{t:Sp '0,s,0,0'}">
                         <TextBlock Text="{t:T 'Console Type'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,0,0,titleBody'}" />
@@ -66,12 +66,14 @@
             <c:Card Title="{t:T 'Connection'}">
                 <StackPanel>
                     <c:StepTimeline x:Name="Timeline" />
-                    <!-- PS4'te eşleştirme menüsü başka yerde (PS5: Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşleştir). -->
-                    <TextBlock Text="{t:T 'On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.'}"
+                    <!-- Kodun nereden alınacağı: PS5'te ve (menüsü başka yerde olan) PS4'te ikinci hesapla. -->
+                    <TextBlock Text="{t:T 'Turn on the PS5. As the second user, open Settings › System › Remote Play › Pair Device and enter the 8-digit code shown there.'}"
                                Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="{t:Sp '0,l,0,0'}" />
+                    <TextBlock Text="{t:T 'On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.'}"
+                               Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="{t:Sp '0,xs,0,0'}" />
                     <TextBlock Text="{t:T '8-digit code'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,l,0,titleBody'}" />
                     <!-- Enter bağlanır (eskiden kapalı "Devam"a gidip hiçbir şey yapmıyordu); boşluk ve tire için uzunluk payı var. -->
-                    <TextBox x:Name="Pin" Width="240" HorizontalAlignment="Left" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource codeFontSize}" FontWeight="SemiBold"
+                    <TextBox x:Name="Pin" AutomationProperties.Name="{t:T '8-digit code'}" Width="240" HorizontalAlignment="Left" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource codeFontSize}" FontWeight="SemiBold"
                              MinHeight="52" MaxLength="16" PreviewKeyDown="OnFieldKeyDown" TextChanged="OnPinChanged" />
                     <Button x:Name="Connect" Content="{t:T 'Connect'}" Style="{StaticResource PrimaryButton}" Margin="{t:Sp '0,s,0,0'}"
                             Click="OnConnect" />
@@ -83,6 +85,9 @@
                     <c:ErrorBox x:Name="Error" Title="{t:T 'Couldn\'t connect to the PS5'}" Margin="{t:Sp '0,m,0,0'}">
                         <Button x:Name="ShowLog" Content="{t:T 'Show log file'}" Style="{StaticResource CompactButton}" Click="OnShowLog" />
                     </c:ErrorBox>
+                    <!-- Oyun ikinci hesapla açılırsa PS5 uzaktan oynatmayı kapatır (Mac ConnectPS5Step ile aynı not). -->
+                    <c:Callout Margin="{t:Sp '0,m,0,0'}"
+                               Text="{t:T 'Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.'}" />
                 </StackPanel>
             </c:Card>
             <!-- Eşleştirme başarısızsa ve güvenlik duvarında izin yoksa -->

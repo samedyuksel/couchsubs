@@ -68,10 +68,9 @@ public static class Program
             }
             else
             {
-                // Arayüz açılamadı: düzeltilmiş sürüm varsa kurulup uygulama yeniden başlar (RescueUpdate).
-                RescueUpdate.TryNow();
+                // Arayüz açılamadı: ileti hemen çıkar; düzeltilmiş sürüm varsa ardından kurulup uygulama yeniden başlar.
                 // WPF'in kendisi yüklenemiyor olabilir; ileti Windows'un kendi penceresiyle gösterilir.
-                MessageBoxW(IntPtr.Zero, message, "CouchSubs", 0x10 | 0x10000);
+                RescueUpdate.TryNow(() => MessageBoxW(IntPtr.Zero, message, "CouchSubs", 0x10 | 0x10000));
             }
             return 3;
         }

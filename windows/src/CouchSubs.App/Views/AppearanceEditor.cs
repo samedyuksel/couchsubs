@@ -114,6 +114,7 @@ public sealed class AppearanceEditor : Grid
         sizeHead.Children.Add(sizeValue);
         sizeHead.Children.Add(UnitTitle("Text Size"));
         sizeUnit.Children.Add(sizeHead);
+        System.Windows.Automation.AutomationProperties.SetName(size, Localizer.Current["Text Size"]);
         sizeUnit.Children.Add(size);
         var range = new DockPanel();
         range.SetResourceReference(StyleProperty, "SliderRange");

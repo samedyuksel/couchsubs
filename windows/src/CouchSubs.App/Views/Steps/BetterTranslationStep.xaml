@@ -11,7 +11,7 @@
             <c:Card>
                 <StackPanel>
                     <TextBlock Text="{t:T 'Free translation device'}" Style="{StaticResource UnitTitleText}" Margin="{t:Sp '0,0,0,unitTitle'}" />
-                    <ComboBox x:Name="TranslationDeviceChoice" SelectionChanged="OnTranslationDevice">
+                    <ComboBox x:Name="TranslationDeviceChoice" AutomationProperties.Name="{t:T 'Free translation device'}" SelectionChanged="OnTranslationDevice">
                         <ComboBoxItem Content="{t:T 'CPU (default)'}" Tag="Cpu" />
                         <ComboBoxItem Content="{t:T 'GPU (Beta) · NVIDIA CUDA'}" Tag="Gpu" />
                     </ComboBox>
@@ -35,7 +35,7 @@
                     </StackPanel>
                 </c:Card>
                 <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,s,0,0'}">
-                    <PasswordBox x:Name="KeyBox" Width="320" VerticalContentAlignment="Center" PasswordChanged="OnKeyChanged" />
+                    <PasswordBox x:Name="KeyBox" AutomationProperties.Name="{t:T 'API key'}" Width="320" VerticalContentAlignment="Center" PasswordChanged="OnKeyChanged" />
                     <Button x:Name="KeySave" Content="{t:T 'Save and test'}" Margin="{t:Sp 's,0,0,0'}" IsEnabled="False" Click="OnSave" />
                 </StackPanel>
             </StackPanel>

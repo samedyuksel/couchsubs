@@ -23,6 +23,8 @@ public static class StoreKeys
     public const string Tv = "tv";
     /// <summary>PS5'in adına göre son seçilen oyun ("Hangi oyunu oynuyorsunuz?" kartının ilk önerisi).</summary>
     public const string LastGames = "lastGames";
+    /// <summary>Kapatılan oyun paketlerinin kimlikleri (Mac ve telefonlarda da "disabledPacks").</summary>
+    public const string DisabledPacks = "disabledPacks";
     public const string TvKey = "tvKey";
     public const string TvDevKey = "tvDevKey";
     /// <summary>Samsung ve Android TV'ye CouchSubs'ın kurduğu sürüm (LG'de sürüm TV'den okunur).</summary>

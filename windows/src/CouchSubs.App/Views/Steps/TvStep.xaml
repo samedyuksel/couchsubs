@@ -60,7 +60,7 @@
                                 Hint="{t:T 'TV not in the list? Enter its IP address (on the TV under Settings › Network).'}">
                             <!-- Tam yuvarlak kutu; küçük Ekle düğmesi kutunun içinde sağda. -->
                             <Grid>
-                                <TextBox x:Name="ManualHost" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" KeyDown="OnManualHostKey"
+                                <TextBox x:Name="ManualHost" AutomationProperties.Name="{t:T 'TV\'s IP Address'}" FontFamily="{StaticResource MonoFont}" Padding="{t:Sp 'm,0,xxl,0'}" KeyDown="OnManualHostKey"
                                          ToolTip="{t:T 'IP address, e.g. 192.168.1.20'}" />
                                 <Button x:Name="AddManual" Content="{t:T 'Add'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Right"
                                         VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" Click="OnAddManual" />

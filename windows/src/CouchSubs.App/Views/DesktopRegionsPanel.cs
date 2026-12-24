@@ -12,6 +12,8 @@ internal sealed class DesktopRegionsPanel : DockPanel
 {
     private readonly StackPanel hud = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly Border phone = new() { ClipToBounds = true };
+    /// <summary>Konuşma satırlarına ayrılan yer; altındaki boşluk <see cref="BottomInset"/>.</summary>
+    private readonly Border reserved = new();
     /// <summary>Telefon mesajlarının kendi balonlarının yerinde çizildiği katman (Mac GamePhoneBlocks).</summary>
     private readonly PhoneBlocksCanvas phoneBlocks;
 
@@ -26,7 +28,7 @@ internal sealed class DesktopRegionsPanel : DockPanel
         // alttaki harflerin arkasında telefon harfleri kalmaması için satırların gerçek boyunu ayır.
         SetDock(hud, Dock.Top);
         Children.Add(hud);
-        var reserved = new Border { Margin = new Thickness(0, 0, 0, bottomInset) };
+        BottomInset = bottomInset;
         reserved.SetBinding(HeightProperty, new Binding(nameof(ActualHeight)) { Source = subtitles });
         SetDock(reserved, Dock.Bottom);
         Children.Add(reserved);
@@ -34,6 +36,9 @@ internal sealed class DesktopRegionsPanel : DockPanel
         phoneBlocks = phoneLayer ?? new PhoneBlocksCanvas();
         if (phoneLayer is null) phone.Child = phoneBlocks;
     }
+
+    /// <summary>Konuşma satırlarının altındaki boşluk (pencere başka ekrana geçince ölçekle değişir).</summary>
+    public double BottomInset { set => reserved.Margin = new Thickness(0, 0, 0, value); }
 
     /// <summary>Saydam pencerede sohbet panelinin yazı boyu (<see cref="PhoneBlocksCanvas.PanelFont"/>).</summary>
     public double? PanelFont

@@ -119,7 +119,7 @@
                         <c:IconSquare x:Name="EmptyIcon" Size="48" Tone="Gray" Glyph="&#xE8BD;" HorizontalAlignment="Center" />
                         <TextBlock x:Name="EmptyHint" Style="{StaticResource SecondaryText}" HorizontalAlignment="Center" TextAlignment="Center" Margin="{t:Sp '0,m,0,0'}" />
                     </StackPanel>
-                    <ListBox x:Name="Lines" BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource RowItem}"
+                    <ListBox x:Name="Lines" AutomationProperties.Name="{t:T 'History'}" BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource RowItem}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" KeyDown="OnLinesKey">
                         <ListBox.ContextMenu>
                             <ContextMenu>

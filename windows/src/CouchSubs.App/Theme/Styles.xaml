@@ -67,6 +67,20 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- Yazı bağlantısının odak halkası ("Geçmiş →", "Sonra Ayarlarım"): zeminsiz yazının çevresinde, yanlarda daha geniş. -->
+    <Style x:Key="FocusRingLink">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-10,-4" BorderThickness="2" BorderBrush="{DynamicResource amberBrush}" CornerRadius="10" SnapsToDevicePixels="True">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Opacity="0.55" Color="#F5B83D" />
+                        </Border.Effect>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- Anahtarın odak halkası: yalnız anahtarın çevresinde (satırın solunda, dikeyde ortalı). -->
     <Style x:Key="FocusRingSwitch">
         <Setter Property="Control.Template">
@@ -593,7 +607,7 @@
     <!-- Küçük yazı bağlantısı gibi düğme ("Geçmiş →"): 13, ikincil, alt çizgisiz. -->
     <Style x:Key="LinkButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingLink}" />
         <Setter Property="Foreground" Value="{DynamicResource textSecondaryBrush}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Template">
@@ -1479,7 +1493,7 @@
          ve "Yakında". -->
     <Style x:Key="StoreButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Foreground" Value="{DynamicResource textBrush}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -1801,7 +1815,7 @@
     <!-- Hesap kartı (DSAccountCard): köşe 16, 1 px kenarlık; üst satır 16 iç boşluk; ayraç; "Diğer Giriş Yolları ›". -->
     <Style x:Key="OthersToggle" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingTile}" />
         <Setter Property="Foreground" Value="{DynamicResource mutedBrush}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -2108,7 +2122,7 @@
                         <StackPanel IsItemsHost="True" Visibility="Collapsed" />
                         <!-- Tek sütun, genişliği sınırlı (size.settingsColumn, Mac ile aynı); çubuklara yaklaşan içerik ince
                              şeritte solar (ScrollFade; #1617). -->
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                                       c:ScrollFade.Insets="{DynamicResource shell.inset}">
                             <Border Padding="{DynamicResource shell.inset}">
                                 <!-- Sütun pencereyle daralır, en çok settingsColumn genişler ve solda (menünün yanında) durur. -->

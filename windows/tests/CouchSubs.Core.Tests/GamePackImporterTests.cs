@@ -189,6 +189,34 @@ public class GamePackImporterTests
         Assert.Equal([destination], Directory.GetFileSystemEntries(directory));
     }
 
+    /// <summary>Yalnız içe aktarılan paket silinebilir; hazır paketler, sunucudan inenler ve klasör dışına çıkan ad silinmez.</summary>
+    [Fact]
+    public void OnlyImportedPacksCanBeRemoved()
+    {
+        using var temp = new TempDirectory();
+        var directory = Path.Combine(temp.Path, "packs");
+        var destination = GamePackImporter.Install(Parse("Get Down! = Yere yat!", "pairs.txt"), "Test Game", directory, replacing: false);
+        var shipped = Path.Combine(directory, "gta-6.json");
+        File.WriteAllText(shipped, "{}");
+        var outside = Path.Combine(temp.Path, "community-x.json");
+        File.WriteAllText(outside, "{}");
+
+        Assert.True(GamePackImporter.IsImported("community-test-game", directory));
+        Assert.False(GamePackImporter.IsImported("community-other", directory));
+        Assert.False(GamePackImporter.IsImported("gta-6", directory));
+        Assert.False(GamePackImporter.IsImported("community-/../../community-x", directory));
+
+        GamePackImporter.Remove("gta-6", directory);
+        GamePackImporter.Remove("community-/../../community-x", directory);
+        GamePackImporter.Remove("community-other", directory);
+        Assert.True(File.Exists(shipped));
+        Assert.True(File.Exists(outside));
+
+        GamePackImporter.Remove("community-test-game", directory);
+        Assert.False(File.Exists(destination));
+        Assert.False(GamePackImporter.IsImported("community-test-game", directory));
+    }
+
     [Fact]
     public void BlankTitleAndEmptyPreviewCannotWriteFiles()
     {
