@@ -299,11 +299,13 @@ extension ButtonStyle where Self == DSButtonStyle {
 /// Sığmayan öğeyi alt satıra alan yatay dizi (dar karttaki düğmeler: hata kutusu, günlük düğmeleri).
 struct DSFlow: Layout {
     var spacing: CGFloat
+    /// Satırlar arası (verilmezse `spacing`).
+    var rowSpacing: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
         return CGSize(width: rows.map(\.width).max() ?? 0,
-                      height: rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0)))
+                      height: rows.map(\.height).reduce(0, +) + (rowSpacing ?? spacing) * CGFloat(max(rows.count - 1, 0)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -314,7 +316,7 @@ struct DSFlow: Layout {
                 subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
-            y += row.height + spacing
+            y += row.height + (rowSpacing ?? spacing)
         }
     }
 

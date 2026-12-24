@@ -1143,7 +1143,8 @@ final class AppModel: ObservableObject {
     static let gameProbeInterval: Duration = .seconds(120)
     /// Paket sunucusundan yeni ve güncellenen paketler (adres yapılandırılmadıysa nil; bkz. `PackUpdater`).
     private var packUpdates: Task<Void, Never>?
-    private var packUpdater: PackUpdater?
+    /// Testte (`testing`) kurulmaz; görüntü düzeni düğmenin açık hâli için örnek birini koyar.
+    var packUpdater: PackUpdater?
 
     // Dublaj
     private var dubber: Dubber?

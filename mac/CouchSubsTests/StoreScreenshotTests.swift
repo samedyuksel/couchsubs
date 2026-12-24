@@ -44,9 +44,23 @@ final class StoreScreenshotTests: XCTestCase {
             try write(store ?? onBackdrop(image), to: folder.appendingPathComponent("appstore/\(name)-\(language).png"))
         }
 
+        // Altyazı ayarlarının önizlemesi de aynı özgün satırlarla (Android ve Windows vitriniyle aynı).
+        let samples = SubtitleSample.lines
+        defer { SubtitleSample.lines = samples }
+        SubtitleSample.lines = [("Elias", DemoScript.lines[5].turkish.components(separatedBy: " Burada")[0]), ("Mara", DemoScript.lines[2].turkish),
+                                ("Elias", DemoScript.lines[6].turkish)]
+
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
-            ("03-oyun-paketleri", { model.installedPacks = Self.packs; model.openSettings(.translation, page: .packs) }),
+            ("03-oyun-paketleri", {
+                model.installedPacks = Self.packs
+                // Testte paket sunucusu kurulmaz ve "Paketleri Şimdi Güncelle" kapalı kalır; örneği hiç istek göndermez.
+                let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("couchsubs-vitrin-\(UUID().uuidString)")
+                model.packUpdater = PackUpdater(baseURL: URL(string: "https://packs.invalid")!, directory: temporary,
+                                                stateFile: temporary.appendingPathComponent("packs-remote.json"),
+                                                fetch: { _ in throw URLError(.cancelled) })
+                model.openSettings(.translation, page: .packs)
+            }),
             ("04-ayarlar", { model.openSettings(.translation) }),
             ("05-ayarlar-altyazi", { model.openSettings(.subtitles) }),
         ]

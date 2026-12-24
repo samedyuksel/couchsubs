@@ -350,22 +350,31 @@ private struct StatusTiles: View {
     @ObservedObject var choice: GameChoice
 
     var body: some View {
-        let columns = [GridItem(.flexible(), spacing: DS.space("s")), GridItem(.flexible(), spacing: DS.space("s"))]
-        LazyVGrid(columns: columns, spacing: DS.space("s")) {
-            consoleTile
-            tvTile
-            // Oyun tek yerde: ad, paket durumu ve "Seç"/"Değiştir". Xbox oynanan oyunu bildirmez: oyun seçilmediyse karo amber
-            // halkayla vurgulanır (zorlayıcı kart açılmaz), nedeni ipucunda ve açılan pencerede.
-            HomeTile(key: "Game", value: choice.game?.name ?? String(localized: "Not Recognized"),
+        // Aynı satırdaki iki karo aynı boyda (uzun oyun adı iki satıra kırılınca yanındaki de uzar).
+        Grid(horizontalSpacing: DS.space("s"), verticalSpacing: DS.space("s")) {
+            GridRow {
+                consoleTile
+                tvTile
+            }
+            GridRow {
+                gameTile
+                HomeTile(key: "Translation", value: engineName, detail: languages,
+                         tone: model.translatorNeedsWarning ? .warning : .good, icon: .symbol("sparkles", .sky)) {
+                    model.openSettings(.translation)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var gameTile: some View {
+        // Oyun tek yerde: ad, paket durumu ve "Seç"/"Değiştir". Xbox oynanan oyunu bildirmez: oyun seçilmediyse karo amber
+        // halkayla vurgulanır (zorlayıcı kart açılmaz), nedeni ipucunda ve açılan pencerede.
+        HomeTile(key: "Game", value: choice.game?.name ?? String(localized: "Not Recognized"),
                        detail: gameHasPack ? String(localized: "Pack Available") : nil,
                        tone: choice.xboxNeedsGame ? .warning : choice.game == nil ? .idle : .good, icon: .cover(choice.game?.name),
                        link: choice.game == nil ? "Choose" : "Change", highlighted: choice.xboxNeedsGame,
                        help: choice.xboxNeedsGame ? String(localized: "Xbox doesn't report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.") : nil) { choice.ask() }
-            HomeTile(key: "Translation", value: engineName, detail: languages,
-                       tone: model.translatorNeedsWarning ? .warning : .good, icon: .symbol("sparkles", .sky)) {
-                model.openSettings(.translation)
-            }
-        }
     }
 
     @ViewBuilder private var consoleTile: some View {
@@ -471,14 +480,15 @@ private struct HomeTile: View {
                     Text(verbatim: value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsText).lineLimit(2)
                         .minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
                     if detail != nil || link != nil {
-                        HStack(spacing: DS.space("xs")) {
+                        // Yan yana sığmazsa iş yazısı alt satıra iner (kesilmez; Windows aynı).
+                        DSFlow(spacing: DS.space("xs"), rowSpacing: DS.space("line")) {
                             if let detail {
                                 Text(verbatim: detail).font(.system(size: 11, weight: .medium).monospacedDigit())
                                     .foregroundStyle(Color.dsMuted).lineLimit(1).truncationMode(.middle)
                             }
                             if let link {
                                 Text(link).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsAmberText)
-                                    .lineLimit(1).layoutPriority(1)
+                                    .lineLimit(1)
                             }
                         }
                     }
@@ -487,7 +497,7 @@ private struct HomeTile: View {
             }
             .padding(.horizontal, DS.space("s"))
             .padding(.vertical, DS.space("xs"))
-            .frame(maxWidth: .infinity, minHeight: DS.size("option"), alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: DS.size("option"), maxHeight: .infinity, alignment: .leading)
             .dsElevation(.card, in: shape)
             .overlay(highlighted ? shape.strokeBorder(Color.dsAmber, lineWidth: 1.5) : hovering ? shape.strokeBorder(Color.dsBorderStrong) : nil)
             .contentShape(shape)
@@ -553,13 +563,16 @@ private struct LiveFeedCard: View {
                 }
                 .buttonStyle(.plain)
             }
+            // Son iki sayaç yazısı kadar, kalan genişlik hız çizgili ilk sayacın: üç açıklama da aynı boyda yazılır.
             HStack(alignment: .top, spacing: DS.space("s")) {
                 Stat(value: "\(entries.count)", caption: String(format: String(localized: "Lines · %lld/min"), perMinute)) {
                     Sparkline(values: Self.buckets(entries, now: ticker.now))
                 }
                 Stat(value: "\(packCount)", caption: String(format: String(localized: "From Pack · %lld%%"), percent)) { EmptyView() }
+                    .fixedSize(horizontal: true, vertical: false)
                 Stat(value: ticker.delays.isEmpty ? "–" : "\(ticker.delays.reduce(0, +) / ticker.delays.count) ms",
                      caption: String(localized: "Average Delay")) { EmptyView() }
+                    .fixedSize(horizontal: true, vertical: false)
                     .help(Text(verbatim: model.lastMetrics?.summary ?? ""))
             }
             DSDivider()
