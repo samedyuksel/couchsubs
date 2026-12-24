@@ -1009,6 +1009,11 @@ final class AppModel: ObservableObject {
     private(set) var lastFrameAt: Date?
     /// Son karenin geldiği an (ms, `SubtitleStabilizer.uptimeMs`): yerinde çizimde çapanın o karedeki yeri bununla bulunur.
     private(set) var lastFrameMs = 0
+    /// Ekran görüntüsü düzeni (StoreScreenshotTests): konsol yokken kare gelmiş sayılır, ana ekrandaki kare hızı ilerler.
+    func countSampleFrame() {
+        frameCount += 1
+        lastFrameAt = Date()
+    }
     @Published var showAbout = false
     /// Uygulama menüsündeki "Sürüm Notları".
     @Published var showReleaseNotes = false
