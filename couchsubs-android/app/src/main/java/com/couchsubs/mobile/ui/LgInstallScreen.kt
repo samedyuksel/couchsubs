@@ -18,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +49,6 @@ import com.couchsubs.mobile.core.ManualAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -66,19 +64,28 @@ private sealed interface LgState {
     data class Failed(val error: LgInstallError?, val detail: String?, val reason: LgUnreachableReason? = null) : LgState
 }
 
+private object LgForm : TvInstallForm<LgState>(LgState.Idle, { it is LgState.Working })
+
 @Composable
 internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker: @Composable () -> Unit, preset: InstalledTv? = null) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val keys = remember { LgKeys(File(context.noBackupFilesDir, "lg")) }
+    val app = context.applicationContext
+    val keys = remember { LgKeys(File(app.noBackupFilesDir, "lg")) }
     val phoneIp = remember { phoneAddress(context) }
     var candidates by remember { mutableStateOf<List<LgCandidate>?>(null) }
-    var host by remember { mutableStateOf(preset?.host ?: Services.settings.installedTv?.takeIf { it.brand == TvBrand.LG }?.host ?: "") }
+    val form = remember {
+        LgForm.also {
+            it.open(preset?.host ?: Services.settings.installedTv?.takeIf { tv -> tv.brand == TvBrand.LG }?.host ?: "",
+                keep = preset == null && TvInstallFlow.brand == TvBrand.LG)
+        }
+    }
+    TvInstallFormEffect(form)
+    var host by form::address
     var manual by remember { mutableStateOf(false) }
     var addressError by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf<LgState>(LgState.Idle) }
-    val working = state is LgState.Working
+    var state by form::state
+    val working = form.working
     val logFile = remember { File(context.filesDir, "tvinstall.log") }
     val hasKey = host.isNotBlank() && keys.load(host.trim()) != null
 
@@ -93,9 +100,6 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
         if (found.isEmpty()) manual = true
     }
 
-    // TV'de bu kimlikle başka bir uygulama var: kaldırılıp kurulsun mu diye sorulur (onaysız kaldırılmaz).
-    var foreignDialog by remember { mutableStateOf(false) }
-
     fun install(replaceForeign: Boolean = false) {
         // Elle yazılan adres temizlenir ("192.168.1.5:3000", "http://…", virgüllü yazım); adres değilse söylenir (#50).
         val target = ManualAddress.normalize(host) ?: run {
@@ -104,12 +108,12 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
         }
         addressError = false
         val typed = passphrase.trim()
-        state = LgState.Working(InstallStep.CONNECTING)
         val main = Handler(Looper.getMainLooper())
-        scope.launch {
+        TvInstallFlow.start(app, TvBrand.LG) {
+            state = LgState.Working(InstallStep.CONNECTING)
             state = try {
                 val (installedAt, result) = withContext(Dispatchers.IO) {
-                    val (ipk, name, version) = TvPackages.lg(context) ?: throw LgInstallException(LgInstallError.PACKAGE_MISSING)
+                    val (ipk, name, version) = TvPackages.lg(app) ?: throw LgInstallException(LgInstallError.PACKAGE_MISSING)
                     val log = InstallLog(logFile)
                     fun runAt(at: String): LgInstaller.Result {
                         val progress: (InstallStep) -> Unit = { step -> main.post { if (state is LgState.Working) state = LgState.Working(step) } }
@@ -167,14 +171,14 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
                 Log.w(TAG, "LG kurulumu başarısız", error)
                 LgState.Failed(null, error.message ?: error.javaClass.simpleName)
             }
-            foreignDialog = (state as? LgState.Failed)?.error == LgInstallError.FOREIGN_APP
+            form.foreignDialog = (state as? LgState.Failed)?.error == LgInstallError.FOREIGN_APP
         }
     }
 
-    if (foreignDialog) ForeignTvAppDialog(onReplace = {
-        foreignDialog = false
+    if (form.foreignDialog) ForeignTvAppDialog(onReplace = {
+        form.foreignDialog = false
         install(replaceForeign = true)
-    }, onDismiss = { foreignDialog = false })
+    }, onDismiss = { form.foreignDialog = false })
 
     // "TV uygulamasını güncelle"den gelindiyse ve anahtar kayıtlıysa kurulum hemen başlar; değilse parola beklenir.
     LaunchedEffect(preset) { if (preset != null && state is LgState.Idle && hasKey) install() }

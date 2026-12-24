@@ -155,7 +155,7 @@ fun MainScreen(
     val bounds = remember { mutableStateMapOf<TourStep, Rect>() }
     var tour by remember { mutableStateOf(if (settings.tourShown) null else TourStep.START) }
     val xbox = settings.xbox
-    val paired = if (xbox) settings.xboxConsole != null && Services.xboxAuth.signedIn else settings.console != null
+    val paired = Services.consoleReady()
     fun mark(step: TourStep) = Modifier.onGloballyPositioned { bounds[step] = it.boundsInRoot() }
     // Perde (iPhone ile aynı): üstte logo; çeviri sürerken sağda canlı süre hapı. Boşta durum tek yerde, büyük başlıkta
     // ("Hazır"). Geçmiş ve Ayarlar alttaki cam sekme çubuğunda; turun "Ayarlar" adımı Ayarlar sekmesini gösterir.
@@ -273,7 +273,8 @@ fun MainScreen(
                     }
                     // Çeviri motoru ve son oturum durum değil ayar bilgisidir: tek bilgi karosunda iki satır.
                     InfoCard(listOf(
-                        { InfoRow(stringResource(R.string.main_engine), status.engineLabel.ifEmpty { engineName(context) }, onClick = onSettings) },
+                        // Çeviri çalışmıyor: önceki oturumun motoru değil, seçili motor.
+                        { InfoRow(stringResource(R.string.main_engine), engineName(context), onClick = onSettings) },
                         { InfoRow(stringResource(R.string.main_last_session),
                             if (settings.lastSessionMs > 0) durationText(context, settings.lastSessionMs) else "—", onClick = onHistory) },
                     ))

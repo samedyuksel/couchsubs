@@ -25,7 +25,7 @@
     <string name="reconnect">Reconnect</string>
     <string name="phase_in_use">PS5 is in another Remote Play session. Close the other device.</string>
     <string name="phase_in_use_releasing">The PS5 is closing the previous connection. Reconnecting in a few seconds…</string>
-    <string name="phase_not_found_host">PS5 not found at %1$s. Searching the network for it. Make sure it is on and on the same network; if its address changed, use Enter IP Address in Settings &gt; Console. Reconnecting…</string>
+    <string name="phase_not_found_host">PS5 not found at %1$s. Searching the network for it. Make sure it is on and on the same network; if its address changed, use Enter IP Address in Settings › Devices. Reconnecting…</string>
     <string name="phase_network">Lost the connection to the PS5. Reconnecting… If this keeps happening, connect the PS5 to the router with a cable.</string>
     <string name="phase_remote_play_disabled">Remote Play is turned off on the PS5 (code %1$s). On the PS5, go to Settings › System › Remote Play and turn on Enable Remote Play.</string>
     <string name="phase_rejected_code">The PS5 rejected the connection (code %1$s). Another Remote Play app (PS Remote Play) may be open, or the PS5 may be in another session. Close PS Remote Play, restart the PS5, then try again.</string>
@@ -37,15 +37,15 @@
     <string name="phase_console_closed">The PS5 ended Remote Play. This usually happens when the user is switched on the PS5 during the game. Reconnecting…</string>
     <string name="phase_console_rp_crashed">Remote Play on the PS5 has crashed. Turn the PS5 off completely (not rest mode) and back on, then connect again.</string>
     <string name="phase_no_picture">No picture from the PS5. Is Remote Play turned off, or is the PS5 in rest mode? Check, then start translating again.</string>
-    <string name="phase_not_found">PS5 not found on the network. Are the phone and PS5 on the same network?</string>
-    <string name="phase_asleep">PS5 did not wake from rest mode.</string>
+    <string name="phase_not_found">PS5 not found on the network. Make sure it is on and on the same Wi-Fi as the phone; if its address changed, use Enter IP Address in Settings › Devices.</string>
+    <string name="phase_asleep">PS5 did not wake from rest mode. Turn on the PS5 with your controller; the phone connects on its own once it is on.</string>
     <string name="phase_passcode">The PS5 asks for this account\'s login passcode. Enter it in Settings, or turn off this account\'s login passcode on the PS5.</string>
     <string name="phase_passcode_incorrect">The PS5 didn\'t accept the login passcode in Settings. Correct it, or turn off this account\'s login passcode on the PS5.</string>
     <string name="phase_refused">The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5; if this keeps happening, make sure the PS5 is on and on the same Wi-Fi as this phone.</string>
 
-    <string name="error_not_paired">Sign in to PSN and pair your PS5 first.</string>
-    <string name="error_native">The Remote Play library could not be loaded on this device.</string>
-    <string name="error_port">The subtitle server could not start (port 8787 is in use).</string>
+    <string name="error_not_paired">Sign in to PSN and pair your PS5 first. Both are in Settings › Devices.</string>
+    <string name="error_native">The Remote Play library could not be loaded on this device. Update CouchSubs and try again; if it keeps happening, remove and reinstall the app.</string>
+    <string name="error_port">The subtitle server could not start (port 8787 is in use). Close any other app that shares subtitles or the screen, then stop translation and start it again. If it keeps happening, restart the phone.</string>
     <string name="server_port_busy">Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs.</string>
     <string name="error_translation">Translation is unavailable right now; retrying.</string>
     <string name="error_model">The free translation model could not be downloaded. Try again and share the error log if it persists.</string>
@@ -81,12 +81,12 @@
     <string name="psn_page_failed_hint">You can try again, or sign in in your phone\'s browser and paste the address here.</string>
     <string name="psn_retry">Try again</string>
     <string name="psn_completing">Finishing sign-in…</string>
-    <string name="psn_error_timeout">Sony didn\'t answer in time. Check your connection and try again.</string>
-    <string name="psn_error_no_code">Sony didn\'t send a sign-in code.</string>
-    <string name="psn_error_refused">Sony didn\'t accept the sign-in.</string>
-    <string name="psn_error_rate_limited">Sony has paused sign-ins for a while after too many attempts. Wait a few minutes and try again.</string>
-    <string name="psn_error_http">Sony\'s server isn\'t responding right now (HTTP %1$s).</string>
-    <string name="psn_error_bad_response">Sony sent an unexpected response.</string>
+    <string name="psn_error_timeout">Sony didn\'t answer in time. Check the internet connection, then sign in again.</string>
+    <string name="psn_error_no_code">Sony didn\'t send a sign-in code. Sign in again.</string>
+    <string name="psn_error_refused">Sony didn\'t accept the sign-in. Wait a minute, then sign in again with the second account.</string>
+    <string name="psn_error_rate_limited">Sony received too many sign-in attempts. Wait about 15 minutes, then sign in again.</string>
+    <string name="psn_error_http">Sony\'s sign-in server returned an error (HTTP %1$s). Wait a few minutes, then sign in again.</string>
+    <string name="psn_error_bad_response">Sony\'s answer could not be read. Sign in again; if it keeps happening, update CouchSubs.</string>
     <string name="psn_browser">Open in browser</string>
     <string name="psn_browser_reopen">Open the browser again</string>
     <string name="psn_browser_title">Sign in in the browser</string>
@@ -111,6 +111,8 @@
     <string name="pair_hide_status">To hide the \"Remote Play connected\" message on the screen: on the PS5, go to Settings › System › Remote Play and turn on Hide Remote Play Connection Status Pop-Up. Do it for both your main account and the second account.</string>
     <string name="pair_body">On the PS5, with the second account, choose Settings › System › Remote Play › Pair Device and enter the code shown. On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.</string>
     <string name="pair_searching">Looking for the PS5 / PS4…</string>
+    <string name="pair_none">No PS5 / PS4 found</string>
+    <string name="pair_none_note">Turn on the PS5 and keep it on the same Wi-Fi as the phone.</string>
     <string name="pair_address">PS5 / PS4 address (e.g. 192.168.1.20)</string>
     <string name="pair_kind">Console type</string>
     <string name="pair_kind_auto">Automatic</string>
@@ -118,7 +120,6 @@
     <string name="pair_code">Pairing code</string>
     <string name="pair_button">Pair</string>
     <string name="pair_working">Connecting to PS5 (up to 30 s)…</string>
-    <string name="pair_failed">Pairing failed: %1$s</string>
     <string name="target_title">Where should subtitles appear?</string>
     <string name="target_tv">On the TV, over the game</string>
     <string name="target_tv_body">The CouchSubs TV app finds this phone by itself when opened. You can install the TV app from this phone in Settings; no computer needed.</string>
@@ -208,6 +209,8 @@
     <string name="profile_psn">PSN account</string>
     <string name="profile_psn_missing">Not connected</string>
     <string name="notify_packs">When a new pack arrives</string>
+    <string name="notify_blocked">CouchSubs notifications are turned off on this phone, so none will arrive. Turn on a switch and allow them, or turn them on in the notification settings.</string>
+    <string name="notify_open_settings">Open Notification Settings</string>
     <string name="channel_packs">Game packs</string>
     <string name="packs_notice_title">New game packs</string>
     <string name="packs_notice_body">New or updated: %1$s</string>
@@ -274,18 +277,18 @@
     <string name="pair_same_wifi">%1$s · same Wi-Fi</string>
     <string name="pair_code_note">The code is valid for 5 minutes. If something fails, the reason appears here.</string>
     <string name="pair_not_found">Can\'t find your PS5?</string>
-    <string name="regist_wrong_account">The PS5 did not recognize this PSN account. Make sure you took the code from the screen opened with the second account.</string>
-    <string name="regist_wrong_code">Code not accepted. Enter the new code from the PS5.</string>
-    <string name="regist_in_use">The PS5 is in another Remote Play session right now.</string>
-    <string name="regist_version">The PS5 system software is not compatible with this version. Update the PS5.</string>
-    <string name="regist_crashed">Remote Play stopped on the PS5. Restart the PS5 and try again.</string>
-    <string name="regist_bad_address">This address could not be resolved. Check the PS5\'s IP address.</string>
-    <string name="regist_no_answer">The PS5 did not respond. Are the phone and PS5 on the same Wi-Fi?</string>
-    <string name="regist_no_reply">The PS5 received the code but did not respond. Try again.</string>
+    <string name="regist_wrong_account">The PS5 did not recognise this account. Get the code from the PS5 user signed in with the account you used in CouchSubs, or sign in again with that user\'s account.</string>
+    <string name="regist_wrong_code">The code is wrong or has expired. Open Pair Device again on the PS5 and enter the new code.</string>
+    <string name="regist_in_use">Remote Play is in use on another device. Close it there and enter a new code.</string>
+    <string name="regist_version">This PS5 system version is not supported yet. Update CouchSubs and try again.</string>
+    <string name="regist_crashed">The PS5 Remote Play service stopped unexpectedly. Restart the PS5 and enter a new code.</string>
+    <string name="regist_bad_address">No PS5 found at this address. Check the PS5\'s IP address under Settings › Network › Connection Status.</string>
+    <string name="regist_no_answer">The PS5 did not answer. Make sure it is on (not in rest mode), on the same Wi-Fi as this phone, and that Remote Play is turned on, then try again.</string>
+    <string name="regist_no_reply">The PS5 received the request but did not answer in time. Open Pair Device again on the PS5 and enter the new code.</string>
     <string name="regist_pairing_closed">The PS5 is on the network but is not waiting for a code. On the PS5 open Settings › System › Remote Play › Pair Device and enter the new code it shows. If the PS5 is in rest mode, turn it on first.</string>
     <string name="regist_connect_failed">The PS5 answered, but the pairing connection to it could not be opened. Turn off any VPN or app that blocks the network on the phone, then open Pair Device again on the PS5 and enter the new code.</string>
     <string name="regist_no_free_port">This phone has no free network ports left, so it cannot connect to the PS5. Restart the phone, then open Pair Device again on the PS5 and enter the new code.</string>
-    <string name="regist_failed">Pairing failed.</string>
+    <string name="regist_failed">The PS5 refused the code. Open Pair Device again on the PS5 and enter the new code.</string>
     <string name="target_body">You can change this later from the home screen.</string>
     <string name="target_searching">Looking for TVs on the network…</string>
     <string name="target_tv_on_network">On network</string>
@@ -692,6 +695,8 @@
     <string name="xbox_login_failed">Couldn\'t sign in: %1$s</string>
     <string name="xbox_login_expired">The code expired. Try again.</string>
     <string name="xbox_sign_out">Sign out of Microsoft</string>
+    <string name="xbox_sign_out_title">Sign out of Microsoft?</string>
+    <string name="xbox_sign_out_body">Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept.</string>
     <string name="dubbing_title">Turkish dubbing</string>
     <string name="dubbing_enable">Voice the translation in Turkish</string>
     <string name="dubbing_setup">In the game\'s audio settings, turn the dialogue (voice) volume down; keep music and effects. If the game can show speaker names in subtitles, turn them on: every character then speaks with its own voice.</string>
@@ -1027,7 +1032,7 @@
     <string name="ss_privacy">Privacy</string>
     <string name="ss_data_privacy">Data and Privacy</string>
     <string name="ss_setup_again">Set Up Again</string>
-    <string name="ss_setup_again_note">Go through the setup steps again; your settings are kept.</string>
+    <string name="ss_setup_again_note">The console, account and TV pairing are removed; translation and appearance settings are kept.</string>
     <string name="ss_restore_advanced">Restore Advanced Defaults</string>
     <string name="ss_restore_advanced_note">The wait times and reading settings go back to their defaults; everything else stays as it is.</string>
     <string name="ss_beside_note">Menu text stays where it is and the Turkish is written next to it.</string>
@@ -1047,7 +1052,7 @@
     <string name="ss_log_send_note">Sends this session\'s log so a problem can be looked into; you get a code to share.</string>
     <string name="ss_setup_again_q">Set up again?</string>
     <string name="ss_setup_again_confirm">Set up again</string>
-    <string name="ss_setup_again_confirm_body">The saved PS5, account and TV connection will be removed.</string>
+    <string name="ss_setup_again_confirm_body">The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this phone; translation and appearance settings are kept.</string>
     <string name="ss_other_engine">Other Engine</string>
     <string name="ss_other_engine_note">OpenAI, Claude or DeepSeek with your own key.</string>
     <string name="ss_placement_note">On the TV and in OBS: where the Turkish line sits next to the English subtitle.</string>
@@ -1055,5 +1060,5 @@
     <string name="dim_screen_hint">Tap to wake</string>
     <string name="ss_screen">Screen</string>
     <string name="set_dim_on_start">Dim the Screen When Translation Starts</string>
-    <string name="set_dim_on_start_note">Translation keeps running on a black screen: it saves battery and doesn\'t light up a dark room. Touch the screen, click or press a key to bring it back.</string>
+    <string name="set_dim_on_start_note">Translation keeps running on a black screen: it saves battery and doesn\'t light up a dark room. Touch the screen to bring it back.</string>
 </resources>

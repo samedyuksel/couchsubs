@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.couchsubs.mobile.account.Backend
 import com.couchsubs.mobile.account.Telemetry
+import com.couchsubs.mobile.xbox.XboxCloseGate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -934,6 +935,7 @@ class StreamSession(
     override fun start() {
         val current = bump(true)
         queue.execute {
+            waitForPreviousClose()
             policy.reset()
             wakePolicy.reset()
             watchdog.reset()
@@ -944,15 +946,34 @@ class StreamSession(
         }
     }
 
-    /** Bloklamaz: oturum arka planda kapatılır. */
-    fun stop() {
+    override fun dispose() {
         bump(false)
-        queue.execute { closeNative("çeviri durdu") }
+        val closing = XboxCloseGate.shared.begin()
+        try {
+            queue.execute {
+                try {
+                    closeNative("çeviri durdu")
+                } finally {
+                    closing.done()
+                }
+                queue.shutdown()
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            closing.done() // Zaten kapatılmış.
+        }
     }
 
-    override fun dispose() {
-        stop()
-        queue.execute { queue.shutdown() }
+    /**
+     * Önceki oturum (PS5 ya da Xbox) kapanırken yenisi açılmaz ([XboxCloseGate], en çok 10 sn): PS5 kapanmamış oturum varken
+     * yenisini "başka cihazda kullanılıyor" diye reddediyor. Yalnız kuyrukta.
+     */
+    private fun waitForPreviousClose() {
+        if (XboxCloseGate.shared.pendingCount == 0) return
+        emit(SessionState.Connecting)
+        XboxCloseGate.shared.waitForPending()?.let { wait ->
+            Log.i(TAG, wait.line)
+            Backend.breadcrumb(wait.line)
+        }
     }
 
     /** Ağ değiştiğinde uygulama çağırır. */

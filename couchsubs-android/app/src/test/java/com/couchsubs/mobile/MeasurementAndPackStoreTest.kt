@@ -172,6 +172,52 @@ class PackStoreTest {
         assertEquals("updated-gta", File(dir, "gta-v.json.gz").readText())
     }
 
+    /** İndirme yarıda kesildi (uygulama kapandı): inen paketler kalır, sonraki açılış yalnız kalanı indirir. */
+    @Test
+    fun interruptedDownloadKeepsFinishedPacksAndContinuesWithTheRest() {
+        val dir = Files.createTempDirectory("packs-interrupted").toFile()
+        val server = FakeServer(listOf(remote("gta-v", gta), remote("rdr2", rdr)), mutableMapOf("gta-v" to gta, "rdr2" to rdr))
+        val dying = object : PackServer {
+            override fun list() = server.list()
+            override fun download(id: String): ByteArray = if (id == "rdr2") throw IllegalStateException("süreç kapandı") else server.download(id)
+        }
+        assertThrows(IllegalStateException::class.java) { PackStore(dir, dying).refresh() }
+        // Yeni süreç: inen paket hemen kullanılır, baştan inmez.
+        val reopened = PackStore(dir, server)
+        assertEquals(listOf("gta-v.json.gz"), reopened.files().map { it.name })
+        val rest = reopened.refresh()
+        assertEquals(listOf("rdr2"), rest.downloaded)
+        assertEquals(listOf("gta-v", "rdr2"), server.downloads)
+        // İlk indirmenin devamı "yeni paket" diye bildirilmez.
+        assertTrue(rest.firstCheck)
+        assertEquals(setOf("gta-v.json.gz", "rdr2.json.gz"), reopened.files().map { it.name }.toSet())
+    }
+
+    /** Güncelleme yarıda kesildi: henüz bakılmamış paketlerin kaydı da korunur. */
+    @Test
+    fun interruptedUpdateKeepsPacksNotReachedYet() {
+        val dir = Files.createTempDirectory("packs-interrupted-update").toFile()
+        var now = 1_000L
+        val server = FakeServer(listOf(remote("gta-v", gta), remote("rdr2", rdr)), mutableMapOf("gta-v" to gta, "rdr2" to rdr))
+        PackStore(dir, server, { now }).refresh()
+        val newGta = "gta v2".toByteArray()
+        val newRdr = "rdr v2".toByteArray()
+        server.files["gta-v"] = newGta
+        server.packs = listOf(remote("gta-v", newGta, 2), remote("rdr2", newRdr, 2))
+        val dying = object : PackServer {
+            override fun list() = server.list()
+            override fun download(id: String): ByteArray = if (id == "rdr2") throw IllegalStateException("süreç kapandı") else server.download(id)
+        }
+        now += PackStore.REFRESH_INTERVAL_MS
+        assertThrows(IllegalStateException::class.java) { PackStore(dir, dying, { now }).refresh() }
+        val reopened = PackStore(dir, server, { now })
+        assertEquals(mapOf("gta-v" to 2L, "rdr2" to 1L), reopened.installed().associate { it.id to it.version })
+        server.files["rdr2"] = newRdr
+        val rest = reopened.refresh()
+        assertEquals(listOf("rdr2"), rest.downloaded)
+        assertFalse(rest.firstCheck)
+    }
+
     @Test
     fun manifestReplacementFailureIsReportedInsteadOfPretendingPacksWereSaved() {
         val dir = Files.createTempDirectory("packs-state-blocked").toFile()

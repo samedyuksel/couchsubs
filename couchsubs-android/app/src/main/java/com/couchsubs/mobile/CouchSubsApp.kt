@@ -43,7 +43,7 @@ object Services {
     /** Ayarlar › Oyun paketleri'nden içe aktarılan topluluk paketleri (yalnız bu telefonda; sunucuya gitmez). */
     lateinit var importedPacksDirectory: File
         private set
-    /** Çalışan çeviri hizmeti: paket içe aktarılınca ya da silinince kitaplığını yeniden okur. */
+    /** Çalışan çeviri hizmeti: paket inince, içe aktarılınca ya da silinince kitaplığını yeniden okur. */
     @Volatile var onLocalPacksChanged: (() -> Unit)? = null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** Paket listesi değişince (indirme) artar; ekranlar yeniden okur. */
@@ -72,6 +72,19 @@ object Services {
         com.couchsubs.mobile.xbox.XboxAuth(userToken = com.couchsubs.mobile.xbox.XboxUserToken.parse(settings.xboxUserToken),
             onUserToken = { settings.xboxUserToken = it?.serialize() })
     }
+
+    /**
+     * Microsoft hesabından çıkış. Kayıtlı jeton hemen silinir; bellektekiler arka planda bırakılır: jeton yenilenirken kilit
+     * ağ yanıtını bekler, ana iş parçacığı o süre donardı.
+     */
+    fun signOutXbox() {
+        settings.xboxUserToken = null
+        scope.launch(Dispatchers.IO) { xboxAuth.signOut() }
+    }
+
+    /** Konsol kurulu mu: ana ekranda "Çeviriyi Başlat" bununla açılır, konsol türü değişince çeviri bununla yeniden başlar. */
+    fun consoleReady(): Boolean =
+        if (settings.xbox) settings.xboxConsole != null && xboxAuth.signedIn else settings.console != null
 
     /** Xbox'ta açık olan oturumun kimliği (Keystore ile şifreli; #1876). */
     val xboxOpenSession: com.couchsubs.mobile.xbox.XboxOpenSession by lazy {
@@ -199,12 +212,12 @@ object Services {
 
     /**
      * Paket sunucusuna bakar (son bakış [maxAgeMs]'den eskiyse; [force] ile hemen). Yeni ya da güncellenen paket inince
-     * [onChanged] çağrılır (çalışan çeviri hizmeti kendi kitaplığını yeniden okur).
+     * çalışan çeviri hizmeti kendi kitaplığını yeniden okur ([onLocalPacksChanged]); açılıştaki indirme oturumdan sonra bitse de.
      */
-    fun refreshPacks(force: Boolean, maxAgeMs: Long = PackStore.REFRESH_INTERVAL_MS, onChanged: (() -> Unit)? = null) {
+    fun refreshPacks(force: Boolean, maxAgeMs: Long = PackStore.REFRESH_INTERVAL_MS) {
         if (BuildConfig.PACKS_URL.isBlank() || !packDownloadsEnabled) return
         if (force) packStatus.value = PackStatus.DOWNLOADING
-        scope.launch(Dispatchers.IO) { runRefresh(force, maxAgeMs, onChanged) }
+        scope.launch(Dispatchers.IO) { runRefresh(force, maxAgeMs) }
     }
 
     /**
@@ -216,14 +229,13 @@ object Services {
         if (BuildConfig.PACKS_URL.isBlank() || !packDownloadsEnabled) return null
         packStatus.value = PackStatus.DOWNLOADING
         val (result, error) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            // Çalışan çeviri hizmeti de yeni paketleri okusun (TranslationService'teki yenilemede olduğu gibi).
-            runRefresh(force = true, maxAgeMs = 0, onChanged = { onLocalPacksChanged?.invoke() })
+            runRefresh(force = true, maxAgeMs = 0)
         }
         return com.couchsubs.mobile.packs.PackUpdateOutcome.of(before, result, error)
     }
 
     /** Yenilemeyi şimdi yapar (bloklar); durumu ve ekranın sürümünü günceller. Sonuç ya da hata döner. */
-    private fun runRefresh(force: Boolean, maxAgeMs: Long, onChanged: (() -> Unit)?): Pair<PackStore.Refresh?, Throwable?> =
+    private fun runRefresh(force: Boolean, maxAgeMs: Long): Pair<PackStore.Refresh?, Throwable?> =
         try {
             val started = android.os.SystemClock.elapsedRealtime()
             val result = packStore.refresh(force, maxAgeMs)
@@ -231,7 +243,7 @@ object Services {
             if (!result.skipped) result.logLines().forEach {
                 Log.i(TAG, "$it (${android.os.SystemClock.elapsedRealtime() - started} ms)")
             }
-            if (result.downloaded.isNotEmpty() || result.removed.isNotEmpty()) onChanged?.invoke()
+            if (result.downloaded.isNotEmpty() || result.removed.isNotEmpty()) onLocalPacksChanged?.invoke()
             // "Yeni bir paket geldiğinde" (Profil; iPhone ile aynı): yeni ya da güncellenen paket bildirilir.
             if (com.couchsubs.mobile.packs.PackNotice.shouldNotify(settings.notifyNewPacks, result.firstCheck, result.downloadedPacks.size,
                     com.couchsubs.mobile.service.ConnectionAlert.appVisible()))

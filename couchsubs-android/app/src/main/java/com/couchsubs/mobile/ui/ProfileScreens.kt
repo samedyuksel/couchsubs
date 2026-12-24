@@ -300,18 +300,35 @@ internal fun LogSendDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** Xbox seçiliyken ve giriş yapılmışken Microsoft hesabından çıkış (jeton Keystore'dan silinir). */
+/**
+ * Xbox seçiliyken ve giriş yapılmışken Microsoft hesabından çıkış (jeton Keystore'dan silinir). PSN çıkışı gibi önce sorar
+ * ve süren çeviriyi durdurur; eskiden tek dokunuşta çıkıyordu.
+ */
 @Composable
 internal fun XboxSignOutRow() {
+    val context = LocalContext.current
     val settings = Services.settings
     var signedIn by remember { mutableStateOf(Services.xboxAuth.signedIn) }
+    var confirm by remember { mutableStateOf(false) }
     if (!settings.xbox || !signedIn) return
     Tile(Modifier.fillMaxWidth()) {
-        RowItem(stringResource(R.string.xbox_sign_out), onClick = {
-            Services.xboxAuth.signOut()
-            signedIn = false
-        })
+        RowItem(stringResource(R.string.xbox_sign_out), onClick = { confirm = true })
     }
+    if (confirm) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.xbox_sign_out_title)) },
+        text = { Text(stringResource(R.string.xbox_sign_out_body)) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                confirm = false
+                TranslationService.stop(context)
+                Services.signOutXbox()
+                signedIn = false
+            }) { Text(stringResource(R.string.psn_sign_out_confirm), color = Tokens.Color.danger) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } },
+        containerColor = Tokens.Color.surface2,
+    )
 }
 
 /**

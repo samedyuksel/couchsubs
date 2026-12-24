@@ -6,6 +6,8 @@
 // (XboxStreamSession.Start → RunAfterAsync); burada da yeni oturum önceki oturumların kapanışını (en çok [WAIT_LIMIT_MS])
 // bekler. Kapatılamayan oturum kimlikleri de süreç genelinde tutulur: oturum nesnesi atıldıktan sonra açılan yeni oturum
 // onları önce kapatır (eskiden kimlik atılan nesneyle kayboluyordu). iPhone/Mac'teki XboxCloseGate ile aynı kurallar.
+// PS5 oturumu da aynı sırayı kullanır (StreamSession): konsol türü değişince ya da hızlı Durdur → Başlat'ta eski oturum
+// kapanmadan yenisi açılmaz.
 package com.couchsubs.mobile.xbox
 
 import java.util.Locale

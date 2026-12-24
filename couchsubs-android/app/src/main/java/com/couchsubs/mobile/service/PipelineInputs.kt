@@ -49,6 +49,13 @@ class PipelineInputs private constructor(
             }
             return PipelineInputs(language, packsEnabled && english, used, if (used == FREE) "" else secret)
         }
+
+        /**
+         * Yeni paketler ([changed]) için hattın yeniden kurulması gerekiyor mu: paketler kullanılıyor ama hat onlarsız kurulmuş.
+         * Paketli hat yerinde yenilenir, deneme modu paket kullanmaz.
+         */
+        fun reopensPacks(now: PipelineInputs, changed: Boolean, opened: Boolean, demo: Boolean): Boolean =
+            changed && now.packs && !opened && !demo
     }
 
     override fun equals(other: Any?): Boolean = other is PipelineInputs && language == other.language && packs == other.packs &&

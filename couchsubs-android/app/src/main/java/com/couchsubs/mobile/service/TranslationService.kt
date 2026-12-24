@@ -122,6 +122,15 @@ class TranslationService : Service() {
         }
 
         /**
+         * Süren çeviri durur ve kapanışı bitince yeniden başlar (konsol türü değişti). Durdur ve Başlat art arda
+         * gönderilirse Başlat kapanmakta olan hizmete ulaşıp kayboluyor; yeni oturumu bu yüzden kapanan hizmet başlatır.
+         */
+        fun restart(context: Context) {
+            current?.restartWhenStopped = true
+            stop(context)
+        }
+
+        /**
          * "Yeniden bağlan": konsol oturumu kapatılıp yenisi açılır, çeviri sürer. Eskiden oturum yeniden denemeyi
          * bırakınca (görüntü gelmiyor, PS5'te Uzaktan Oynatma çöktü) ya da uzun süre bağlanamayınca tek çare çeviriyi ya
          * da uygulamayı kapatıp açmaktı (Mac/iPhone ile aynı).
@@ -259,6 +268,9 @@ class TranslationService : Service() {
 
         /** Çeviri sürerken açık altyazı sunucusu ("TV'de test et" için). */
         @Volatile private var liveServer: SubtitleServer? = null
+
+        /** Oynanan oyunun ([PlayedGame]) ve paket dinleyicisinin sahibi olan oturum. */
+        private val sessionClaim = SessionClaim()
 
         /**
          * Deneme altyazısı (iPhone'daki "Deneme altyazısı gönder"): TV'de ya da telefon ekranında yazının nasıl
@@ -411,6 +423,29 @@ class TranslationService : Service() {
         }.also { it.start(this) }
     }
 
+    /** Hedefin son hâli: TV'ye geçince TV uygulaması açılır, telefona dönünce bekçi durur (bkz. [targetChanged]). */
+    @Volatile private var shownOnTv = false
+
+    /**
+     * Çeviri sürerken altyazı hedefi değişti (iPhone `outputChanged` ile aynı): TV'ye alınınca TV uygulaması çeviri başlarken
+     * olduğu gibi açılır, telefona dönünce onu açık tutan bekçi durur. Eskiden yalnız altyazının gönderimi değişiyordu; TV
+     * uygulaması kendiliğinden açılmıyor, telefona dönünce de TV'de yeniden açılıp duruyordu.
+     */
+    private fun targetChanged() {
+        val tv = settings.target.showsOnTv
+        server?.sendsToTv = tv
+        if (destroyed || tv == shownOnTv) return
+        shownOnTv = tv
+        if (tv) {
+            server?.accessKey?.let(::launchTv)
+            watchTvConnection()
+        } else {
+            tvLaunchGeneration.incrementAndGet()
+            tvReconnectTimer?.cancel(false)
+            LiveState.update { it.withoutTvNotes() }
+        }
+    }
+
     private fun launchTv(key: String) {
         if (!settings.target.showsOnTv) return
         val generation = tvLaunchGeneration.incrementAndGet()
@@ -505,6 +540,7 @@ class TranslationService : Service() {
     }
     private lateinit var settings: AppSettings
     @Volatile private var tvReconnectTimer: java.util.concurrent.ScheduledFuture<*>? = null
+    @Volatile private var tvWaitTimer: java.util.concurrent.ScheduledFuture<*>? = null
 
     /** "Yeniden bağlanılıyor": TV bağlanınca ya da [TV_RECONNECT_MS] dolunca kalkar (sonra "TV'de açın" kartı kalır). */
     private fun markTvReconnecting() {
@@ -522,8 +558,9 @@ class TranslationService : Service() {
      */
     private fun watchTvConnection() {
         if (!settings.target.showsOnTv || demo) return
+        tvWaitTimer?.cancel(false)
         try {
-            background.schedule({
+            tvWaitTimer = background.schedule({
                 if (destroyed) return@schedule
                 LiveState.update { it.afterTvWait(settings.target.showsOnTv) }
                 if (LiveState.status.value.tvWaitingLong) com.couchsubs.mobile.translation.TranslationLog.write(
@@ -682,6 +719,8 @@ class TranslationService : Service() {
     /** Bu oturum deneme modunda (örnek kareler; bkz. [startDemo]). */
     @Volatile private var demo = false
     private var begun = false
+    /** Hizmet kapanınca çeviri yeniden başlasın mı ([restart]); yalnız ana iş parçacığında. */
+    private var restartWhenStopped = false
     @Volatile private var styleListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var targetListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var xboxAudioListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -894,6 +933,7 @@ class TranslationService : Service() {
     private fun begin() {
         // Çeviri dışında açılan bekleme sunucusu aynı kapıyı tutar; oturumun sunucusundan önce kapanır.
         stopStandby()
+        sessionClaim.take(this)
         demo = demoRequested
         demoRequested = false
         val xbox = settings.xbox && !demo
@@ -969,7 +1009,7 @@ class TranslationService : Service() {
         val xboxConsole = if (settings.xbox && !demo) settings.xboxConsole else null
         // Paketler ücretsiz: uygulamayla gelenler ve sunucudan inmiş güncel sürümler. Ayardan kapatılırsa aranmaz.
         // Önceki oturumun kitaplığı yenisi açılmadan bırakılır; ikisi birden bellekte kalırsa GTA 6 paketi açılamıyordu (#1282).
-        PlayedGame.packs = null
+        sessionClaim.use(this) { PlayedGame.packs = null }
         packs = null
         val library = Services.packLibrary(this)
         packs = library
@@ -1057,7 +1097,8 @@ class TranslationService : Service() {
         // Çeviri sürerken Ayarlar'da yazı boyu ya da rengi değişirse TV hemen yeni görünüme geçer (iPhone ile aynı).
         styleListener = settings.onStyleChanged { server?.sendStyle(settings.style) }
         // Çeviri sürerken hedef TV'ye (ya da telefona) çevrilirse altyazı hemen oraya gider (iPhone ile aynı).
-        targetListener = settings.onTargetChanged { server?.sendsToTv = settings.target.showsOnTv }
+        shownOnTv = settings.target.showsOnTv
+        targetListener = settings.onTargetChanged { targetChanged() }
         // Xbox sesi çeviri sürerken hemen değişir; Xbox'a yeni oturum açılmaz (#871, iPhone/Mac/Windows ile aynı).
         xboxAudioListener = settings.onXboxAudioChanged { session?.setPlayAudio(settings.xboxAudioOnDevice) }
         region = settings.region
@@ -1072,13 +1113,20 @@ class TranslationService : Service() {
         }
         try {
             // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
-            subtitlePort = subtitleServer.start()
+            // Kurulum sürerken durdurulduysa sunucu hiç açılmaz: 8787'yi hemen ardından başlatılan oturumdan alırdı.
+            synchronized(lifecycle) {
+                if (destroyed) {
+                    releaseParts()
+                    return
+                }
+                subtitlePort = subtitleServer.start()
+                liveServer = subtitleServer
+            }
             val busy = subtitleServer.busyPort
             // Dinlenen port her oturumda kalıcı günlüğe; 8787 doluysa ana ekranda uyarı (Mac, iPhone ve Windows ile aynı).
             com.couchsubs.mobile.translation.TranslationLog.write(SubtitleServer.portLogLine(subtitlePort, busy))
             LiveState.update { it.copy(serverPortBusy = busy == SubtitleServer.DEFAULT_PORT) }
             subtitleServer.sendStyle(settings.style)
-            liveServer = subtitleServer
             launchTv(subtitleServer.accessKey)
             watchSenderAddress()
             watchTvConnection()
@@ -1096,15 +1144,8 @@ class TranslationService : Service() {
         pool = linePool
         // "Ortak havuz" çeviri sürerken kapatılınca gönderim hemen durur (iPhone ve Mac ile aynı).
         poolListener = settings.onSharePoolChanged { pool?.setEnabled(settings.sharePool && readsGame) }
-        // Ayarlardan paket içe aktarılınca ya da silinince bu oturumun paketleri hemen yeniden okunur.
-        Services.onLocalPacksChanged = {
-            try {
-                library.reload()
-                if (packTitles != null) packTitles = library.infos.associate { it.id to it.title }
-            } catch (error: OutOfMemoryError) {
-                Log.e(TAG, "packs reload", error)
-            }
-        }
+        // Paket inince, içe aktarılınca ya da silinince bu oturumun paketleri hemen yeniden okunur.
+        sessionClaim.use(this) { Services.onLocalPacksChanged = { packsChanged(library) } }
         // Motor, model, anahtar, oyunun dili ve paket ayarı çeviri sürerken değişince okuma hattı yeniden kurulur.
         translationListener = settings.onTranslationChanged { readingSettingsChanged() }
         val parts = buildReading(library, linePool, subtitleServer)
@@ -1307,6 +1348,13 @@ class TranslationService : Service() {
                     .copy(phase = describe(state), notLiveSince = reconnectOffer.notLiveSince, gaveUp = gaveUp)
             }
         }
+        // Kurulum sürerken durdurulduysa oynanan oyuna dokunulmaz; yeni oturum başlamış olabilir.
+        synchronized(lifecycle) {
+            if (destroyed) {
+                releaseParts()
+                return
+            }
+        }
         // Oynanan oyun (PS5'in bildirdiği, kullanıcının seçtiği ya da paketten tanınan; bkz. PlayedGame): havuza giden
         // satırlar bu oyunla gider. Klipte oyun aranmaz, sorulmaz.
         if (replacement == null) {
@@ -1324,14 +1372,7 @@ class TranslationService : Service() {
                 linePool.setGame(game)
                 // Yeni oyun: o oyunun (havuzdan otomatik) paketi sunucuda yeni çıkmış olabilir; inerse bu oturumun
                 // paketleri hemen yeniden okunur (iPhone'daki gibi).
-                if (game != null) Services.refreshPacks(force = false, maxAgeMs = PackStore.GAME_CHECK_MS) {
-                    try {
-                        library.reload()
-                        if (packTitles != null) packTitles = library.infos.associate { it.id to it.title }
-                    } catch (error: OutOfMemoryError) {
-                        Log.e(TAG, "packs reload", error)
-                    }
-                }
+                if (game != null) Services.refreshPacks(force = false, maxAgeMs = PackStore.GAME_CHECK_MS)
             }
             // Xbox çalışan oyunu bildirmez: Xbox için son seçilen oyun kendiliğinden kullanılır; yoksa Oyun satırı vurgulanır
             // ve günlükte tek satır (Windows, Mac, iPhone ile aynı).
@@ -1359,9 +1400,10 @@ class TranslationService : Service() {
             library.limitToGame(null)
         }
         val makeSource: () -> FrameSource = {
-            // Yeniden bağlanırken kapatılan eski oturumun geç gelen durumu yeni oturumun durumunu ezmez.
+            // Yeniden bağlanırken ya da çeviri durup yeniden başlarken kapatılan eski oturumun geç gelen durumu ("durduruldu",
+            // Xbox'ta kapatma isteğinden sonra gelir) yeni oturumun durumunu ezmez.
             val generation = ++sourceGeneration
-            val stateOf: (SessionState) -> Unit = { state -> if (generation == sourceGeneration) onState(state) }
+            val stateOf: (SessionState) -> Unit = { state -> if (generation == sourceGeneration && !destroyed) onState(state) }
             replacement?.create(this, onFrame, stateOf)
                 ?: xboxConsole?.let { XboxStreamSession(this, Services.xboxAuth, Services.xboxOpenSession, it, onFrame, stateOf, ::describeXbox,
                     playAudio = settings.xboxAudioOnDevice) }
@@ -1470,7 +1512,8 @@ class TranslationService : Service() {
             // "Tam ekran" alanda ekranın kenarındaki bildirim kartı (sağ altta mesaj önizlemesi, solda kayan bildirim) altyazıya
             // girmez; kendi yerinde ve özgün stilinde gösterilir, ekranın ortasına çizilmez (Windows ve Mac ile aynı).
             onNoticesChanged = { areas -> noticeAreas = areas }
-            onPackMissed = { text -> linePool.offer(text) }
+            // Havuza yalnız İngilizce oyunun paketlerde olmayan satırı gider (Mac, iPhone ve Windows ile aynı).
+            onPackMissed = { text -> offerToPool(library, linePool, text) }
             // Telefon ayarı kapalıyken GTA 6 telefonunun listesi altyazı yolunda sahne yazısı sayılırsa oturumda bir kez ipucu.
             onSceneTextDropped = { reason ->
                 if (synchronized(gamePhoneHint) { gamePhoneHint.observe(reason, settings.readsGamePhone, playedGame) }) {
@@ -1628,6 +1671,26 @@ class TranslationService : Service() {
         } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
 
+    /** Paketler değişti ama hat paketlere daha açılmadan kuruldu (kurulum sürüyor ya da bellek yetmedi); bkz. [packsChanged]. */
+    @Volatile private var packsReopened = false
+
+    /**
+     * Paket indi, içe aktarıldı ya da silindi: süren oturum yeni paketlerle devam eder. Açılıştaki indirme oturumdan sonra
+     * bitince yeni paket çeviri yeniden başlayana dek kullanılmıyordu.
+     */
+    private fun packsChanged(library: GamePackLibrary) {
+        try {
+            library.reload()
+            if (packTitles != null) packTitles = library.infos.associate { it.id to it.title }
+            else {
+                packsReopened = true
+                readingSettingsChanged()
+            }
+        } catch (error: OutOfMemoryError) {
+            Log.e(TAG, "packs reload", error)
+        }
+    }
+
     /**
      * Çeviri sürerken motor, model, anahtar, oyunun dili ya da paket ayarı değişince hat yeniden kurulur; PS5/Xbox ve TV
      * bağlantısı kopmaz (Mac ve iPhone `makePipeline` ile aynı). Eskiden yeni seçim çeviri yeniden başlayana dek geçersizdi.
@@ -1637,10 +1700,16 @@ class TranslationService : Service() {
             // Kurulum sürüyorsa biter bitmez yeniden bakılır (setup'ın sonu).
             val before = pipelineInputs ?: return
             val now = PipelineInputs.of(settings)
-            if (destroyed || now == before) return
             val library = packs ?: return
+            val reopened = packsReopened
+            packsReopened = false
+            // Kurulum sürerken inen paketin adı da listeye girer.
+            if (reopened && packTitles != null) packTitles = library.infos.associate { it.id to it.title }
+            val packsOnly = PipelineInputs.reopensPacks(now, reopened, packTitles != null, demo)
+            if (destroyed || (now == before && !packsOnly)) return
             val parts = buildReading(library, pool ?: return, server ?: return)
-            val line = "ayar değişti (${now.changeFrom(before)}): okuma hattı yeniden kuruldu, bağlantı sürüyor"
+            val change = now.changeFrom(before).ifEmpty { "paketler yenilendi" }
+            val line = "ayar değişti ($change): okuma hattı yeniden kuruldu, bağlantı sürüyor"
             Log.i(TAG, line)
             com.couchsubs.mobile.translation.TranslationLog.write(line)
             // Sonraki değişiklik bu kurulumla karşılaştırılır.
@@ -1651,6 +1720,31 @@ class TranslationService : Service() {
             // Bellek yetmezse eski hat sürer; uygulama kapanmaz.
             Log.e(TAG, "reading rebuild", error)
         }
+    }
+
+    /**
+     * Çevrilen satır ortak havuza önerilir ([LinePool.wants]). Paketler kapalıyken önce paketlerde aranır, ama kitaplık havuz
+     * için açılmaz (paketler açıkken yığın 150–200 MB, zayıf telefonda bellek yetmiyordu, #1282): oyunu tanımak için
+     * zaten açıldıysa bakılır ([PlayedGame.noteLine]). Açık değilse ya da bellek yetmediyse satırın pakette olup olmadığı
+     * bilinmez, gönderilmez.
+     */
+    private fun offerToPool(library: GamePackLibrary, linePool: LinePool, text: String) {
+        if (!settings.sharePool) return
+        val packsUsed = packTitles != null && settings.packsEnabled
+        fun offer() {
+            if (LinePool.wants(settings.sourceLanguage, packsUsed) { knownLine(library, text) }) linePool.offer(text)
+        }
+        if (packsUsed) return offer()
+        if (!library.isOpen) return
+        try {
+            background.execute { offer() }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { } // Çeviri durdu.
+    }
+
+    /** Satır (açık) paketlerde var mı. */
+    private fun knownLine(library: GamePackLibrary, text: String): Boolean {
+        library.setDisabled(settings.disabledPacks)
+        return PackLookup.match(library, text) != null
     }
 
     /** Ücretsiz modelin ilk indirilmesi (yaklaşık 30 MB); oyun paketleri beklemeden çalışır. */
@@ -2351,7 +2445,6 @@ class TranslationService : Service() {
         EngineChoice.LOCAL -> getString(R.string.engine_local)
     }
 
-    /** Kurulan parçaları kapatır; onDestroy'dan ve hizmet kurulum bitmeden durdurulduysa kurulum iş parçacığından çağrılır. */
     /** Yeni oturum açıldı: "Yeniden bağlan" düğmesinin süresi baştan sayılır. */
     private fun markReconnectStart() {
         inUseRetry.reset()
@@ -2378,8 +2471,16 @@ class TranslationService : Service() {
         server?.clear()
     }
 
+    /**
+     * Kurulan parçaları kapatır; onDestroy'dan ve hizmet kurulum bitmeden durdurulduysa kurulum iş parçacığından çağrılır.
+     * İkincisi hemen ardından başlatılan oturumdan sonra çalışabilir: paylaşılanlar yalnız hâlâ bu oturumunsa bırakılır
+     * (yeni oturumda TV eşleşmesi ve "TV'de test et" çalışmıyor, oynanan oyun unutuluyordu).
+     */
     private fun releaseParts() = synchronized(lifecycle) {
-        PlayedGame.stop()
+        sessionClaim.release(this) {
+            Services.onLocalPacksChanged = null
+            PlayedGame.stop()
+        }
         packs = null
         styleListener?.let(settings::removeListener)
         styleListener = null
@@ -2406,9 +2507,11 @@ class TranslationService : Service() {
         pipeline?.reset()
         pipeline?.shutdown()
         pipeline = null
-        liveServer = null
-        server?.stop()
-        LiveState.update { it.copy(pairing = null) }
+        val own = server
+        val live = own != null && liveServer === own
+        if (live) liveServer = null
+        own?.stop()
+        if (live) LiveState.update { it.copy(pairing = null) }
         server = null
         reader?.close()
         reader = null
@@ -2423,7 +2526,6 @@ class TranslationService : Service() {
         synchronized(lifecycle) { destroyed = true }
         addressWatcher?.stop()
         addressWatcher = null
-        Services.onLocalPacksChanged = null
         Services.dubberIfCreated?.stop()
         Services.dubberIfCreated?.server = null
         if (startedAt > 0) settings.lastSessionMs = System.currentTimeMillis() - startedAt
@@ -2457,6 +2559,12 @@ class TranslationService : Service() {
         // süreç açılışta "önceki oturum beklenmedik bitti" olarak raporlanır (CS-K8SY6V; iPhone SessionHealth.stopping).
         settings.translating = false
         super.onDestroy()
+        if (restartWhenStopped) try {
+            start(applicationContext)
+        } catch (error: IllegalStateException) {
+            // Uygulama bu sırada arka plana geçti: Android 12+ ön plan hizmetini başlattırmaz. Çeviri durmuş kalır.
+            Log.w(TAG, "restart", error)
+        }
     }
 }
 

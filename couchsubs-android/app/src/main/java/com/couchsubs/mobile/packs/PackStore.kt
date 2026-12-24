@@ -134,6 +134,8 @@ class PackStore(
         val (checked, current) = manifest()
         // Bütün paketler uygulamayla geliyorsa liste boş kalır; o zaman da son bakış zamanı geçerlidir.
         if (!force && (current.isNotEmpty() || checked > 0) && clock() - checked < maxAgeMs) return Refresh(skipped = true)
+        // Yarıda kesilmiş ilk indirmenin devamı da ilk bakıştır: kalan paketler "yeni paket" diye bildirilmez.
+        val firstCheck = checked == 0L && (current.isEmpty() || unfinishedFirst())
         val remote = server.list()
         val bundled = if (remote.isEmpty()) emptyMap() else bundledHashes()
         directory.mkdirs()
@@ -145,7 +147,15 @@ class PackStore(
         val reasons = linkedMapOf<String, String>()
         var networkFailures = 0
         var retry = false
+        // İndirme yarıda kesilirse (uygulama kapandı, telefon belleği boşalttı) inenler kayıtlı kalır, sonraki açılış kalandan
+        // sürer. Kayıt eskiden yalnız sonda yazılıyordu: yavaş bağlantıda bütün paketler her açılışta baştan iniyordu.
+        val seen = mutableSetOf<String>()
+        fun saveProgress() {
+            // Ara kayıt yazılamazsa indirme sürer; sonuç sondaki kayıtla kesinleşir.
+            try { writeManifest(checked, kept + current.filter { it.id !in seen }, unfinishedFirst = firstCheck) } catch (_: IOException) { }
+        }
         for (pack in remote) {
+            seen.add(pack.id)
             val existing = current.firstOrNull { it.id == pack.id }
             val file = packFile(pack.id)
             // Uygulamayla gelen sürüm sunucudakiyle aynı: indirilmez, eskiden inmiş farklı bir sürüm varsa silinir
@@ -155,6 +165,13 @@ class PackStore(
                 continue
             }
             val sameRecord = existing != null && existing.version == pack.version && existing.sha256.equals(pack.sha256, ignoreCase = true)
+            // Kaydı olmayan ama inmiş ve sağlam dosya (kayıt yazılamadan kapanmış): yeniden indirilmez.
+            if (!sameRecord && file.isFile && sha256(file).equals(pack.sha256, ignoreCase = true)) {
+                kept.add(Local(pack.id, pack.title, pack.version, pack.sha256.lowercase()))
+                // Kaydı yoktu: açık kütüphane bu paketi bilmiyor, yeni inmiş gibi yüklenir.
+                if (existing == null) downloaded.add(pack.id) else unchanged.add(pack.id)
+                continue
+            }
             val reason = when {
                 existing == null -> REASON_NEW
                 !sameRecord -> REASON_UPDATED
@@ -201,13 +218,14 @@ class PackStore(
             kept.add(Local(pack.id, pack.title, pack.version, pack.sha256.lowercase()))
             downloaded.add(pack.id)
             downloadedPacks.add(pack)
+            saveProgress()
         }
         val removed = current.map { it.id }.filter { id -> remote.none { it.id == id } }
         removed.forEach { packFile(it).delete() }
         // Başarısız indirme ya da checksum doğrulaması sonraki yenilemede yeniden denensin diye kontrol zamanı ilerletilmez.
-        writeManifest(if (retry) checked else clock(), kept)
+        writeManifest(if (retry) checked else clock(), kept, unfinishedFirst = retry && firstCheck)
         Refresh(downloaded, removed, failed = failed, offline = failed.isNotEmpty() && networkFailures == failed.size,
-            downloadedPacks = downloadedPacks, firstCheck = checked == 0L && current.isEmpty(), unchanged = unchanged, reasons = reasons)
+            downloadedPacks = downloadedPacks, firstCheck = firstCheck, unchanged = unchanged, reasons = reasons)
     }
 
     /** Ayarlardan "indirilen paketleri sil". */
@@ -236,11 +254,16 @@ class PackStore(
         }
     }
 
-    private fun writeManifest(checked: Long, packs: List<Local>) {
+    /** Bu kurulumun ilk paket indirmesi yarıda mı kaldı ([writeManifest]). */
+    private fun unfinishedFirst(): Boolean =
+        try { JSONObject(File(directory, MANIFEST).readText()).optBoolean("unfinishedFirst") } catch (error: Exception) { false }
+
+    private fun writeManifest(checked: Long, packs: List<Local>, unfinishedFirst: Boolean = false) {
         com.couchsubs.mobile.core.PackLogSummary.noteVersions(packs.associate { it.id to it.version })
         val json = JSONObject().put("checked", checked).put("packs", org.json.JSONArray(packs.map {
             JSONObject().put("id", it.id).put("title", it.title).put("version", it.version).put("sha256", it.sha256)
         }))
+        if (unfinishedFirst) json.put("unfinishedFirst", true)
         val temporary = File(directory, "$MANIFEST.tmp")
         try {
             temporary.writeText(json.toString())
