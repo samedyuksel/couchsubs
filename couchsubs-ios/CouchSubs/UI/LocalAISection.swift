@@ -18,7 +18,15 @@ struct PhoneLocalAISection: View {
     private enum Field { case address, model }
 
     var body: some View {
+        // Kayıtlı değerler ilk görünümde yüklenir, çıkışta kaydedilir. Eskiden bunlar bölümün sonundaki EmptyView'daydı;
+        // EmptyView hiç çizilmediği için çalışmıyor, alanlar boş açılıyor ve yazılan kaydedilmiyordu.
         Text("Server address").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+            .onAppear {
+                address = model.settings.localAIBaseURL == LocalAIServer.ollamaURL ? "" : model.settings.localAIBaseURL
+                modelName = model.settings.localAIModel
+            }
+            .onChange(of: focused) { _ in commit() }
+            .onDisappear(perform: commit)
         TextField("Server address", text: $address, prompt: Text(verbatim: Self.example))
             .textFieldStyle(MobileFieldStyle())
             .keyboardType(.URL)
@@ -73,13 +81,6 @@ struct PhoneLocalAISection: View {
                                                       keychainFailure: String(localized: "The API key could not be saved to this iPhone's keychain.")))
             }
         }
-        EmptyView()
-            .onAppear {
-                address = model.settings.localAIBaseURL == LocalAIServer.ollamaURL ? "" : model.settings.localAIBaseURL
-                modelName = model.settings.localAIModel
-            }
-            .onChange(of: focused) { _ in commit() }
-            .onDisappear(perform: commit)
     }
 
     /// Telefonda örnek adres bilgisayarın ağ adresidir; 127.0.0.1 telefonun kendisidir.

@@ -67,6 +67,14 @@ struct InstalledTVApp: Codable, Equatable {
     }
 }
 
+extension LGTV {
+    /// Marka ve adresle kayıtlı TV uygulaması (`InstalledTVApp`, `TVAppUpdate`) bu TV'nin mi. Adressiz Android TV (TV'nin Play
+    /// Store'undan kuruldu, adresi eşleşince belli olur) aynı markanın kaydını korur (Android'deki TvChoice ile aynı kural).
+    func hasRecord(brand: TVBrand, host: String) -> Bool {
+        self.brand == brand && (self.host.isEmpty || self.host == host)
+    }
+}
+
 extension StoreKey {
     /// Telefondan kurulan TV uygulaması (UserDefaults, `InstalledTVApp`).
     static let tvAppInstalled = "tvAppInstalled"

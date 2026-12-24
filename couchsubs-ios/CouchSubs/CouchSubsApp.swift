@@ -92,7 +92,8 @@ struct CouchSubsApp: App {
         let store = testing ? nil : AppConfig.packsBaseURL.flatMap { base in
             AppConfig.packsSecret.map { secret in
                 PackStore(baseURL: base, fallbackURLs: AppConfig.packsFallbackURL.map { [$0] } ?? [], secret: secret,
-                          directory: PackStore.defaultDirectory)
+                          directory: PackStore.defaultDirectory,
+                          bundledHashes: { PackStore.bundledHashes(in: GamePackLibrary.bundledDirectory) })
             }
         }
         let app = AppModel(analytics: analytics, packStore: store, library: library)

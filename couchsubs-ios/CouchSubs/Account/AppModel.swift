@@ -62,6 +62,10 @@ final class AppModel: ObservableObject {
                 // "Yeni paketler ve güncellemeler" (Profil; Android ile aynı kural): ilk indirme bildirilmez.
                 let (titles, first) = (await packStore.lastDownloaded.map(\.title), await packStore.lastWasFirstCheck)
                 PackNotice.postIfWanted(titles: titles, firstCheck: first)
+            } else if await packStore.lastReplacedByBundled > 0 {
+                // İndirilmiş kopya silindi; uygulamayla gelen paket hemen kullanılsın.
+                await reloadLibrary()
+                onPacksChanged?()
             }
             packStatus = .ready
             return nil
@@ -131,9 +135,10 @@ final class AppModel: ObservableObject {
     /// Bir paket inemese de inenler hemen kullanılsın (Android'deki gibi).
     private func packsArrivedDespite(_ packStore: PackStore) async {
         let downloaded = await packStore.lastDownloadCount
-        guard downloaded > 0 else { return }
+        let replaced = await packStore.lastReplacedByBundled
+        guard downloaded > 0 || replaced > 0 else { return }
         await reloadLibrary()
-        analytics.log(.packsUpdated(count: downloaded))
+        if downloaded > 0 { analytics.log(.packsUpdated(count: downloaded)) }
         onPacksChanged?()
     }
 

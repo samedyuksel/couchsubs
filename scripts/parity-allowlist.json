@@ -20,6 +20,7 @@
   },
   "mobile_settings": {
     "pairs": {
+      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back.": "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.",
       "In games with a ready pack this engine only translates the missing lines.": "In games with a ready pack, this engine only translates missing lines.",
       "Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks. It is kept in the Keychain.": "Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks; it is stored encrypted on the phone.",
       "The API key could not be saved to this iPhone's keychain.": "The API key could not be saved to this phone's secure storage.",
@@ -33,6 +34,9 @@
       "Setup · Step 3/3": "Setup · Step %1$d/3"
     },
     "iphone_only": {
+      "In OBS on a computer on the same Wi-Fi, add a Browser source with this address (width 1920, height 1080).": "Yerleşim farkı: Android aynı adımı altyazının yeri seçilirken 'Subtitles go only to OBS…' açıklamasının sonunda verir (target_obs_body).",
+      "Sign out of Microsoft?": "Android'de Microsoft'tan çıkış henüz onay sormuyor; eklenince bu satır silinir.",
+      "Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept.": "bkz. 'Sign out of Microsoft?'.",
       "LG": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
       "Samsung": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
       "Android TV": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
@@ -78,6 +82,7 @@
     "android_iphone": {}
   },
   "mac_settings_on_iphone": {
+    "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.": "Bilinçli: telefonda tıklama ve tuş yok; aynı açıklama iPhone'da yalnız \"Touch the screen to bring it back.\" der.",
     "Show In-Place Translations Over the Game Window": "Masaüstüne özgü (#1479): saydam altyazı penceresi ile ayrı oyun penceresi yalnız bilgisayarda var. iPhone ve Android'de görüntü uygulamanın içindedir; telefon balonları, harita kartı ve ek alanlar zaten kendi yerinde çizilir (iPhone Home.swift ExactScreenText/PhonePanelInFrame, Android PhoneSubtitleActivity).",
     "When the picture is read from a window, phone messages, map cards and extra areas are drawn over that window in their own place. Subtitles stay in the subtitle window.": "Masaüstüne özgü (#1479): saydam altyazı penceresi ile ayrı oyun penceresi yalnız bilgisayarda var. iPhone ve Android'de görüntü uygulamanın içindedir; telefon balonları, harita kartı ve ek alanlar zaten kendi yerinde çizilir (iPhone Home.swift ExactScreenText/PhonePanelInFrame, Android PhoneSubtitleActivity).",
     "Live Preview": "Ayar değil, Altyazı Görünümü önizlemesinin üstündeki etiket (Perde, Mac adım 4). iPhone Perde ekranları (adım 5) aynı etiketi alacak; o zaman bu satır silinir.",

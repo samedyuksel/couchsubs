@@ -62,17 +62,45 @@ actor PackStore {
     private let directory: URL
     private let session: URLSession
     private let now: @Sendable () -> Date
+    private let bundledHashes: @Sendable () -> [String: String]
+    /// `bundledHashes`'in sonucu (bir kez hesaplanır, uygulama sürümü içinde değişmez).
+    private var bundledCache: [String: String]?
 
     /// `directory`: paket önbelleği (Application Support/CouchSubs/Packs); `files` alt klasörü paketleri, `manifest.json`
     /// son listeyi tutar. `fallbackURLs`: `baseURL`'e (workers.dev) ulaşılamazsa (ağ hatası, zaman aşımı, 5xx) sırayla
     /// denenen yedek adresler (#583); çalışan adres uygulama açıkken hatırlanır (`PackMirrors`).
     /// `secret`: isteklerin imzası (`PackSigning`, server/packs).
+    /// `bundledHashes`: uygulamayla gelen paketlerin SHA-256'sı (kimlik → özet; `bundledHashes(in:)`). Sunucudaki sürümü
+    /// bununla aynı olan paket indirilmez (Android ile aynı): eskiden ilk açılışta uygulamada zaten olan paketler (~29 MB)
+    /// yeniden iniyor, yeni paket sırasını bunların arkasında bekliyordu.
     init(baseURL: URL, fallbackURLs: [URL] = [], secret: String? = nil, directory: URL, session: URLSession = .shared,
-         now: @escaping @Sendable () -> Date = { Date() }) {
+         now: @escaping @Sendable () -> Date = { Date() }, bundledHashes: @escaping @Sendable () -> [String: String] = { [:] }) {
         mirrors = PackMirrors(primary: baseURL, fallbacks: fallbackURLs, secret: secret, clock: now)
         self.directory = directory
         self.session = session
         self.now = now
+        self.bundledHashes = bundledHashes
+    }
+
+    /// Klasördeki paket dosyalarının (`<kimlik>.json.gz`) SHA-256'sı.
+    static func bundledHashes(in directory: URL?) -> [String: String] {
+        guard let directory,
+              let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [:] }
+        var hashes: [String: String] = [:]
+        for file in files where file.lastPathComponent.hasSuffix(packSuffix) {
+            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { continue }
+            hashes[String(file.lastPathComponent.dropLast(packSuffix.count))] = sha256(data)
+        }
+        return hashes
+    }
+
+    private static let packSuffix = ".json.gz"
+
+    private func bundledPacks() -> [String: String] {
+        if let bundledCache { return bundledCache }
+        let hashes = bundledHashes()
+        bundledCache = hashes
+        return hashes
     }
 
     static var defaultDirectory: URL {
@@ -118,6 +146,9 @@ actor PackStore {
     private(set) var lastDownloadCount = 0
     /// Son yenilemede inen paketler (sunucudaki başlık ve satır sayısıyla); "Paketleri şimdi güncelle" özeti için.
     private(set) var lastDownloaded: [PackManifest.Entry] = []
+    /// Son yenilemede indirilmiş kopyası silinen paketler: uygulamayla gelen artık sunucudakiyle aynı. Kitaplık yeniden
+    /// okunmalı: elle seçilen oyunun paketi dosyasından okunur (GamePackLibrary.resolveLimit), eski sürüm de bellekte kalır.
+    private(set) var lastReplacedByBundled = 0
     /// Son yenileme bu kurulumdaki ilk paket indirmesiydi: inenler "yeni paket" diye bildirilmez (Android ile aynı).
     private(set) var lastWasFirstCheck = false
     /// Son yenilemenin günlük satırları (Android ile aynı metin): neden inen paketler ("yeni", "güncellendi", "dosya yoktu",
@@ -148,6 +179,7 @@ actor PackStore {
         guard force || needsRefresh(maxAge: maxAge) else { return 0 }
         lastDownloadCount = 0
         lastDownloaded = []
+        lastReplacedByBundled = 0
         // Liste her bakışta sunucudan alınır: sunucu onu `max-age=300` ile gönderiyor, URLSession'ın önbelleği "Paketleri
         // şimdi güncelle"de son beş dakikadaki eski listeyi döndürüyor, yeni sürüm inmiyordu (bkz. PackMirrors.get).
         let manifest: PackManifest = try await fetch(path: "v1/packs", cachePolicy: .reloadIgnoringLocalCacheData).decoded()
@@ -163,8 +195,20 @@ actor PackStore {
         var reasons: [String: String] = [:]
         var failed: [String] = []
         var unchangedCount = 0
+        let bundled = manifest.packs.isEmpty ? [:] : bundledPacks()
         for entry in manifest.packs {
             let file = packFile(entry.id)
+            // Uygulamayla gelen sürüm sunucudakiyle aynı: indirilmez; indirilmiş kopyası silinir ki uygulamayla gelen
+            // kullanılsın.
+            if bundled[entry.id] == entry.sha256.lowercased() {
+                if manager.fileExists(atPath: file.path) {
+                    try? manager.removeItem(at: file)
+                    lastReplacedByBundled += 1
+                }
+                saved.append(entry)
+                unchangedCount += 1
+                continue
+            }
             let old = previous?.packs.first { $0.id == entry.id }
             let reason: String?
             if old == nil {
@@ -226,7 +270,7 @@ actor PackStore {
     private func packFile(_ id: String) -> URL {
         // Kimlik dosya adına girer; sunucudan gelen değer yol olarak yorumlanmasın.
         let safe = id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-        return filesDirectory.appendingPathComponent("\(safe).json.gz")
+        return filesDirectory.appendingPathComponent(safe + Self.packSuffix)
     }
 
     private func fetch(path: String, cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) async throws -> Data {

@@ -5,6 +5,7 @@
 import CouchSubsCore
 import RemotePlay
 import SwiftUI
+import UIKit
 
 // MARK: - 1–2 Karşılama (3 sayfa)
 
@@ -46,8 +47,8 @@ struct WelcomeFlow: View {
     private var pageOne: some View {
         // Başlık üstte, görsel altında (küçük ekranda başlık düğmelerin altında kalmaz).
         VStack(alignment: .leading, spacing: Mobile.Space.unit) {
-            ScreenTitle(title: "Turkish subtitles for PS5 games",
-                        message: "Your phone reads the English subtitles in the game, translates them and shows them on the TV or on its own screen. You keep playing without putting the controller down.")
+            ScreenTitle(title: "Turkish subtitles for PlayStation and Xbox games",
+                        message: "CouchSubs reads the English subtitles of the game on your PS5, PS4 or Xbox, translates them and shows them on the TV or on this device. You keep playing without putting the controller down.")
             Tile {
                 Text(verbatim: "Are you listening to me?").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                 Text("Are you listening to me?").font(Mobile.TypeScale.headline)
@@ -70,14 +71,14 @@ struct WelcomeFlow: View {
                     HStack(spacing: Mobile.Space.gap) {
                         GameMonogram(code: "GTA")
                         VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                            Text(verbatim: "Grand Theft Auto V").font(Mobile.TypeScale.headline)
-                            Text("190 thousand lines ready").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+                            Text(verbatim: "Grand Theft Auto VI").font(Mobile.TypeScale.headline)
+                            Text("Ready translation").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                         }
                     }
                 }
                 .bentoWide()
-                gameTile("RDR", "Red Dead 2", lines: 195)
-                gameTile("MAF", "Mafia", lines: 18)
+                gameTile("GTA", "GTA V")
+                gameTile("RDR", "Red Dead 2")
             }
             Spacer(minLength: 0)
         }
@@ -87,23 +88,23 @@ struct WelcomeFlow: View {
         // Başlık üstte, görsel altında (küçük ekranda başlık düğmelerin altında kalmaz).
         VStack(alignment: .leading, spacing: Mobile.Space.unit) {
             ScreenTitle(title: "On the screen you want",
-                        message: "Show the subtitles on the TV over the game, or in large text on your phone. Setup takes a few minutes.")
+                        message: "The subtitles appear on the TV over the game, or in large text on this device. Setup takes a few minutes.")
             BentoGrid {
                 InfoTile(symbol: "tv", title: "On the TV", caption: "Over the game")
-                InfoTile(symbol: "iphone", title: "On the phone", caption: "Next to the TV")
-                InfoTile(symbol: "wifi", title: "The same Wi-Fi is enough", caption: "Keep the PS5, TV and phone on the same network")
+                InfoTile(symbol: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone", title: "On this device", caption: "Next to the TV")
+                InfoTile(symbol: "wifi", title: "The same Wi-Fi is enough", caption: "Keep the console, the TV and this device on the same network")
                     .bentoWide()
             }
             Spacer(minLength: 0)
         }
     }
 
-    private func gameTile(_ code: String, _ title: String, lines: Int) -> some View {
+    private func gameTile(_ code: String, _ title: String) -> some View {
         Tile {
             GameMonogram(code: code)
             Spacer(minLength: Mobile.Space.inline)
             Text(verbatim: title).font(Mobile.TypeScale.headline)
-            Text(PacksScreen.linesText(lines * 1000)).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+            Text("Ready translation").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
         }
     }
 }
@@ -396,12 +397,26 @@ struct PSNScreen: View {
     }
 }
 
+/// PS5/PS4 eşlemesinin gideceği adres.
+enum ConsolePick {
+    /// Elle yazılan adres (temizlenmiş), yoksa listeden seçilen konsol, o da yoksa bulunan ilk konsol. Seçilen konsol yeni
+    /// aramada çıkmadıysa ilk bulunana dönülür. Virgüllü yazım ("192,168,1,20"), "http://…" ya da port temizlenir.
+    static func host(typed: String, selected: String?, found: [ConsoleInfo]) -> String {
+        let typed = typed.trimmingCharacters(in: .whitespaces)
+        guard typed.isEmpty else { return ManualAddress.normalize(typed) ?? typed.replacingOccurrences(of: ",", with: ".") }
+        if let selected, found.contains(where: { $0.host == selected }) { return selected }
+        return found.first?.host ?? ""
+    }
+}
+
 struct PS5PairScreen: View {
     @EnvironmentObject private var model: PhoneModel
     var onBack: (() -> Void)?
     var onSkip: (() -> Void)?
     var onDone: () -> Void
     @State private var consoles: [ConsoleInfo] = []
+    /// Listeden seçilen konsolun adresi (PS5 ve PS4 aynı ağdaysa); nil ise bulunan ilk konsol.
+    @State private var selectedHost: String?
     @State private var manualHost = ""
     @State private var pin = ""
     @State private var searching = false
@@ -430,11 +445,7 @@ struct PS5PairScreen: View {
         return manualKind
     }
 
-    private var host: String {
-        let typed = manualHost.trimmingCharacters(in: .whitespaces)
-        // Virgüllü yazım ("192,168,1,20"), "http://…" ya da port temizlenir.
-        return typed.isEmpty ? consoles.first?.host ?? "" : ManualAddress.normalize(typed) ?? typed.replacingOccurrences(of: ",", with: ".")
-    }
+    private var host: String { ConsolePick.host(typed: manualHost, selected: selectedHost, found: consoles) }
 
     var body: some View {
         MobileScreen {
@@ -445,33 +456,13 @@ struct PS5PairScreen: View {
             // PS4'te eşleştirme menüsü başka yerde.
             Text("On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.")
                 .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-            Tile {
-                HStack(spacing: Mobile.Space.gap) {
-                    MobileTileIcon(symbol: "gamecontroller.fill")
-                    VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                        if let found = consoles.first, manualHost.isEmpty {
-                            Text(String(format: String(localized: "%@ found"), found.name)).font(Mobile.TypeScale.headline)
-                            Text(String(format: String(localized: "%@ · same Wi-Fi"), found.host)).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                        } else if !manualHost.isEmpty {
-                            Text(verbatim: shownKind?.displayName ?? String(localized: "Console")).font(Mobile.TypeScale.headline)
-                            Text(verbatim: manualHost).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                        } else {
-                            Text(searching ? "Looking for the PS5 / PS4…" : "No PS5 / PS4 found").font(Mobile.TypeScale.headline)
-                            Text("Turn on the PS5 and keep it on the same Wi-Fi").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                        }
-                    }
-                    Spacer()
-                    if !host.isEmpty && !searching {
-                        MobileLiveDot(pulses: false)
-                    } else {
-                        SearchAgainButton(searching: searching) { Task { await search() } }
-                    }
-                }
-            }
+            consoleTile
             Tile(spacing: Mobile.Space.inline) {
                 Text("Pairing code").font(Mobile.TypeScale.headline)
                 ZStack {
+                    // Alan görünmez (rakamları kutular gösterir); etiket ekran okuyucu için.
                     TextField("", text: $pin)
+                        .accessibilityLabel(Text("Pairing code"))
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)
                         .focused($codeFocused)
@@ -490,6 +481,7 @@ struct PS5PairScreen: View {
                         }
                     }
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { codeFocused = true }
@@ -548,9 +540,63 @@ struct PS5PairScreen: View {
         }
     }
 
+    /// Ağda bulunan bütün konsollar (dokununca seçilir), elle yazılan adres ve her zaman "Yeniden ara". Eskiden yalnız ilk
+    /// bulunan görünüyordu: evde PS5 ve PS4 (ya da iki PS5) olan öbürünü seçemiyordu (Android'de liste vardı).
+    private var consoleTile: some View {
+        Tile {
+            HStack(spacing: Mobile.Space.gap) {
+                MobileTileIcon(symbol: "gamecontroller.fill")
+                VStack(alignment: .leading, spacing: Mobile.Space.hair) {
+                    if consoles.isEmpty {
+                        Text(searching ? "Looking for the PS5 / PS4…" : "No PS5 / PS4 found").font(Mobile.TypeScale.headline)
+                        Text("Turn on the PS5 and keep it on the same Wi-Fi").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+                    } else {
+                        Text("Consoles on the network").font(Mobile.TypeScale.headline)
+                    }
+                }
+                Spacer()
+                SearchAgainButton(searching: searching) { Task { await search() } }
+            }
+            ForEach(consoles, id: \.host) { console in
+                RowDivider()
+                Button {
+                    selectedHost = console.host
+                    manualHost = ""
+                } label: {
+                    consoleRow(console.name, String(format: String(localized: "%@ · same Wi-Fi"), console.host), selected: host == console.host)
+                }
+                .buttonStyle(.plain)
+                .disabled(working)
+                .accessibilityAddTraits(host == console.host ? [.isSelected] : [])
+            }
+            // Elle yazılan adres listedekilerden biri değilse kendi satırında, seçili.
+            if !host.isEmpty, foundConsole == nil {
+                RowDivider()
+                consoleRow(shownKind?.displayName ?? String(localized: "Console"), host, selected: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isSelected)
+            }
+        }
+    }
+
+    private func consoleRow(_ name: String, _ detail: String, selected: Bool) -> some View {
+        HStack(spacing: Mobile.Space.gap) {
+            DSRadio(on: selected)
+            VStack(alignment: .leading, spacing: Mobile.Space.hair) {
+                Text(verbatim: name).font(Mobile.TypeScale.headline)
+                Text(verbatim: detail).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: Mobile.Control.row)
+        .contentShape(Rectangle())
+    }
+
     private func search() async {
         guard !searching else { return }
         searching = true
+        // Yeniden eşlemede kayıtlı konsol seçili gelir.
+        if selectedHost == nil { selectedHost = model.console?.host }
         consoles = await model.discoverConsoles()
         searching = false
     }
@@ -614,6 +660,7 @@ struct TargetScreen: View {
                 ForEach(allTVs, id: \.self) { tv in
                     RowDivider()
                     Button { Task { await pair(tv) } } label: { tvRow(tv) }.buttonStyle(.plain).disabled(working != nil)
+                        .accessibilityAddTraits(isTarget(tv) ? [.isSelected] : [])
                 }
                 if allTVs.isEmpty {
                     // Bulunamayınca ne yapılacağı da söylenir: TV uygulaması kurulu değilse buradan kurulur; monitör ya da
@@ -639,12 +686,14 @@ struct TargetScreen: View {
                              emphasis: model.settings.output == .computer ? .selected : .none, option: true)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(model.settings.output == .computer ? [.isSelected] : [])
                 // Mac ve Windows'taki "İkisi de": altyazı hem TV'de hem bu telefonda görünür (TV eşleşmişken seçilir).
                 Button { model.settings.output = .both } label: {
                     InfoTile(symbol: "rectangle.on.rectangle", title: "Both", caption: "On the TV and on this phone",
                              emphasis: model.settings.output == .both && model.hasTV ? .selected : .none, option: true)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(model.settings.output == .both && model.hasTV ? [.isSelected] : [])
                 .disabled(!model.hasTV)
                 // Mac ve Windows'taki "Yalnız OBS (yayın)": TV aranmaz, bu telefonda altyazı ekranı açılmaz; altyazı yalnız aynı
                 // Wi-Fi'daki bilgisayarda OBS'in tarayıcı kaynağına gider (Android ile aynı).
@@ -653,6 +702,7 @@ struct TargetScreen: View {
                              emphasis: model.settings.output == .obs ? .selected : .none, option: true)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(model.settings.output == .obs ? [.isSelected] : [])
                 Button { showManual = true } label: {
                     InfoTile(symbol: "questionmark.circle", title: "My TV is not listed", caption: "Supported TVs", chevron: true)
                 }
@@ -707,8 +757,13 @@ struct TargetScreen: View {
         .contentShape(Rectangle())
     }
 
+    /// Altyazının gittiği TV bu mu.
+    private func isTarget(_ tv: LGTV) -> Bool {
+        model.hasTV && model.tv?.host == tv.host && model.tv?.brand == tv.brand && model.settings.output.showsOnTV
+    }
+
     private func tvRow(_ tv: LGTV) -> some View {
-        let selected = model.hasTV && model.tv?.host == tv.host && model.tv?.brand == tv.brand && model.settings.output.showsOnTV
+        let selected = isTarget(tv)
         let ready = launched[tv] ?? (selected ? !model.tvAppMissing : nil)
         return HStack(spacing: Mobile.Space.gap) {
             DSRadio(on: selected)

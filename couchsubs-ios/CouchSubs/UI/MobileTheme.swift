@@ -881,7 +881,8 @@ extension View {
     }
 
     /// Küçük bilgi sayfası içeriği kadar açılır (`.medium`/`.large`'daki boş alan olmaz); üstte tutamaç görünür.
-    /// İçerik yüksekliği ölçülür, değişince (ör. bir alan gizlenince) sayfa da uyar.
+    /// İçerik yüksekliği ölçülür, değişince (ör. bir alan gizlenince) sayfa da uyar. Ekrana sığmayan içerik (yatay tutuş,
+    /// büyük yazı, klavye açıkken) kaydırılır.
     func fittedSheet() -> some View { modifier(FittedSheet()) }
 
     /// Seçim değişince hafif dokunsal geri bildirim. `sensoryFeedback` iOS 17'de geldi; iOS 16'da UIKit'in üreteciyle
@@ -897,6 +898,13 @@ extension View {
     }
 }
 
+private extension View {
+    /// İçerik sığıyorsa sayfa parmakla oynamaz (iOS 16.4+; öncesinde sıradan kaydırma).
+    @ViewBuilder func bouncesOnlyWhenNeeded() -> some View {
+        if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize) } else { self }
+    }
+}
+
 private struct SheetHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
@@ -907,16 +915,19 @@ private struct FittedSheet: ViewModifier {
     @State private var height: CGFloat = 320
 
     func body(content: Content) -> some View {
-        content
-            .fixedSize(horizontal: false, vertical: true)
-            .background(GeometryReader { proxy in
-                Color.clear.preference(key: SheetHeightKey.self, value: proxy.size.height)
-            })
-            .onPreferenceChange(SheetHeightKey.self) { value in
-                if value > 0 { height = value.rounded(.up) }
-            }
-            .presentationDetents([.height(height)])
-            .presentationDragIndicator(.visible)
+        ScrollView {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: SheetHeightKey.self, value: proxy.size.height)
+                })
+        }
+        .bouncesOnlyWhenNeeded()
+        .onPreferenceChange(SheetHeightKey.self) { value in
+            if value > 0 { height = value.rounded(.up) }
+        }
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
     }
 }
 

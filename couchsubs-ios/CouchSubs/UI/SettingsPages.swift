@@ -310,6 +310,13 @@ private struct SubtitlesPage: View {
                 }
                 .buttonStyle(DSOptionStyle(selected: model.settings.output == output))
             }
+            // OBS adresi Cihazlar › Yayın (OBS)'ta; seçilince oraya giden satır (Android ile aynı).
+            if model.settings.output == .obs {
+                NavigationLink(value: Route.settingsPage(.devices)) {
+                    SettingsLinkRow(title: "Stream (OBS)", hint: "Add the subtitles to your stream as a browser source.")
+                }
+                .buttonStyle(.plain)
+            }
         }
         SubtitleLookTiles()
         if model.settings.output.usesPlacement {
@@ -460,6 +467,7 @@ private struct DevicesPage: View {
     @Binding var path: [Route]
     @EnvironmentObject private var model: PhoneModel
     @State private var confirmPSNSignOut = false
+    @State private var confirmXboxSignOut = false
 
     var body: some View {
         Tile(spacing: 0) {
@@ -489,7 +497,7 @@ private struct DevicesPage: View {
             }
             if model.isXbox && model.xboxSignedIn {
                 RowDivider()
-                Button { model.signOutXbox() } label: { ListRow(symbol: "person.crop.circle.badge.xmark", title: "Sign out of Microsoft") }
+                Button { confirmXboxSignOut = true } label: { ListRow(symbol: "person.crop.circle.badge.xmark", title: "Sign out of Microsoft") }
             }
             if !model.isXbox && (model.accountId != nil || model.console != nil) {
                 RowDivider()
@@ -499,6 +507,11 @@ private struct DevicesPage: View {
             }
         }
         .buttonStyle(.plain)
+        .confirmationDialog("Sign out of Microsoft?", isPresented: $confirmXboxSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { model.signOutXbox() }
+        } message: {
+            Text("Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept.")
+        }
         if !model.isXbox && model.console != nil { ConsoleAddressTile() }
         if !model.isXbox { LoginPasscodeTile() }
         // Yalnız Xbox: uzaktan oynatmada Xbox sesi istemciye verip TV'yi susturabilir (PS5'te ses TV'de kalır).
@@ -552,7 +565,7 @@ private struct AppPage: View {
         Tile(spacing: 0) {
             SectionTitle("Screen").padding(.top, Mobile.Space.gap)
             toggleRow("Dim the Screen When Translation Starts",
-                      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.",
+                      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back.",
                       isOn: $model.settings.dimScreenOnStart)
         }
         // Bildirimler ve arka planda sürdürme telefona özgü (masaüstü uygulaması arka planda zaten sürer).

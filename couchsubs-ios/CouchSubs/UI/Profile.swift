@@ -200,6 +200,7 @@ struct OBSTile: View {
             SettingUnit(title: "Stream (OBS)", hint: "Add the subtitles to your stream as a browser source.") {
                 VStack(alignment: .leading, spacing: Mobile.Space.gap) {
                     DSCopyField(text: model.subtitleViewerAddress)
+                    Text("In OBS on a computer on the same Wi-Fi, add a Browser source with this address (width 1920, height 1080).").dsMuted()
                     // Yan yana sığmazsa alt alta (uzun Türkçe etiket kesilmesin).
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Mobile.Space.gap) { obsButtons }

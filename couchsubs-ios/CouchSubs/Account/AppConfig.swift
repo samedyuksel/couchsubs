@@ -24,6 +24,7 @@ enum AppConfig {
     /// Paket isteklerinin imzası (`PackSigning`); yoksa paket indirme kapalı (sunucu imzasız isteği reddeder).
     static var packsSecret: String? { value("CSPacksAppSecret") }
 
-    static let privacyURL = URL(string: "https://github.com/yorulmazsinan/couchsubs/blob/main/PRIVACY.md")!
-    static let helpURL = URL(string: "https://github.com/yorulmazsinan/couchsubs/issues")!
+    /// Sitedeki gizlilik ve sık sorulan sorular sayfaları (Mac ve Windows ile aynı adresler).
+    static let privacyURL = URL(string: "https://couchsubs.enmeraapps.com/gizlilik.html")!
+    static let helpURL = URL(string: "https://couchsubs.enmeraapps.com/sss.html")!
 }
