@@ -51,7 +51,7 @@ struct ScreenDimLayer: View {
     }
 }
 
-/// Çeviri ekranındaki "Ekranı Karart" düğmesi (altyazı bu telefonda gösterilmiyorsa).
+/// Çeviri ekranının alt satırındaki küçük "Ekranı Karart" düğmesi (altyazı bu telefonda gösterilmiyorsa).
 struct DimScreenButton: View {
     @EnvironmentObject private var model: PhoneModel
 
@@ -62,7 +62,7 @@ struct DimScreenButton: View {
         } label: {
             Label("Dim Screen", systemImage: "moon.fill")
         }
-        .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true, fillsRow: true))
         .accessibilityHint(Text("Turns the screen black while translation keeps running."))
     }
 }

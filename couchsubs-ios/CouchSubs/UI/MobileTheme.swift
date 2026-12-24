@@ -125,10 +125,12 @@ struct MobileButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, ghost, destructive }
     var kind: Kind = .primary
     var compact = false
+    /// Yan yana küçük düğmeler eşit yükseklikte: satırın yüksekliğini doldurur (yazısı iki satıra inen en uzunu kadar).
+    var fillsRow = false
 
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
         if compact {
-            CompactButtonBody(configuration: configuration, kind: kind)
+            CompactButtonBody(configuration: configuration, kind: kind, fillsRow: fillsRow)
         } else {
             DSButtonStyle(kind: dsKind).makeBody(configuration: configuration)
         }
@@ -148,6 +150,7 @@ struct MobileButtonStyle: ButtonStyle {
 private struct CompactButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let kind: MobileButtonStyle.Kind
+    let fillsRow: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     /// Ayarlar › Geçiş Animasyonları kapalıyken de yalnız kısa solma.
@@ -161,8 +164,8 @@ private struct CompactButtonBody: View {
             .labelStyle(StackedLabelStyle())
             .font(.system(.footnote, weight: .medium))
             .foregroundStyle(kind == .destructive ? Color.dsLiveText : kind == .primary ? Color.dsOnAmber : Color.dsText)
-            .padding(.horizontal, Mobile.Space.inline)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .padding(.horizontal, Mobile.Space.titleToBody)
+            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: fillsRow ? .infinity : nil)
             .background(kind == .primary ? Color.dsAmber : pressed ? Color.dsField : Color.dsSurface, in: shape)
             .overlay(shape.strokeBorder(kind == .destructive ? Color.dsLiveRing : Color.dsBorder))
             .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
@@ -178,9 +181,10 @@ private struct StackedLabelStyle: LabelStyle {
             configuration.icon
             configuration.title
                 .lineLimit(2)
+                .minimumScaleFactor(0.8)
                 .multilineTextAlignment(.center)
         }
-        .padding(.vertical, Mobile.Space.inline)
+        .padding(.vertical, Mobile.Space.titleToBody)
     }
 }
 

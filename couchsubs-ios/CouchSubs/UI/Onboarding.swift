@@ -487,6 +487,7 @@ struct PS5PairScreen: View {
                 .onTapGesture { codeFocused = true }
                 if let error {
                     MobileNote(text: error)
+                    LogSendButton()
                 } else {
                     Text("The code is valid for 5 minutes. If something goes wrong, the reason is shown here.").dsMuted()
                 }

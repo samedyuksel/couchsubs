@@ -287,8 +287,8 @@ struct InstallErrorBox: View {
             ForEach(Array(parsed.extra.enumerated()), id: \.offset) { _, paragraph in
                 Text(verbatim: paragraph).dsMuted()
             }
-            ShareLink(item: InstallLog.shared.file) { Label(TVText.shareLog, systemImage: "square.and.arrow.up") }
-                .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: false))
+            // Kurulum günlüğü (tvinstall.log) gönderilen günlüğün içinde.
+            LogSendButton()
         }
         // Kutu belirince hata titreşimi.
         .onAppear { Haptics.error() }

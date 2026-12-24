@@ -56,7 +56,7 @@ enum PhoneSettingsSection: String, Hashable, CaseIterable {
         switch self {
         case .translation: "Engine, Speed, Packs"
         case .subtitles: "Where, Look"
-        case .reading: "Area, On-Screen Text"
+        case .reading: "Area, Menu and Mission Text"
         case .devices: "Console, TV, OBS"
         case .app: "Theme, Privacy, Help"
         case .advanced: "Technical Settings"
@@ -319,10 +319,12 @@ private struct SubtitlesPage: View {
             }
         }
         SubtitleLookTiles()
-        if model.settings.output.usesPlacement {
-            // TV'de çevirinin yeri (Mac ve Windows'taki Yeri seçimi, Android ile aynı): üstünde/altında seçilince oyundaki
-            // İngilizce altyazı da görünür; sabit yerde yükseklik kaydırıcıyla ayarlanır, bırakınca TV'de örnek altyazı çıkar.
-            Tile(spacing: Mobile.Space.unit) {
+        // TV'de çevirinin yeri (Mac ve Windows'taki Yeri seçimi, Android ile aynı): üstünde/altında seçilince oyundaki
+        // İngilizce altyazı da görünür; sabit yerde yükseklik kaydırıcıyla ayarlanır, bırakınca TV'de örnek altyazı çıkar.
+        // Altyazı yalnız bu telefondayken soluk ve kapalı; nedeni altında.
+        let placed = model.settings.output.usesPlacement
+        Tile(spacing: Mobile.Space.unit) {
+            Group {
                 SettingUnit(title: "Turkish Placement", hint: placementHint(model.settings.style.placement)) {
                     Text("On the TV and in OBS: where the Turkish line sits next to the English subtitle.").dsMuted()
                         .padding(.bottom, Mobile.Space.inline)
@@ -344,6 +346,9 @@ private struct SubtitlesPage: View {
                     }
                 }
             }
+            .disabled(!placed)
+            .opacity(placed ? 1 : 0.5)
+            if !placed { Text("Applies when subtitles are shown on the TV or in OBS.").dsMuted() }
         }
         Tile(spacing: Mobile.Space.gap) {
             if sent {
@@ -414,7 +419,10 @@ private struct ReadingPage: View {
             // seçilemez, dokunulmaz.
             let choice = model.settings.screenTextChoice
             VStack(alignment: .leading, spacing: Mobile.Space.gap) {
-                SectionTitle("On-Screen Text")
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionTitle("On-Screen Text")
+                    Text("Translates menu, map and mission text.").dsMuted()
+                }
                 ChoiceOptions(selection: $model.settings.screenTextChoice, options: [
                     (.off, "Off", "Only the subtitles are translated."),
                     (.missionAndHelp, "Objectives and Tips", "Objective and help boxes on the screen are translated too."),
@@ -488,6 +496,10 @@ private struct DevicesPage: View {
                     ListRow(symbol: "gamecontroller", title: "PS5 and connection", detail: model.console?.name)
                 }
             }
+            if !model.isXbox && model.console != nil {
+                RowDivider()
+                ConsoleAddressRow()
+            }
             if !model.isXbox {
                 RowDivider()
                 NavigationLink(value: Route.psn) {
@@ -506,13 +518,13 @@ private struct DevicesPage: View {
                 }
             }
         }
+        // Satırlar düz; "IP Adresi Gir" kendi biçimini taşır.
         .buttonStyle(.plain)
         .confirmationDialog("Sign out of Microsoft?", isPresented: $confirmXboxSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { model.signOutXbox() }
         } message: {
             Text("Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept.")
         }
-        if !model.isXbox && model.console != nil { ConsoleAddressTile() }
         if !model.isXbox { LoginPasscodeTile() }
         // Yalnız Xbox: uzaktan oynatmada Xbox sesi istemciye verip TV'yi susturabilir (PS5'te ses TV'de kalır).
         if model.isXbox {
@@ -523,17 +535,6 @@ private struct DevicesPage: View {
             }
         }
         TVTile(path: $path)
-        if model.asksTVInput {
-            // Kurulumda seçilen TV girişi; değişince TV uygulaması o girişi açar (style.hdmiInput).
-            Tile {
-                SettingUnit(title: "TV input (HDMI)", hint: "The TV input the console is plugged into; the TV app opens it.") {
-                    DSTabs(selection: Binding(get: { model.settings.style.hdmiInput }, set: { value in
-                        model.settings.style.hdmiInput = value
-                        model.sendTestSubtitle()
-                    }), items: (1...4).map { (Int?.some($0), LocalizedStringKey("HDMI \($0)")) })
-                }
-            }
-        }
         OBSTile()
         SecondScreenTile()
             .confirmationDialog("Sign out of PSN?", isPresented: $confirmPSNSignOut, titleVisibility: .visible) {
@@ -561,23 +562,25 @@ private struct AppPage: View {
                 DSTabs(selection: $model.settings.appearance, items: [(AppAppearance.dark, "Dark"), (.light, "Light"), (.system, "System")])
             }
         }
-        // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (Mac, Windows, Android ile aynı).
+        // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (Mac, Windows, Android ile aynı). Arka
+        // planda sürdürme telefona özgü (masaüstü uygulaması arka planda zaten sürer).
         Tile(spacing: 0) {
-            SectionTitle("Screen").padding(.top, Mobile.Space.gap)
+            SectionTitle("Screen and Background").padding(.top, Mobile.Space.gap)
             toggleRow("Dim the Screen When Translation Starts",
                       "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back.",
                       isOn: $model.settings.dimScreenOnStart)
-        }
-        // Bildirimler ve arka planda sürdürme telefona özgü (masaüstü uygulaması arka planda zaten sürer).
-        Tile(spacing: 0) {
-            toggleRow("Notifications", "New packs and updates", isOn: $notifyPackUpdates)
-            RowDivider()
-            toggleRow(model.isXbox ? "Xbox connection" : "PS5 connection", "Notify me when the connection drops", isOn: $notifyDisconnect)
             RowDivider()
             // Android'de aynı ad ve açıklama (ön plan hizmetiyle zaten süren çeviriye küçük pencere).
             toggleRow("Keep translating in the background (Picture in Picture)",
                       "When you leave CouchSubs while translating, the game picture and the live subtitle stay in a small window; reading and sending to the TV continue.",
                       isOn: $model.backgroundPiP)
+        }
+        // Yalnız bildirimler; adlar Android ile aynı.
+        Tile(spacing: 0) {
+            SectionTitle("Notifications").padding(.top, Mobile.Space.gap)
+            toggleRow("When a new pack arrives", isOn: $notifyPackUpdates)
+            RowDivider()
+            toggleRow(model.isXbox ? "When the Xbox connection drops" : "When the PS5 connection drops", isOn: $notifyDisconnect)
         }
         // Gizlilik: ortak havuz ve kullanım verisi (eski Paketler sayfası ve Profil'deydi).
         Tile(spacing: 0) {
@@ -598,11 +601,10 @@ private struct AppPage: View {
             NavigationLink(value: Route.about) { SettingsLinkRow(title: "About", hint: "About CouchSubs", detail: AppIdentity.version) }
         }
         .buttonStyle(.plain)
-        // remoteplay.log, altyazi.log ve varsa tvinstall.log tek dosyada, kişisel veri maskelenmiş (Android'de de aynı).
+        // remoteplay.log, altyazi.log ve varsa tvinstall.log, kişisel veri maskelenmiş (Android'de de aynı); dosya olarak
+        // paylaşma açılan pencerenin ikinci seçeneği.
         Tile(spacing: Mobile.Space.gap) {
-            LogShareButton(fullWidth: true, title: "Share logs")
-            Text("Attach this file to your GitHub issue when reporting a problem, or send it to us.").dsMuted()
-            LogSendButton()
+            LogSendButton(fullWidth: true)
             Text("Sends this session's log so a problem can be looked into; you get a code to share.").dsMuted()
         }
         Tile(spacing: 0) {
@@ -631,11 +633,11 @@ private struct AppPage: View {
         .onChange(of: notifyPackUpdates) { value in if value { model.requestNotificationPermission() } }
     }
 
-    private func toggleRow(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
+    private func toggleRow(_ title: LocalizedStringKey, _ caption: LocalizedStringKey? = nil, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: Mobile.Space.hair) {
                 Text(title).font(Mobile.TypeScale.headline).fixedSize(horizontal: false, vertical: true)
-                Text(caption).dsMuted()
+                if let caption { Text(caption).dsMuted() }
             }
         }
         .padding(.vertical, Mobile.Space.gap)
@@ -682,21 +684,11 @@ private struct AdvancedPage: View {
                 }
             }
         }
-        Tile(spacing: Mobile.Space.unit) {
-            SectionTitle("Subtitles")
-            if model.settings.output.usesPlacement {
-                SettingUnit(title: "Background area",
-                            hint: "A full-width band also covers the sides of the English subtitle.") {
-                    SegmentedTabs(options: [SubtitleBackgroundShape.fit: "Fit the text", .band: "Full-width band"],
-                                  selection: $model.settings.style.backgroundShape)
-                }
-            }
-            SettingSwitch(title: "Keep previous lines above in fast dialogue",
-                          subtitle: "When off, each new line replaces the previous one.",
-                          isOn: $model.settings.style.stackPrevious)
-            // Yalnız Android TV uygulaması kullanır: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor.
-            // Seçim yalnız eşli TV Android TV iken görünür (öteki markalarda etkisi yok).
-            if model.tv?.brand == .androidTV {
+        // Yalnız Android TV uygulaması kullanır: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor.
+        // Kart yalnız eşli TV Android TV iken görünür (öteki markalarda etkisi yok).
+        if model.tv?.brand == .androidTV {
+            Tile(spacing: Mobile.Space.unit) {
+                SectionTitle("TV")
                 SettingUnit(title: "Picture mode (Android TV)",
                             hint: "Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen.") {
                     SegmentedTabs(options: [TVDisplayMode.auto: "Automatic", .inApp: "Inside the app", .overlay: "Overlay"],
@@ -826,9 +818,13 @@ private struct SubtitleLookTiles: View {
             .onChange(of: size) { value in update { $0.fontSize = SubtitlePalette.fontSize(Int(value.rounded())) } }
             backgroundSection
             darknessSection
+            widthSection
             cornersSection
             textSection
             SettingSwitch(title: "Bold Text", subtitle: "Thicker letters are easier to read from afar.", isOn: $model.settings.style.bold)
+            SettingSwitch(title: "Keep previous lines above in fast dialogue",
+                          subtitle: "When off, each new line replaces the previous one.",
+                          isOn: $model.settings.style.stackPrevious)
         }
         Tile(spacing: Mobile.Space.unit) {
             SectionTitle("Character Name")
@@ -885,6 +881,18 @@ private struct SubtitleLookTiles: View {
             DSTabs(selection: level, items: [(Int?.some(45), "Low"), (Int?.some(75), "Medium"), (Int?.some(100), "Full")])
                 .disabled(style.background == 0)
                 .opacity(style.background == 0 ? 0.5 : 1)
+        }
+    }
+
+    /// Zemin genişliği yalnız TV'de ve OBS'te çizilir; altyazı bu telefondayken soluk ve kapalı.
+    private var widthSection: some View {
+        let applies = model.settings.output.usesPlacement
+        return SettingUnit(title: "Background Width",
+                           hint: applies ? "A full-width band also covers the sides of the English subtitle." : "Applies when subtitles are shown on the TV or in OBS.") {
+            DSTabs(selection: $model.settings.style.backgroundShape,
+                   items: [(SubtitleBackgroundShape.fit, "Fit the Text"), (.band, "Full-Width Band")])
+                .disabled(!applies)
+                .opacity(applies ? 1 : 0.5)
         }
     }
 
@@ -1079,11 +1087,65 @@ private struct TVTile: View {
             SectionTitle("TV")
             tvSection
             RowDivider()
-            NavigationLink(value: Route.tvInstall) {
-                ListRow(symbol: "arrow.down.app", title: "Install the TV app from this phone", detail: model.installedTVApp?.version)
-            }
-            .buttonStyle(.plain)
+            tvAppRow
+            RowDivider()
+            inputSection
         }
+    }
+
+    /// "TV Uygulaması": sürüm, durum ve duruma göre tek düğme (Kur, Güncelle, Yeniden Kur); kurulum ekranı ve mantığı aynı.
+    /// Play Store'dan kurulmuş TV uygulaması TV'deki Play Store'dan güncellenir: düğme yerine ne yapılacağı yazar.
+    @ViewBuilder private var tvAppRow: some View {
+        let state = model.tvAppRowState
+        let fromPlay = model.tvAppUpdate?.fromPlay == true
+        ValueRow(symbol: "arrow.down.app", title: "TV App", value: state == .notInstalled ? nil : model.tvAppVersion, state: rowState(state)) {
+            if !fromPlay {
+                Button(actionTitle(state)) { path.append(state == .updateAvailable && model.tvAppUpdate != nil ? .tvUpdate : .tvInstall) }
+                    .buttonStyle(RowActionStyle())
+            }
+        }
+        if fromPlay, let update = model.tvAppUpdate {
+            Text(verbatim: TVText.updatePlay(update.installed)).dsMuted()
+        }
+    }
+
+    private func rowState(_ state: TVAppRowState) -> VersionRowState {
+        switch state {
+        case .upToDate: .upToDate
+        case .updateAvailable: .updateAvailable
+        case .notInstalled: .notInstalled
+        case .unknown: .unknown
+        }
+    }
+
+    private func actionTitle(_ state: TVAppRowState) -> LocalizedStringKey {
+        switch state {
+        case .updateAvailable: "Update"
+        case .upToDate: "Reinstall"
+        case .notInstalled: "Install"
+        // Sürümü bilinmiyor ama TV uygulaması bağlıysa kuruludur.
+        case .unknown: model.tvAppVersion != nil || model.tvClients > 0 ? "Reinstall" : "Install"
+        }
+    }
+
+    /// Konsolun takılı olduğu TV girişi; değişince TV uygulaması o girişi açar (style.hdmiInput). Her zaman görünür;
+    /// uygulanmıyorsa soluk, nedeni altında.
+    private var inputSection: some View {
+        SettingUnit(title: "TV input (HDMI)", hint: inputHint) {
+            DSTabs(selection: Binding(get: { model.settings.style.hdmiInput }, set: { value in
+                model.settings.style.hdmiInput = value
+                model.sendTestSubtitle()
+            }), items: (1...4).map { (Int?.some($0), LocalizedStringKey("HDMI \($0)")) })
+                .disabled(!model.asksTVInput)
+                .opacity(model.asksTVInput ? 1 : 0.5)
+        }
+    }
+
+    private var inputHint: LocalizedStringKey {
+        if !model.hasTV { return "Available after a TV is paired." }
+        if model.tv?.brand == .androidTV { return "The TV app on Android TV finds the console's input by itself." }
+        if !model.settings.output.showsOnTV { return "Applies when subtitles are shown on the TV." }
+        return "The TV input the console is plugged into; the TV app opens it."
     }
 
     @ViewBuilder private var tvSection: some View {
@@ -1255,18 +1317,19 @@ private struct TVTile: View {
 
 // MARK: - Konsol
 
-/// Cihazlar › "IP Adresi Gir": PS5'in yeni adresi elle yazılır (adres değişip PS5 ağda bulunamazsa; Mac
-/// ConsoleSettingsCard ve Android ile aynı). Kayıt korunur, bağlıysa yeni adresle yeniden bağlanılır.
-private struct ConsoleAddressTile: View {
+/// Konsol kartındaki "PS5'in IP Adresi" satırı: "IP Adresi Gir" ile yeni adres elle yazılır (adres değişip PS5 ağda
+/// bulunamazsa; Mac ConsoleSettingsCard ve Android ile aynı). Kayıt korunur, bağlıysa yeni adresle yeniden bağlanılır.
+private struct ConsoleAddressRow: View {
     @EnvironmentObject private var model: PhoneModel
     @State private var entering = false
     @State private var typed = ""
     @State private var rejected = false
 
     var body: some View {
-        Tile {
-            ListRow(symbol: "network", title: "PS5 and connection", detail: model.console?.host)
-            Button("Enter IP Address") { entering.toggle() }.buttonStyle(DSButtonStyle(kind: .secondary))
+        VStack(alignment: .leading, spacing: Mobile.Space.inline) {
+            ValueRow(symbol: "network", title: "PS5 IP Address", value: model.console?.host) {
+                Button("Enter IP Address") { entering.toggle() }.buttonStyle(RowActionStyle())
+            }
             if entering {
                 DSFieldChrome {
                     TextField("IP address, e.g. 192.168.1.20", text: $typed)

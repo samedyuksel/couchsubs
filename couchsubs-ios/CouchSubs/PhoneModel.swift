@@ -44,6 +44,17 @@ final class PhoneModel: ObservableObject {
     @Published var tvAppMissing = false
     /// TV'deki uygulama telefondaki paketten eski: ana ekranda "TV uygulamasını güncelle".
     @Published private(set) var tvAppUpdate: TVAppUpdate?
+    /// Kayıtlı TV'nin uygulamasının bağlanınca bildirdiği sürüm ve o TV'nin adresi: uygulamayı başka cihaz kurduysa
+    /// `installedTVApp` boş kalır, sürüm yalnız buradan bilinir.
+    @Published private var reportedTVApp: (host: String, version: String)?
+    /// Cihazlar › "TV Uygulaması" satırındaki sürüm (bilinmiyorsa nil).
+    var tvAppVersion: String? {
+        tvAppUpdate?.installed ?? installedTVApp?.version ?? reportedTVApp.flatMap { $0.host == tv?.host ? $0.version : nil }
+    }
+    var tvAppRowState: TVAppRowState {
+        let brand = installedTVApp?.brand ?? tv?.brand
+        return .of(missing: tvAppMissing, updateFound: tvAppUpdate != nil, installed: tvAppVersion, bundled: brand.flatMap(TVPackages.version(for:)))
+    }
     /// LG: TV'deki paket güncel ama açık uygulama kapatıp açtıktan sonra da eski sürümde (beta.89); değer çalışan sürüm.
     /// Ana ekran "TV'de CouchSubs'ı kapatıp yeniden açın" der.
     @Published private(set) var tvAppStaleRunning: String?
@@ -3274,6 +3285,7 @@ final class PhoneModel: ObservableObject {
         }
         // Kayıtlı TV'nin uygulaması bağlandı: TV'de kurulu.
         tvAppMissing = false
+        if !version.isEmpty, let tv { reportedTVApp = (tv.host, version) }
         if lgRunningReported(version) { return }
         let target: (TVBrand, String, UInt16?)
         if let installed = installedTVApp {

@@ -275,7 +275,7 @@ struct AreaTile: View {
                 }
             }
             Toggle(isOn: $model.settings.keepAreaCentered) {
-                Text("Keep centered").font(Mobile.TypeScale.headline)
+                Text("Keep Centered").font(Mobile.TypeScale.headline)
             }
             .tint(Mobile.Palette.accent)
             // "Ortalı kalır" yalnız Ortada tut açıkken yazılır.
