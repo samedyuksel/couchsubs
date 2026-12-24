@@ -14,7 +14,7 @@ import XCTest
 ///
 /// Klasörde README için pencere görüntüleri (1200 × 760 nokta, 2x), `appstore/` altında tam 2880 × 1800 piksel, saydamlığı
 /// olmayan görüntüler (düz zemin üstünde aynı pencere). Çeviri sürdüğü için reklam bandı uygulamanın kendi kuralıyla
-/// gizlidir. Görüntülerde gerçek oyun karesi, kişisel veri ve hata yoktur; sahne uygulamanın kendi çizimi, cümleler özgündür.
+/// gizlidir. Görüntülerde gerçek oyun karesi, kişisel veri ve hata yoktur; sahne uygulamanın kendi çizimi, cümleler özgün, oyun adı uydurmadır.
 @MainActor
 final class StoreScreenshotTests: XCTestCase {
     private static let scale: CGFloat = 2
@@ -47,7 +47,7 @@ final class StoreScreenshotTests: XCTestCase {
 
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
-            ("03-oyun-paketleri", { model.openSettings(.translation, page: .packs) }),
+            ("03-oyun-paketleri", { model.installedPacks = Self.packs; model.openSettings(.translation, page: .packs) }),
             // Ayarlar kurulum sonrası hâliyle (ücretsiz çeviri, anahtar ekleme düğmeleri).
             ("04-ayarlar", { model.settings.translationEngine = .free; model.removeKey(.gemini); model.openSettings(.translation) }),
             ("05-ayarlar-altyazi", { model.openSettings(.subtitles) }),
@@ -91,7 +91,7 @@ final class StoreScreenshotTests: XCTestCase {
 
         // Kurulum: konsol eşleştirme ve altyazının gideceği TV.
         let services = FakeServices()
-        services.consoles = [ConsoleInfo(host: "192.168.1.20", name: "PS5-101", isAwake: true)]
+        services.consoles = [ConsoleInfo(host: "192.168.1.103", name: "PS5-002", isAwake: true)]
         let setup = AppModel(services: services, store: MemoryStore(), defaults: .isolated())
         setup.accountId = Data(repeating: 1, count: 8)
         setup.settings.settingsLayoutNoticeSeen = true
@@ -112,27 +112,31 @@ final class StoreScreenshotTests: XCTestCase {
 
     private static var tvs: [LGTV] {
         let turkish = Bundle.main.preferredLocalizations.first == "tr"
-        return [LGTV(name: turkish ? "Salon TV" : "Living Room TV", host: "192.168.1.30"),
-                LGTV(name: turkish ? "Yatak Odası TV" : "Bedroom TV", host: "192.168.1.31")]
+        return [LGTV(name: turkish ? "Salon TV" : "Living Room TV", host: "192.168.1.50"),
+                LGTV(name: turkish ? "Yatak Odası TV" : "Bedroom TV", host: "192.168.1.51")]
     }
 
-    /// Özgün (hiçbir oyundan alınmamış) örnek konuşma; en yenisi sonda.
-    private static let lines = [
-        ("Eren: Snow by midnight. We should move.", "Eren: Gece yarısına kar var. Yola çıkalım."),
-        ("Maya: Give me a minute, the map is soaked.", "Maya: Bir dakika ver, harita sırılsıklam."),
-        ("Eren: I marked the ferry on the back.", "Eren: Feribotu arkasına işaretledim."),
-        ("Maya: You think of everything, don't you?", "Maya: Sen de her şeyi düşünüyorsun, değil mi?"),
-        ("Eren: Not everything. I forgot the matches.", "Eren: Her şeyi değil. Kibritleri unuttum."),
-        ("Maya: The lighthouse went dark an hour ago.", "Maya: Deniz feneri bir saat önce söndü."),
-        ("Eren: Then we take the old coast road.", "Eren: O zaman eski sahil yolundan gideriz."),
-        ("Maya: Keep your lantern low. Someone's out there.", "Maya: Fenerini kısık tut. Dışarıda biri var."),
-    ]
+    /// Uydurma oyun, konuşanlar ve satırlar Android'in vitrin görüntüleriyle aynı (VitrinScreenshots.kt): deneme modunun
+    /// özgün satırları; en yenisi sonda.
+    private static let game = "North Harbor"
+    private static let lines = [9, 4, 6, 0, 1, 2].enumerated().map { index, line in
+        let speaker = index % 2 == 0 ? "Elias" : "Mara"
+        return ("\(speaker): \(DemoScript.lines[line].english)", "\(speaker): \(DemoScript.lines[line].turkish)")
+    }
+
+    private static func pack(_ id: String, _ title: String, _ entries: Int) -> GamePackLibrary.Info {
+        .init(id: id, title: title, entries: entries, builtIn: true)
+    }
+
+    /// Paketler sayfasının örnek listesi (paketler depoda yok; iPhone ve Android vitriniyle aynı).
+    private static let packs = [pack("gta-6", "Grand Theft Auto VI", 683_718), pack("red-dead-redemption-2", "Red Dead Redemption 2", 195_421),
+                                pack("mafia-the-old-country", "Mafia: The Old Country", 18_064)]
 
     /// Kurulumu bitmiş, çeviri süren uygulama: konsol ve TV bağlı, oyun tanınmış, Canlı Akış dolu, uygulama güncel.
     private func sampleModel() async throws -> AppModel {
         let store = MemoryStore()
         store.save(Data(repeating: 1, count: 8), for: StoreKey.accountId)
-        store.save(RegisteredConsole(host: "192.168.1.20", name: "PS5-101", registKey: Data(repeating: 0x31, count: 16),
+        store.save(RegisteredConsole(host: "192.168.1.103", name: "PS5-002", registKey: Data(repeating: 0x31, count: 16),
                                      morning: Data(repeating: 2, count: 16)), for: StoreKey.console)
         store.save(Self.tvs[0], for: StoreKey.tv)
         store.save("tv-key", for: StoreKey.tvKey)
@@ -140,9 +144,8 @@ final class StoreScreenshotTests: XCTestCase {
         let model = AppModel(services: FakeServices(), store: store, defaults: .isolated())
         // Paketler açılışta arka planda okunur; bitince yerine örnek liste konur (paketler depoda değil).
         try await Task.sleep(for: .seconds(2))
-        model.installedPacks = [("alan-wake-2", "Alan Wake 2", 4_120), ("red-dead-redemption-2", "Red Dead Redemption 2", 38_400),
-                                ("hogwarts-legacy", "Hogwarts Legacy", 8_553), ("ac-valhalla", "Assassin's Creed Valhalla", 25_857)]
-            .map { GamePackLibrary.Info(id: $0.0, title: $0.1, entries: $0.2, builtIn: true) }
+        // Uydurma oyunun paketi yalnız ana ekranda ("Paket Var"); Paketler sayfası gerçek paket adlarını gösterir.
+        model.installedPacks = [Self.pack("north-harbor", Self.game, 212)]
         model.settings.translationEngine = .gemini
         model.settings.settingsLayoutNoticeSeen = true
         model.settings.usageNoticeSeen = true
@@ -150,11 +153,11 @@ final class StoreScreenshotTests: XCTestCase {
         model.isRunning = true
         model.sessionState = .streaming
         model.tvClients = 1
-        model.gameChoice.choose("Alan Wake 2")
+        model.gameChoice.choose(Self.game)
         let now = Date()
         for (index, line) in Self.lines.enumerated() {
             let age = Double(Self.lines.count - 1 - index)
-            model.history.add(source: line.0, translation: line.1, origin: index == 3 ? .engine : .pack, date: now.addingTimeInterval(-9 * age - 2))
+            model.history.add(source: line.0, translation: line.1, origin: index == 2 ? .engine : .pack, date: now.addingTimeInterval(-9 * age - 2))
         }
         model.lastSource = Self.lines.last!.0
         model.lastTranslation = Self.lines.last!.1
