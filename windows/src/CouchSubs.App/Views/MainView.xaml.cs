@@ -162,6 +162,8 @@ public partial class MainView : UserControl
         var free = Page.ActualHeight - inset.Top - inset.Bottom - 2 * gap;
         var fill = (free - Sp.V("m") - Palette.Size["button"]) * 16 / 9;
         var left = Math.Floor(Notices.ActualHeight > 0 ? total * 2 / 3 : Math.Min(Math.Max(total * 2 / 3, fill), total * 0.7));
+        // Sağ sütun en az RightLeast: karolarda "Paket Var · Değiştir", sayılarda "Ortalama Gecikme" kesilmesin.
+        left = Math.Min(left, total - RightLeast);
         // Keep enough room for both the preview controls and two status tiles.
         var stacked = total < 900;
         Grid.SetColumnSpan(LeftColumn, stacked ? 3 : 1);
@@ -175,6 +177,7 @@ public partial class MainView : UserControl
         FitRight();
     }
 
+    private const double RightLeast = 360;
     private bool stacked;
 
     /// <summary>

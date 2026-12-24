@@ -34,7 +34,7 @@ public sealed class HomeTile : Button
     private readonly TextBlock detail = new() { FontSize = 11, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
     /// <summary>Karonun açtığı iş ("Seç", "Değiştir"): ek bilginin yanında amber yazı.</summary>
     private readonly TextBlock link = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, Visibility = Visibility.Collapsed };
-    private readonly DockPanel more = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly WrapPanel more = new();
     /// <summary>Dikkat isteyen karo (Xbox'ta oyun seçilmedi): amber halka (Mac HomeTile highlighted).</summary>
     private bool highlighted;
 
@@ -60,9 +60,10 @@ public sealed class HomeTile : Button
         texts.Children.Add(value);
         link.SetResourceReference(TextBlock.ForegroundProperty, "amberTextBrush");
         more.Margin = Sp.T("0", "line", "0", "0");
-        DockPanel.SetDock(link, Dock.Right);
-        more.Children.Add(link);
+        // Yan yana sığmazsa iş yazısı alt satıra iner (kesilmez).
+        detail.Margin = Sp.T("0", "0", "xs", "0");
         more.Children.Add(detail);
+        more.Children.Add(link);
         texts.Children.Add(more);
         var row = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
@@ -97,7 +98,6 @@ public sealed class HomeTile : Button
         detail.Visibility = string.IsNullOrEmpty(info) ? Visibility.Collapsed : Visibility.Visible;
         link.Text = action ?? "";
         link.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
-        link.Margin = string.IsNullOrEmpty(info) ? new Thickness(0) : Sp.T("xs", "0", "0", "0");
         more.Visibility = string.IsNullOrEmpty(info) && action is null ? Visibility.Collapsed : Visibility.Visible;
         dot.SetResourceReference(Shape.FillProperty, tone switch
         {

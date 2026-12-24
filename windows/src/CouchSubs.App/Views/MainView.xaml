@@ -309,7 +309,7 @@
                             <ColumnDefinition Width="{t:Sp s}" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="{t:Sp s}" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock x:Name="LineCount" Style="{StaticResource HomeStatValue}" />

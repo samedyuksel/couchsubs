@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -42,6 +43,7 @@ public static partial class ScreenRenderer
     private static void RunShowcase(Application app, string folder)
     {
         ThemeManager.Apply(app.Resources, true);
+        UseShowcaseTexts();
         // Çeviri sürerken bant zaten kapalı; hazır (durmuş) ana ekranda da görünmesin.
         AdCatalog.Banners = [];
         var language = Localizer.Current.Language;
@@ -70,6 +72,7 @@ public static partial class ScreenRenderer
         {
             (Width, Height, "1200x760"), (1180, 700, "1180x700"), (1093, 582, "1366x768-125"), (1280, 688, "1920x1080-150"),
         };
+        UseShowcaseTexts();
         var pages = SettingsPages.Take(6).ToArray();
         foreach (var dark in new[] { true, false })
         {
@@ -88,7 +91,19 @@ public static partial class ScreenRenderer
         }
         ThemeManager.Apply(app.Resources, true);
         foreach (var (page, title) in pages)
-            Save(() => Detach(Shell(Showcase(running: false, free: true), ShellTab.Settings, page)), Width, 2400, Path.Combine(folder, $"tam-ayarlar-{title}.png"));
+            Save(() => Detach(Shell(Showcase(running: false, free: true), ShellTab.Settings, page)), Width, 3400, Path.Combine(folder, $"tam-ayarlar-{title}.png"));
+        Save(() => Home(Troubled()), Width, 1500, Path.Combine(folder, "tam-ana-dikkat.png"), settleMs: 1200);
+        foreach (var step in new[] { OnboardingStep.Console, OnboardingStep.BetterTranslation })
+            Save(() => new OnboardingView(ShowcaseSetup(step)), Width, 1300, Path.Combine(folder, $"tam-kurulum-{step}.png"));
+    }
+
+    /// <summary>Sayı biçimi arayüz diliyle aynı (4.120), sürüm "dev" değil, Görünüm önizlemesinde özgün cümleler.</summary>
+    private static void UseShowcaseTexts()
+    {
+        var turkish = Localizer.Current.Language == "tr";
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = new CultureInfo(turkish ? "tr-TR" : "en-US");
+        SettingsView.PreviewVersion = AppVersion.Development;
+        AppearanceEditor.PreviewSample = [.. ShowcaseLines.TakeLast(3).Select(line => line.Translation.Split(": ", 2)).Select(parts => (parts[0], parts[1]))];
     }
 
     /// <summary>Ana ekran penceresi: bu oturum bir dakikadan uzun süredir açık, örnek kareler saniyede on kez sayılır.</summary>

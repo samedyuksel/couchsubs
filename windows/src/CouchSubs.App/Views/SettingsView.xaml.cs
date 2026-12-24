@@ -702,10 +702,10 @@ public partial class SettingsView : UserControl
     private void ShowStyleTitle()
     {
         // Görüntü modu yalnız Android TV uygulamasında var (Gelişmiş).
-        DisplayModePanel.Visibility = controller.ShowsOnTv && controller.Tv?.Brand == TvBrand.AndroidTv
+        DisplayModeCard.Visibility = controller.ShowsOnTv && controller.Tv?.Brand == TvBrand.AndroidTv
             ? Visibility.Visible : Visibility.Collapsed;
         // Katmanda TV resmi büyütüyor mu: uygulama içi seçiliyse resim büyütülmez, sorulmaz.
-        OverlayZoomPanel.Visibility = DisplayModePanel.Visibility == Visibility.Visible
+        OverlayZoomPanel.Visibility = DisplayModeCard.Visibility == Visibility.Visible
             && controller.Settings.Style.DisplayMode != TvDisplayMode.InAppOnly ? Visibility.Visible : Visibility.Collapsed;
         // Türkçenin yeri TV ve OBS içindir; bilgisayar ekranında "ekrandaki konum ayarı işlemiyor" sanılıyordu (Genzo,
         // 2026-11-13). Bilgisayar ekranındaki pencere Altyazı Penceresi kartında taşınır.
@@ -716,6 +716,9 @@ public partial class SettingsView : UserControl
         SubtitleWindowCard.Visibility = controller.ShowsOnComputer ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>Yalnız ekran görüntüsü aracı: sürüm verilmeden derlenen uygulamada "dev" yerine yazılan sürüm.</summary>
+    internal static string? PreviewVersion { get; set; }
+
     /// <summary>
     /// Sol menünün altındaki "Uygulama Sürümü": yeşil onayla "Güncel" ya da amber "Güncelleme Var" ve "Güncelle". Durum yalnız
     /// açılıştaki güncelleme denetiminden gelir; denetlenemediyse yalnız sürüm yazar.
@@ -723,18 +726,20 @@ public partial class SettingsView : UserControl
     private void ShowAppVersion()
     {
         var text = Localizer.Current;
-        VersionValue.Text = AppVersion.Short(AppVersion.Current(typeof(SettingsView).Assembly));
+        VersionValue.Text = PreviewVersion ?? AppVersion.Short(AppVersion.Current(typeof(SettingsView).Assembly));
         var state = controller.AppVersionState;
         var available = state == VersionState.UpdateAvailable;
+        // Dar menüde ad ve durum yazısı sığmaz; ikisi de ipucunda okunur, hapta yalnız simge kalır.
+        var words = state == VersionState.Unknown ? "" : text[available ? "Update Available" : "Up to Date"];
         VersionStatus.Visibility = state == VersionState.Unknown ? Visibility.Collapsed : Visibility.Visible;
-        VersionGlyph.Text = available ? "\uE896" : "\uE73E";
-        VersionGlyph.SetResourceReference(TextBlock.ForegroundProperty, available ? "amberTextBrush" : "successBrush");
-        VersionStatusText.Text = state == VersionState.Unknown ? "" : text[available ? "Update Available" : "Up to Date"];
-        // Dar menüde ad ve durum yazısı sığmaz; ikisi de ipucunda okunur.
-        VersionTitle.Visibility = VersionStatusText.Visibility = compactNav ? Visibility.Collapsed : Visibility.Visible;
+        VersionStatus.Glyph = available ? "\uE896" : "\uE73E";
+        VersionStatus.Tone = available ? Controls.ChipTone.Amber : Controls.ChipTone.Ok;
+        VersionStatus.Text = compactNav ? null : words;
+        System.Windows.Automation.AutomationProperties.SetName(VersionStatus, words);
+        VersionTitle.Visibility = compactNav ? Visibility.Collapsed : Visibility.Visible;
         VersionUpdate.Visibility = available && !compactNav ? Visibility.Visible : Visibility.Collapsed;
         VersionUpdate.IsEnabled = !controller.Updating;
-        VersionRow.ToolTip = compactNav ? string.Join(" · ", new[] { text["App Version"], VersionStatusText.Text }.Where(part => part.Length > 0)) : null;
+        VersionCard.ToolTip = compactNav ? string.Join(" · ", new[] { text["App Version"], words }.Where(part => part.Length > 0)) : null;
     }
 
     /// <summary>
@@ -1746,7 +1751,7 @@ public partial class SettingsView : UserControl
         compactNav = compact;
         if (compact) NavColumn.Width = 30 + 4 * Sp.V("s") + 2;
         else NavColumn.SetResourceReference(WidthProperty, "size.settingsNav");
-        VersionRow.Margin = compact ? Sp.T("0", "m", "0", "0") : Sp.T("s", "m", "s", "0");
+        VersionCard.Padding = compact ? Sp.T("0", "s", "0", "s") : Sp.T("m");
         VersionValue.HorizontalAlignment = VersionStatus.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         ShowAppVersion();
         foreach (var item in Nav.Children.OfType<Controls.NavItem>())

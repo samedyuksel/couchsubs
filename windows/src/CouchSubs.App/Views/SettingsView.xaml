@@ -51,16 +51,15 @@
         </Grid>
         <!-- Uygulama sürümü: durum yalnız açılıştaki güncelleme denetiminin sonucudur (AppController.AppVersionState); dar menüde
              yalnız sürüm ve durum simgesi. -->
-        <StackPanel x:Name="VersionRow" Margin="{t:Sp 's,m,s,0'}">
-            <TextBlock x:Name="VersionTitle" Text="{t:T 'App Version'}" Style="{StaticResource HintText}" />
-            <TextBlock x:Name="VersionValue" Style="{StaticResource UnitTitleText}" Margin="{t:Sp '0,line,0,0'}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-            <StackPanel x:Name="VersionStatus" Orientation="Horizontal" Margin="{t:Sp '0,xxs,0,0'}" Visibility="Collapsed">
-                <TextBlock x:Name="VersionGlyph" Style="{StaticResource GlyphText}" FontSize="14" VerticalAlignment="Center" />
-                <TextBlock x:Name="VersionStatusText" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="{t:Sp 'xxs,0,0,0'}" />
+        <Border x:Name="VersionCard" Style="{StaticResource CardBorder}" Margin="{t:Sp '0,m,0,0'}" Padding="{t:Sp 'm'}">
+            <StackPanel>
+                <TextBlock x:Name="VersionTitle" Text="{t:T 'App Version'}" Style="{StaticResource CaptionText}" Foreground="{DynamicResource mutedBrush}" />
+                <TextBlock x:Name="VersionValue" Style="{StaticResource UnitTitleText}" Margin="{t:Sp '0,xxs,0,0'}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <c:Chip x:Name="VersionStatus" Margin="{t:Sp '0,s,0,0'}" Visibility="Collapsed" />
+                <Button x:Name="VersionUpdate" Content="{t:T 'Update'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left"
+                        Margin="{t:Sp '0,s,0,0'}" Visibility="Collapsed" Click="OnUpdateApp" />
             </StackPanel>
-            <Button x:Name="VersionUpdate" Content="{t:T 'Update'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left"
-                    Margin="{t:Sp '0,xs,0,0'}" Visibility="Collapsed" Click="OnUpdateApp" />
-        </StackPanel>
+        </Border>
         </StackPanel>
         </Border>
         </ScrollViewer>
@@ -928,11 +927,11 @@
                                              Checked="OnXboxLegacyFrameRate" Unchecked="OnXboxLegacyFrameRate" Divider="False" />
                             </c:SpacedStack>
                         </c:Card>
-                        <!-- Altyazı ve TV: Android TV görüntü modu, geçiş animasyonları, erişim anahtarı. -->
-                        <c:Card Title="{t:T 'Subtitles'}">
+                        <!-- TV: Android TV görüntü modu (yalnız Android TV eşliyken; ShowStyleTitle). -->
+                        <c:Card x:Name="DisplayModeCard" Title="TV" Visibility="Collapsed">
                             <c:SpacedStack>
                                 <!-- Yalnız Android TV: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor. -->
-                                <c:Unit x:Name="DisplayModePanel" Title="{t:T 'Picture mode'}" Visibility="Collapsed"
+                                <c:Unit Title="{t:T 'Picture mode'}"
                                         Hint="{t:T 'Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen.'}">
                                     <ComboBox x:Name="DisplayMode" AutomationProperties.Name="{t:T 'Picture mode'}" SelectionChanged="OnDisplayMode">
                                         <ComboBoxItem Content="{t:T 'Automatic (recommended)'}" Tag="Auto" />
@@ -953,6 +952,11 @@
                                                 Margin="{t:Sp '0,s,0,0'}" Click="OnZoomTest" />
                                     </StackPanel>
                                 </c:Unit>
+                            </c:SpacedStack>
+                        </c:Card>
+                        <!-- Uygulama: geçiş animasyonları, erişim anahtarı. -->
+                        <c:Card Title="{t:T 'App'}">
+                            <c:SpacedStack>
                                 <c:SwitchRow x:Name="TransitionAnimations" Content="{t:T 'Transition Animations'}" Description="{t:T 'When off, only a short fade is used.'}"
                                              Checked="OnTransitionAnimations" Unchecked="OnTransitionAnimations" />
                                 <c:Unit Hint="{t:T 'Makes new OBS and second-screen addresses; the old addresses stop working.'}">
