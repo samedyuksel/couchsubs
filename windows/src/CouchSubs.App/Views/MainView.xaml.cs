@@ -32,6 +32,8 @@ public partial class MainView : UserControl
     private readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromSeconds(1) };
     /// <summary>Canlı akış ve durum karoları yalnız bu oturumun satırlarını sayar (önceki oturumlar Geçmiş'te).</summary>
     private DateTime? sessionStartedAt;
+    /// <summary>Yalnız ekran görüntüsü aracı: örnek oturumun başlangıcı.</summary>
+    internal static DateTime? PreviewStartedAt { get; set; }
     /// <summary>Canlı akışta en çok bu kadar satır durur.</summary>
     private const int FeedLineCount = 20;
     private int framesThisSecond;
@@ -73,7 +75,7 @@ public partial class MainView : UserControl
             connectionWatch.Stop();
             tick.Stop();
         };
-        if (controller.IsRunning) sessionStartedAt = DateTime.UtcNow;
+        if (controller.IsRunning) sessionStartedAt = PreviewStartedAt ?? DateTime.UtcNow;
         ShowCrash();
         Refresh();
         ShowChips();

@@ -184,6 +184,25 @@ public sealed partial class SubtitleOverlayWindow : Window
         };
     }
 
+    /// <summary>
+    /// Yalnız ekran görüntüsü aracı: pencere açılmadan, verilen boydaki ekranda bu pencerenin aynı kutuyla çizdiği satır,
+    /// varsayılan yerinde (altta ortada, %70 genişlik).
+    /// </summary>
+    internal static FrameworkElement ForRender(AppController controller, string line, double screenWidth, double screenHeight)
+    {
+        var window = new SubtitleOverlayWindow(controller);
+        window.UseScreen(new ScreenArea(0, 0, screenWidth, screenHeight));
+        window.Width = screenWidth * 0.7;
+        window.linesPanel.Children.Add(window.MakeBox(new SubtitleStack.Line(0, line, SubtitleStack.Role.Current, false, false)));
+        var content = (FrameworkElement)window.Content;
+        window.Content = null;
+        content.Width = window.Width;
+        content.VerticalAlignment = VerticalAlignment.Bottom;
+        content.Margin = new Thickness(0, 0, 0, screenHeight * 0.06);
+        window.Detach();
+        return content;
+    }
+
     public void Detach()
     {
         controller.OverlayEvent -= OnEvent;
