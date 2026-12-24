@@ -951,7 +951,7 @@ final class PhoneModel: ObservableObject {
     func applyShowcase() {
         guard Showcase.on else { return }
         settings.translationEngine = .gemini
-        reportedTVApp = tv.flatMap { tv in Showcase.tvAppVersion.map { (tv.host, $0) } }
+        reportedTVApp = tv.flatMap { tv in Showcase.tvAppVersion.map { (host: tv.host, version: $0) } }
         if Showcase.connecting {
             isRunning = true
             runningSince = Date()

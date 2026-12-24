@@ -72,7 +72,7 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
 - **Kendi ürünlerimizin tanıtımı:** uygulama ana ekranda, boştayken, en çok günde bir kez Enmera'nın kendi ürünlerini
   tanıtan bir görsel gösterebilir. Görsel ve ayarı couchsubs.enmeraapps.com'dan hesap ya da kimlik bilgisi
   gönderilmeden indirilir; ne zaman gösterildiği yalnız telefonda tutulur, tıklama ya da gösterim hiçbir yere bildirilmez.
-- **Kullanım istatistikleri (Profil › Kullanım verisi'nden kapatılabilir):** uygulamanın nasıl kullanıldığı Google
+- **Kullanım istatistikleri (Ayarlar › Uygulama › Kullanım Verisi'nden kapatılabilir):** uygulamanın nasıl kullanıldığı Google
   Firebase Analytics ve Meta App Events ile, kimliğinize bağlanmadan ölçülür; çökmeler Firebase Crashlytics ile
   bildirilir. Giden: çevirinin başlaması ve süresi, altyazının nerede gösterildiği (TV ya da telefon), bağlanan TV'nin
   markası, hazır paketten gelen satır sayısı, güncellenen paket sayısı, açılan ekranlar; ayrıca bu hizmetlerin
@@ -85,8 +85,10 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
 - **Çeviri anahtarları** (Gemini, DeepL ve benzeri) yalnız telefonda, Anahtar Zinciri'nde kalır. Okunan İngilizce
   metin yalnız siz bu hizmetlerden birini açarsanız ona gönderilir.
 - **Ortak havuza** yalnız hiçbir oyun paketinde bulunmayan, okunan İngilizce oyun satırları gider (yukarıda anlatıldığı
-  gibi). Ayarlar › Oyun Paketleri'ndeki "Okunan İngilizce Altyazıları Ortak Havuza Gönder" ile kapatılır.
+  gibi). Ayarlar › Uygulama'daki "Okunan İngilizce Altyazıları Ortak Havuza Gönder" ile kapatılır.
 - Oyun paketleri paket sunucusundan hesap ya da kimlik bilgisi gönderilmeden indirilir.
+- **Sürüm denetimi:** Ayarlar açılınca, en çok günde bir kez, App Store'daki son sürüm Apple'dan (`itunes.apple.com`)
+  sorulur. Giden yalnız uygulamanın kimliğidir (`com.couchsubs.ios`).
 
 **Android telefon uygulaması**
 
@@ -188,7 +190,7 @@ idle and at most once a day, the app may show an image promoting Enmera's own pr
 downloaded from couchsubs.enmeraapps.com without any account or identifying data, when it was shown is kept only on the
 phone, and views or taps are not reported anywhere. The app never asks for tracking permission (App
 Tracking Transparency) and does not collect the advertising identifier (IDFA); data is not combined with other
-companies' data. Usage statistics (can be turned off in Profile › Usage data) are measured with Google Firebase Analytics
+companies' data. Usage statistics (can be turned off in Settings › App › Usage Data) are measured with Google Firebase Analytics
 and Meta App Events without being linked to you, and crashes are reported with Firebase Crashlytics. What is sent: when
 translation starts and how long it ran, where subtitles are shown (TV or phone), the brand of the connected TV, how many
 lines came from a ready-made pack, how many packs were updated, which screens were opened, plus these services' random
@@ -197,8 +199,10 @@ names (without details) and app launches. No subtitle text, picture, PSN account
 Network sign-in happens on Sony's own page; your password is never seen or kept by the app. Only the numeric account ID
 and the PS5 and TV pairing keys are stored, in the phone's Keychain. Translation keys (Gemini, DeepL and similar) stay on
 the phone, in the Keychain; English text is sent to such a service only if you turn it on. Only English game lines that
-are not in any game pack go to the shared pool (as described above); turn it off with "Contribute to the shared pool"
-in Profile. Game packs are downloaded from the pack server without sending any account or identifying data.
+are not in any game pack go to the shared pool (as described above); turn it off with "Send the English Subtitles Read to
+the Shared Pool" in Settings › App. Game packs are downloaded from the pack server without sending any account or
+identifying data. When Settings opens, at most once a day, the app asks Apple (`itunes.apple.com`) for the latest App Store
+version; only the app's identifier (`com.couchsubs.ios`) is sent.
 
 **Android phone app:** no third-party ads, no account. There is no ad network or ad SDK and the Android advertising ID
 is not collected; the app does not hold the related permissions. Like the iPhone app, it may show an image promoting

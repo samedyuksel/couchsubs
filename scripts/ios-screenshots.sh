@@ -8,7 +8,7 @@
 #   (SLICES=iphonesimulator ./scripts/build-chiaki-ios.sh).
 # Kullanım: scripts/ios-screenshots.sh [çıktı klasörü]
 # Çıktı: <klasör>/{iphone,ipad}/NN-ad-{tr,en}.png (iPhone 1179x2556, altyazı ekranı 2556x1179; iPad 2064x2752)
-# Ayarlar: DEVICES="iphone ipad", LANGS="tr en", VERSION=<uygulamada görünen sürüm>, DERIVED=<derleme klasörü>,
+# Ayarlar: DEVICES="iphone ipad", LANGS="tr en" (ya da SCREENSHOT_LANG=tr|en|all; screenshots.yml), VERSION=<uygulamada görünen sürüm>, DERIVED=<derleme klasörü>,
 #   APP=<hazır CouchSubs.app; derleme atlanır>, WAIT=<ekran başına saniye>,
 #   CHECK=1: mağazaya girmeyen ayar sayfaları da çekilir (yerleşim denetimi, "kontrol-" önekiyle),
 #   CONTENT_SIZE=accessibility-large gibi: büyük yazıyla (dosya adına eklenir).
@@ -19,6 +19,9 @@ DERIVED=${DERIVED:-$ROOT/build/ios-screenshots-dd}
 VERSION=${VERSION:-1.0.33}
 WAIT=${WAIT:-9}
 CONTENT_SIZE=${CONTENT_SIZE:-}
+if [[ -z "${LANGS:-}" ]]; then
+  [[ ${SCREENSHOT_LANG:-all} == all ]] && LANGS="tr en" || LANGS=$SCREENSHOT_LANG
+fi
 BUNDLE=com.couchsubs.ios
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 mkdir -p "$OUT"
@@ -94,7 +97,7 @@ print(max(r, key=lambda x: [int(p) for p in x["version"].split(".")])["identifie
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState discharging --batteryLevel 100
   xcrun simctl install "$UDID" "$APP"
   mkdir -p "$OUT/$device"
-  for lang in ${=LANGS:-tr en}; do
+  for lang in ${=LANGS}; do
     [[ $lang == tr ]] && locale=tr_TR || locale=en_US
     for shot in $SHOTS; do
       name=${shot%%|*}; rest=${shot#*|}; mode=${rest%%|*}

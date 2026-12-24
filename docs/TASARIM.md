@@ -190,6 +190,13 @@ sağ üstte `›`), paket karosu (başlık ve not tek satır, sağda yalnız `�
 altında iki satırlı bilgi karosu: "Çeviri" (motor, `›`, çeviri ayarlarını açar) ve "Son oturum" (süre, `›`, geçmişi
 açar). Süreler ve sayaçlar tablo rakamlıdır; bir saati geçen süre "1 sa 12 dk" ya da "1:12:10" yazılır.
 
+**Telefon çeviri ekranı** (iPhone ve Android aynı): üstte TV ve bağlantı uyarıları, sonra "Bağlantı kopmasın diye" (başlık +
+üç numaralı madde), oynanan oyun, "Şimdi" ve önceki satırlar. Sabit alt bölümde tek satır küçük düğme (simge üstte, ad altta):
+Altyazı Ekranı, TV'de Dene, Ekranı Çevir, Ekranı Karart; altında ana düğme. Bu ikisi birlikte ekranın yaklaşık %15'ini
+geçmez, bu yüzden düğme satırında yazı büyümesi sınırlıdır. Bağlantı gecikince "Yeniden bağlan"ın yanında "Günlüğü Gönder" durur.
+Ayarlar › Uygulama'da "Ekran ve Arka Plan" kartı: çeviri başlayınca karart, arka planda sürdür, Android'de ekranı açık tut;
+"Bildirimler" kartında yalnız bildirimler.
+
 **Ayarlar** (30 Kas 2026 sadeleştirmesi; dört platformda aynı ad ve sıra, `SettingsGroup`): beş bölüm — **Çeviri**
 (Çeviri motoru: Ücretsiz · Gemini · DeepL · Diğer [OpenAI, Claude, Yerel model], anahtar ve model alanları seçilen motora
 göre; Hız: Hızlı · Dengeli · Doğru, bekleme süreleri elle değiştirilmişse "Özel (eski ayarınız)"; Oyunun dili, altında
