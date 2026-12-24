@@ -225,7 +225,8 @@ struct HomeScreen: View {
                     // Perde kapak yığını: oyun enerjisi kapaklarda.
                     PerdeCoverStack(titles: coverTitles)
                     VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                        Text("Instant subtitles with ready packs").font(Mobile.TypeScale.headline).lineLimit(1)
+                        Text("Instant subtitles with ready packs").font(Mobile.TypeScale.headline)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Text(model.installedPacks.isEmpty ? String(localized: "GTA 6, GTA V, Red Dead Redemption 2, Mafia and more")
                              : PacksScreen.summary(model.installedPacks))
                             .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
@@ -323,10 +324,11 @@ struct RunningScreen: View {
                     // bağlantı baştan kurulur (ReconnectOffer; Android ile aynı). Yanında günlüğü gönderme.
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         if model.offersReconnect(now: context.date) {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: Mobile.Space.gap) { reconnectButtons }
-                                ButtonStack { reconnectButtons }
+                            HStack(spacing: Mobile.Space.inline) {
+                                Button { model.reconnect() } label: { Label("Reconnect", systemImage: "arrow.clockwise") }
+                                Button { sendingLog = true } label: { Label("Send Log", systemImage: "paperplane") }
                             }
+                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
                         }
                     }
                 }
@@ -475,13 +477,6 @@ struct RunningScreen: View {
     }
 
     private var scale: Double { Double(model.settings.style.fontSize) / Double(SubtitleStyle().fontSize) }
-
-    @ViewBuilder private var reconnectButtons: some View {
-        Button { model.reconnect() } label: { Label("Reconnect", systemImage: "arrow.clockwise") }
-            .buttonStyle(DSButtonStyle(kind: .secondary))
-        Button { sendingLog = true } label: { Label("Send Log", systemImage: "paperplane") }
-            .buttonStyle(DSButtonStyle(kind: .secondary))
-    }
 
     private var engineName: String {
         model.settings.translationEngine == .free ? String(localized: "Free") : model.settings.translationEngine.displayName

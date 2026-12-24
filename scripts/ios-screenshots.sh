@@ -66,39 +66,71 @@ if [[ -n "${CHECK:-}" ]]; then
   )
 fi
 
-# Mağazanın istediği piksel boyunu veren cihaz türleri (Xcode'un listesinde ilk bulunan).
-device_type() {
-  xcrun simctl list devicetypes -j | python3 -c '
+# En yeni iOS simülatörü ve onda mağazanın istediği piksel boyunu veren cihaz türü: "<runtime> <tür>". iPhone 15 önce gelir:
+# Apple Intelligence'ı olmadığından sistem ilk açılışta onun bildirimini göstermez.
+simulator() {
+  xcrun simctl list runtimes devicetypes -j | python3 -c '
 import json, sys
-types = {d["name"]: d["identifier"] for d in json.load(sys.stdin)["devicetypes"]}
-wanted = {"iphone": ["iPhone 16", "iPhone 15", "iPhone 15 Pro", "iPhone 14 Pro"],
+data = json.load(sys.stdin)
+runtimes = [r for r in data["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
+if not runtimes: sys.exit("HATA: iOS simülatörü kurulu değil")
+runtime = max(runtimes, key=lambda r: [int(p) for p in r["version"].split(".")])
+types = {d["name"]: d["identifier"] for d in runtime.get("supportedDeviceTypes") or data["devicetypes"]}
+wanted = {"iphone": ["iPhone 15", "iPhone 16", "iPhone 15 Pro", "iPhone 14 Pro"],
           "ipad": ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)"]}[sys.argv[1]]
-print(next((v for w in wanted for n, v in types.items() if n == w), ""))' "$1"
+found = next((types[w] for w in wanted if w in types), None)
+if not found: sys.exit("HATA: %s için simülatör türü yok" % sys.argv[1])
+print(runtime["identifier"], found)' "$1"
 }
 
-UDID=""
-cleanup() { if [[ -n "$UDID" ]]; then xcrun simctl shutdown "$UDID" 2>/dev/null || true; xcrun simctl delete "$UDID" 2>/dev/null || true; UDID=""; fi }
-trap cleanup EXIT
-
-for device in ${=DEVICES:-iphone ipad}; do
-  type=$(device_type "$device")
-  [[ -n "$type" ]] || { echo "HATA: $device için simülatör türü yok" >&2; exit 1; }
-  runtime=$(xcrun simctl list runtimes -j | python3 -c '
-import json, sys
-r = [x for x in json.load(sys.stdin)["runtimes"] if x.get("platform") == "iOS" and x.get("isAvailable")]
-print(max(r, key=lambda x: [int(p) for p in x["version"].split(".")])["identifier"] if r else "")')
-  [[ -n "$runtime" ]] || { echo "HATA: iOS simülatörü kurulu değil" >&2; exit 1; }
-  UDID=$(xcrun simctl create "CouchSubs görüntü $device" "$type" "$runtime")
+# Simülatörü açar: koyu tema, 9.41, dolu pil (durum çubuğu ayarı her açılışta yeniden yazılır).
+boot() {
   xcrun simctl boot "$UDID"
   xcrun simctl bootstatus "$UDID" -b >/dev/null
   xcrun simctl ui "$UDID" appearance dark
   if [[ -n "$CONTENT_SIZE" ]]; then xcrun simctl ui "$UDID" content_size "$CONTENT_SIZE"; fi
   xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState discharging --batteryLevel 100
+}
+
+# Görüntünün üst orta parçası (sistem bildirimi buraya iner); iki çekim karşılaştırılır.
+top_part() {
+  local width=$(sips -g pixelWidth "$1" | awk '/pixelWidth/{print $2}')
+  sips -s format bmp --cropOffset 150 $((width * 3 / 10)) -c 240 $((width / 4)) "$1" --out "$2" >/dev/null
+}
+
+# Ekranı çeker; üstüne sistem bildirimi binmişse (ardışık iki çekimin üst parçası farklıysa) geçmesini bekleyip yeniden çeker.
+capture() {
+  local try
+  xcrun simctl io "$UDID" screenshot --type=png "$1" >/dev/null 2>&1
+  top_part "$1" "$TEMP/once.bmp"
+  for try in 1 2 3; do
+    sleep 6
+    xcrun simctl io "$UDID" screenshot --type=png "$1" >/dev/null 2>&1
+    top_part "$1" "$TEMP/sonra.bmp"
+    if cmp -s "$TEMP/once.bmp" "$TEMP/sonra.bmp"; then return 0; fi
+    mv "$TEMP/sonra.bmp" "$TEMP/once.bmp"
+  done
+}
+
+TEMP=$(mktemp -d)
+UDID=""
+cleanup() { if [[ -n "$UDID" ]]; then xcrun simctl shutdown "$UDID" 2>/dev/null || true; xcrun simctl delete "$UDID" 2>/dev/null || true; UDID=""; fi }
+trap 'cleanup; rm -rf "$TEMP"' EXIT
+
+for device in ${=DEVICES:-iphone ipad}; do
+  found=$(simulator "$device")
+  UDID=$(xcrun simctl create "CouchSubs görüntü $device" "${found#* }" "${found% *}")
+  boot
   xcrun simctl install "$UDID" "$APP"
   mkdir -p "$OUT/$device"
   for lang in ${=LANGS}; do
     [[ $lang == tr ]] && locale=tr_TR || locale=en_US
+    # iPad durum çubuğundaki tarih sistemin dilindedir: simülatörün dili de değişir, yeniden açılınca geçerli olur.
+    xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array "$lang"
+    xcrun simctl spawn "$UDID" defaults write -g AppleLocale "$locale"
+    xcrun simctl shutdown "$UDID"
+    boot
     for shot in $SHOTS; do
       name=${shot%%|*}; rest=${shot#*|}; mode=${rest%%|*}
       extra=()
@@ -107,7 +139,7 @@ print(max(r, key=lambda x: [int(p) for p in x["version"].split(".")])["identifie
       env SIMCTL_CHILD_COUCHSUBS_SHOWCASE=$mode $extra xcrun simctl launch --terminate-running-process "$UDID" $BUNDLE \
         -AppleLanguages "($lang)" -AppleLocale $locale -welcomeSeen YES -coachTourDone YES -lastSessionSeconds 6120 >/dev/null
       sleep $WAIT
-      xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null 2>&1
+      capture "$file"
       # iPhone'da altyazı ekranı yataydır; görüntü cihazın dik karesinde gelir.
       if [[ $device == iphone && $name == *altyazi-ekrani ]]; then
         width=$(sips -g pixelWidth "$file" | awk '/pixelWidth/{print $2}')

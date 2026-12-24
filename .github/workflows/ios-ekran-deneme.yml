@@ -1,5 +1,5 @@
 # GEÇİCİ: scripts/ios-screenshots.sh denemesi (dal feat/duzen-iphone). Birleştirmeden önce silinir; kalıcı iş akışı screenshots.yml.
-# deneme 2
+# deneme 3
 name: ios-ekran-deneme
 on:
   push:
@@ -50,8 +50,9 @@ jobs:
         env:
           DERIVED: ${{ runner.temp }}/dd-ios
         run: |
-          CHECK=1 ./scripts/ios-screenshots.sh "$RUNNER_TEMP/ekran"
+          CHECK=1 DEVICES=iphone ./scripts/ios-screenshots.sh "$RUNNER_TEMP/ekran"
           export APP="$DERIVED/Build/Products/Debug-iphonesimulator/CouchSubs.app"
+          DEVICES=ipad ./scripts/ios-screenshots.sh "$RUNNER_TEMP/ekran"
           LANGS=tr DEVICES=iphone CONTENT_SIZE=accessibility-large CHECK=1 ./scripts/ios-screenshots.sh "$RUNNER_TEMP/ekran-buyuk"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

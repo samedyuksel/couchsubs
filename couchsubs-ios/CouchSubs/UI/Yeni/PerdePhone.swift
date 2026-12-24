@@ -206,7 +206,7 @@ struct PerdeAccountTile: View {
             VStack(alignment: .leading, spacing: DS.space("line")) {
                 Text(verbatim: title).font(.dsBodyStrong).foregroundStyle(Color.dsText).lineLimit(1).minimumScaleFactor(0.8)
                 if let detail {
-                    Text(verbatim: detail).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: detail).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)
                 }
                 if let call {
                     Label(call, systemImage: "plus").font(.dsCaption.weight(.semibold)).foregroundStyle(Color.dsAmberText).lineLimit(1)
@@ -214,7 +214,7 @@ struct PerdeAccountTile: View {
             }
         }
         .padding(DS.space("m"))
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .dsElevation(on ? .raised : .card, in: shape)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
@@ -279,6 +279,8 @@ struct PerdeAccountCards: View {
                                  call: paired ? nil : model.isXbox ? "Choose your Xbox" : "Pair the PS5")
             }
         }
+        // İki kart eşit boyda (durum hapı birinde alta inse de).
+        .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(DSFocusPlainStyle())
     }
 }

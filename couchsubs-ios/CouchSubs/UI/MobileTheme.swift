@@ -243,12 +243,14 @@ enum TileEmphasis { case none, selected, warning, danger }
 struct Tile<Content: View>: View {
     var emphasis: TileEmphasis = .none
     var spacing: CGFloat = Mobile.Space.inline
+    /// Yan yana karolar eşit boyda: satırın yüksekliğini doldurur (`BentoGrid`).
+    var fills = false
     @ViewBuilder var content: Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Mobile.Radius.tile, style: .continuous)
         VStack(alignment: .leading, spacing: spacing) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
             // Satır listesi kartı (aralık 0, satırlar ayraçlı ve en az 52): satırın kendi yüksekliği boşluğu verir, üst ve
             // altta yalnız küçük pay kalır.
             .padding(.horizontal, Mobile.Space.tile)
@@ -354,7 +356,7 @@ struct StatTile: View {
     var statusOK = true
 
     var body: some View {
-        Tile(spacing: Mobile.Space.gap) {
+        Tile(spacing: Mobile.Space.gap, fills: true) {
             HStack(spacing: Mobile.Space.inline) {
                 DSIconSquare(symbol: symbol, tone: iconTone, size: 26)
                 Text(label).font(Font.dsLabel).foregroundStyle(Mobile.Palette.secondary).lineLimit(1)
@@ -422,18 +424,34 @@ struct InfoTile: View {
     var option = false
 
     var body: some View {
-        Tile(emphasis: emphasis) {
-            HStack(spacing: Mobile.Space.inline) {
-                MobileTileIcon(symbol: symbol, tint: chevron || option ? .accent : .neutral)
-                Text(title).font(Mobile.TypeScale.cardTitle).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if chevron { RowChevron() }
-                if option { DSRadio(on: emphasis == .selected) }
+        Tile(emphasis: emphasis, fills: true) {
+            // Yarım genişlikteki kartta başlık simgeyle işaretin arasına sığmazsa altlarına iner ("Bu telefond/a" bölünüyordu).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Mobile.Space.inline) {
+                    icon
+                    Text(title).font(Mobile.TypeScale.cardTitle).lineLimit(1)
+                    Spacer(minLength: 0)
+                    mark
+                }
+                VStack(alignment: .leading, spacing: Mobile.Space.inline) {
+                    HStack {
+                        icon
+                        Spacer(minLength: 0)
+                        mark
+                    }
+                    Text(title).font(Mobile.TypeScale.cardTitle).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(caption).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
+    }
+
+    private var icon: some View { MobileTileIcon(symbol: symbol, tint: chevron || option ? .accent : .neutral) }
+
+    @ViewBuilder private var mark: some View {
+        if chevron { RowChevron() }
+        if option { DSRadio(on: emphasis == .selected) }
     }
 }
 
@@ -446,6 +464,8 @@ struct MobileTileIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(.subheadline, weight: .semibold))
+            // Kutusu sabit: büyük yazıda simge yanındaki ada taşmasın.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .foregroundStyle(color)
             .frame(width: 20, height: 20)
             .accessibilityHidden(true)
@@ -582,6 +602,7 @@ struct ListRow<Trailing: View>: View {
             Spacer(minLength: Mobile.Space.inline)
             if let detail {
                 Text(verbatim: detail).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary).lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             trailing
         }

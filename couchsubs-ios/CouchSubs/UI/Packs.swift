@@ -127,6 +127,7 @@ struct PacksScreen: View {
                 Text(Self.linesText(pack.entries)).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .frame(width: DS.size("coverWidthRail"), alignment: .leading)
             .opacity(on && model.settings.gamePacks ? 1 : 0.5)
