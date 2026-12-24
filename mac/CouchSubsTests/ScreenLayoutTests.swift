@@ -29,7 +29,7 @@ final class ScreenLayoutTests: XCTestCase {
 
     func testCurrentTVApp() {
         XCTAssertEqual(row(running: "0.9.149", connected: true), TVAppRow(version: "0.9.149", status: .upToDate, action: nil))
-        XCTAssertEqual(row(state: .upToDate(version: "0.9.149")), TVAppRow(version: "0.9.149", status: .upToDate, action: .reinstall))
+        XCTAssertEqual(row(state: .upToDate("0.9.149")), TVAppRow(version: "0.9.149", status: .upToDate, action: .reinstall))
         // Paket yoksa karşılaştırılamaz: yalnız sürüm.
         XCTAssertEqual(row(running: "0.9.149", canInstall: false, connected: true), TVAppRow(version: "0.9.149", status: nil, action: nil))
     }
