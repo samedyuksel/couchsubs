@@ -111,6 +111,8 @@ jobs:
       - name: Görüntüler
         if: steps.script.outputs.found == 'true'
         run: |
+          # Faresi olmayan koşucuda kaydırma çubukları hep görünür ve yer kaplar; kullanıcının Mac'indeki gibi olsun.
+          defaults write -g AppleShowScrollBars -string WhenScrolling
           ./scripts/make-cchiaki-xcframework.sh 2>&1 | grep -v "has no symbols"
           "./$SCRIPT" "$OUT"
 
@@ -118,6 +120,6 @@ jobs:
         if: ${{ !cancelled() && steps.script.outputs.found == 'true' }}
         with:
           name: ekran-goruntuleri-${{ matrix.platform }}
-          path: ${{ env.OUT }}
+          path: ${{ env.OUT }}/**/*.png
           if-no-files-found: error
           retention-days: 14

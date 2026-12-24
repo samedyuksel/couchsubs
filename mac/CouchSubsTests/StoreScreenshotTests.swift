@@ -20,7 +20,6 @@ final class StoreScreenshotTests: XCTestCase {
     private static let scale: CGFloat = 2
     private static let store = CGSize(width: 2880, height: 1800)
     private var windows: [NSWindow] = []
-    private static var plain = false
 
     func testCaptureStoreScreens() async throws {
         guard let path = ProcessInfo.processInfo.environment["COUCHSUBS_STORE_SHOTS"] else {
@@ -48,26 +47,19 @@ final class StoreScreenshotTests: XCTestCase {
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
             ("03-oyun-paketleri", { model.installedPacks = Self.packs; model.openSettings(.translation, page: .packs) }),
-            // Ayarlar kurulum sonrası hâliyle (ücretsiz çeviri, anahtar ekleme düğmeleri).
-            ("04-ayarlar", { model.settings.translationEngine = .free; model.removeKey(.gemini); model.openSettings(.translation) }),
+            ("04-ayarlar", { model.openSettings(.translation) }),
             ("05-ayarlar-altyazi", { model.openSettings(.subtitles) }),
         ]
         for (name, prepare) in screens {
             prepare()
             let window = show(AnyView(RootView().environmentObject(model)), size: size)
-            // Ana ekranın sayaçları (kare hızı, ortalama gecikme) birkaç saniyede oturur.
+            // Ana ekranın sayaçları (kare hızı, ortalama gecikme) birkaç saniyede oturur. Koşucuda Apple çeviri dili kurulu
+            // olmadığından uygulama "Sorun Var" der; örnek durumda motor hazırdır.
             try await Task.sleep(for: .seconds(4))
+            model.translatorStatus = .ready
+            try await Task.sleep(for: .seconds(1))
             try save(name, capture(window))
-            try diagnose(window, name: name, folder: folder)
             window.close()
-            if language == "tr", name == "01-ana" || name == "04-ayarlar" {
-                Self.plain = true
-                let window = show(AnyView(RootView().environmentObject(model)), size: size)
-                Self.plain = false
-                try await Task.sleep(for: .seconds(4))
-                try write(capture(window), to: folder.appendingPathComponent("tani/\(name)-sade.png"))
-                window.close()
-            }
         }
 
         // Bilgisayar ekranındaki altyazı penceresi; altında uygulamanın kendi çizdiği sahne.
@@ -102,7 +94,6 @@ final class StoreScreenshotTests: XCTestCase {
             let window = show(AnyView(WizardView().environmentObject(setup)), size: size)
             try await Task.sleep(for: .seconds(3))
             try save(name, capture(window))
-            try diagnose(window, name: name, folder: folder)
             window.close()
         }
         windows.forEach { $0.close() }
@@ -140,13 +131,12 @@ final class StoreScreenshotTests: XCTestCase {
                                      morning: Data(repeating: 2, count: 16)), for: StoreKey.console)
         store.save(Self.tvs[0], for: StoreKey.tv)
         store.save("tv-key", for: StoreKey.tvKey)
-        store.save("sample", for: StoreKey.geminiKey)
         let model = AppModel(services: FakeServices(), store: store, defaults: .isolated())
         // Paketler açılışta arka planda okunur; bitince yerine örnek liste konur (paketler depoda değil).
         try await Task.sleep(for: .seconds(2))
         // Uydurma oyunun paketi yalnız ana ekranda ("Paket Var"); Paketler sayfası gerçek paket adlarını gösterir.
         model.installedPacks = [Self.pack("north-harbor", Self.game, 212)]
-        model.settings.translationEngine = .gemini
+        model.settings.translationEngine = .free
         model.settings.settingsLayoutNoticeSeen = true
         model.settings.usageNoticeSeen = true
         AppVersionStatus.shared.state = .upToDate
@@ -179,7 +169,7 @@ final class StoreScreenshotTests: XCTestCase {
 
     private func show(_ view: AnyView, size: CGSize, titled: Bool = true) -> NSWindow {
         let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
-        let window = (Self.plain ? NSWindow.self : ShotWindow.self).init(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size), styleMask: style, backing: .buffered, defer: false)
+        let window = ShotWindow(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size), styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -196,6 +186,9 @@ final class StoreScreenshotTests: XCTestCase {
     /// Pencereyi çerçevesiyle (trafik ışıkları dahil) 2x çizer.
     private func capture(_ window: NSWindow) throws -> CGImage {
         let view = try XCTUnwrap(window.contentView?.superview ?? window.contentView)
+        // macOS 26 kaydırılan içeriğin kenarına ekran sunucusunda bulanıklaşan bir katman koyar; `cacheDisplay` onu çizemez
+        // ve altındaki içeriği boş bırakır. Uygulamanın kendi cam çubuğu zaten üstte olduğundan görüntü değişmez.
+        hideBackdrops(in: view)
         let bounds = view.bounds
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * Self.scale), pixelsHigh: Int(bounds.height * Self.scale),
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -205,48 +198,9 @@ final class StoreScreenshotTests: XCTestCase {
         return try XCTUnwrap((rep.retagging(with: .sRGB) ?? rep).cgImage)
     }
 
-    // GEÇİCİ tanı: koşucuda kaydırılan içerik neden boş çıkıyor.
-    private func diagnose(_ window: NSWindow, name: String, folder: URL) throws {
-        guard Bundle.main.preferredLocalizations.first == "tr" else { return }
-        let out = folder.appendingPathComponent("tani")
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let view = try XCTUnwrap(window.contentView?.superview)
-        func rep() throws -> NSBitmapImageRep {
-            let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2),
-                                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-            rep.size = view.bounds.size
-            return rep
-        }
-        let layer = try rep()
-        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: layer))
-        view.layer?.render(in: context.cgContext)
-        context.flushGraphics()
-        try write(XCTUnwrap(layer.cgImage), to: out.appendingPathComponent("\(name)-layer.png"))
-        typealias Snap = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
-           let image = unsafeBitCast(symbol, to: Snap.self)(.null, 8, UInt32(window.windowNumber), 1 << 3)?.takeRetainedValue() {
-            try write(image, to: out.appendingPathComponent("\(name)-sunucu.png"))
-        }
-        var text = "ekran \(NSScreen.main?.backingScaleFactor ?? 0) \(NSScreen.main?.frame ?? .zero) görünür \(window.occlusionState.contains(.visible))\n"
-        func walk(_ view: NSView, _ depth: Int) {
-            let layer = view.layer
-            text += String(repeating: " ", count: depth) + "\(type(of: view)) \(view.frame) gizli:\(view.isHidden) alfa:\(view.alphaValue) katman:\(layer.map { "\(type(of: $0)) o\($0.opacity) s\($0.contentsScale) f\($0.filters?.count ?? 0) c\($0.contents != nil) m\($0.mask != nil)" } ?? "-")\n"
-            if depth < 24 { view.subviews.forEach { walk($0, depth + 1) } }
-        }
-        walk(view, 0)
-        try text.write(to: out.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
-        if let scroll = first(NSScrollView.self, in: view), let document = scroll.documentView {
-            let rep = try XCTUnwrap(document.bitmapImageRepForCachingDisplay(in: document.bounds))
-            document.cacheDisplay(in: document.bounds, to: rep)
-            try write(XCTUnwrap(rep.cgImage), to: out.appendingPathComponent("\(name)-belge.png"))
-        }
-    }
-
-    private func first<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
-        if let match = view as? T { return match }
-        for child in view.subviews.reversed() { if let match = first(type, in: child) { return match } }
-        return nil
+    private func hideBackdrops(in view: NSView) {
+        if let layer = view.layer, String(describing: type(of: layer)) == "CABackdropLayer" { view.isHidden = true }
+        view.subviews.forEach(hideBackdrops)
     }
 
     private func context(_ size: CGSize) throws -> CGContext {
