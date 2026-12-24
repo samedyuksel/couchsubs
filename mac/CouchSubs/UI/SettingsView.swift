@@ -1076,6 +1076,9 @@ enum TranslationCard {
 /// DeepL anahtarı: kaydedilince bu ayki kullanım görünür.
 struct DeepLKeySection: View {
     @EnvironmentObject private var model: AppModel
+    /// "DeepL Anahtarı Ekle" ile açıldıysa alan hemen odaklanır.
+    var focused = false
+    @FocusState private var typing: Bool
     @State private var key = ""
     @State private var checking = false
     @State private var status: OnlineKeyCheck?
@@ -1089,7 +1092,8 @@ struct DeepLKeySection: View {
             .buttonStyle(.secondary)
         } else {
             HStack(spacing: Theme.space("m")) {
-                SecureField("DeepL API key", text: $key).textFieldStyle(CSTextFieldStyle())
+                SecureField("DeepL API key", text: $key).textFieldStyle(CSTextFieldStyle()).focused($typing)
+                    .onAppear { if focused { typing = true } }
                 Button("Save and test") {
                     checking = true
                     Task {
@@ -1122,7 +1126,11 @@ struct DeepLKeySection: View {
 /// Yapay zekâ modeli (yalnız listedekiler), anahtar ve örnek satırla deneme.
 struct AIKeySection: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
     let provider: AIProvider
+    /// "Gemini Anahtarı Ekle" ile açıldıysa alan hemen odaklanır.
+    var focused = false
+    @FocusState private var typing: Bool
     @State private var key = ""
     @State private var checking = false
     @State private var result: Result<String, AIFailure>?
@@ -1151,7 +1159,8 @@ struct AIKeySection: View {
             }
         } else {
             HStack(spacing: Theme.space("m")) {
-                SecureField("API key", text: $key).textFieldStyle(CSTextFieldStyle()).disabled(checking)
+                SecureField("API key", text: $key).textFieldStyle(CSTextFieldStyle()).disabled(checking).focused($typing)
+                    .onAppear { if focused { typing = true } }
                 Button(checking ? LocalizedStringKey("Testing…") : LocalizedStringKey("Save and test")) {
                     let typed = key
                     run {
@@ -1166,8 +1175,13 @@ struct AIKeySection: View {
             if model.settings.translationEngine == engine {
                 HintText(text: "Add your key to start. Until then the free translation is used.")
             }
-            Link(String(format: String(localized: "Get a %@ API key"), provider.displayName), destination: provider.keyPage)
-                .font(.csCallout)
+            // Gemini anahtarı ücretsiz: "Ücretsiz Anahtar Al" anahtar alanının altında durur.
+            if provider == .gemini {
+                Button("Get a Free Key") { openURL(provider.keyPage) }.buttonStyle(.secondary)
+            } else {
+                Link(String(format: String(localized: "Get a %@ API key"), provider.displayName), destination: provider.keyPage)
+                    .font(.csCallout)
+            }
         }
         if let result {
             switch result {

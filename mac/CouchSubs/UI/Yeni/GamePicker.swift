@@ -38,6 +38,9 @@ private struct GamePickerCard: View {
         DSCard(scrolls: false) {
             DSCardHeader("Game being played")
             Text("Which Game Are You Playing?").font(.dsH2)
+            if choice.xboxNeedsGame {
+                Text("Xbox doesn't report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.").dsMuted()
+            }
             TextField("Search Games", text: $query)
                 .textFieldStyle(DSTextFieldStyle())
                 .focused($focused)

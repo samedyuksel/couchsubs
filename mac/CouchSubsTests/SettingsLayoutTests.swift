@@ -12,7 +12,7 @@ final class SettingsLayoutTests: XCTestCase {
     private let legacy: [(String, SettingsGroup, SettingsSubpage?)] = [
         ("basics", .translation, nil), ("appearance", .subtitles, nil), ("advanced", .advanced, nil), ("area", .reading, nil),
         ("packs", .translation, .packs), ("dubbing", .translation, .dubbing), ("outputs", .subtitles, nil),
-        ("shortcuts", .reading, .shortcuts), ("console", .devices, nil),
+        ("shortcuts", .app, .shortcuts), ("console", .devices, nil),
     ]
 
     func testEveryLegacySectionOpensItsNewPlace() {

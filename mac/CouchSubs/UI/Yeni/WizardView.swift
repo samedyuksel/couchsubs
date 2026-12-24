@@ -528,7 +528,7 @@ struct QRCodeView: View {
 }
 
 /// 03–04 · PS5'e Bağlan: bulunan PS5'ler kart kart; 10 sn'de bulunamazsa ipuçları, "Neyin Eksik Olduğunu Denetle" ve
-/// elle IP. Sağda bağlantı adımları ve 8 haneli kod (PS5'te Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir).
+/// elle IP; arama kartının altında ana hesap uyarısı. Sağda bağlantı adımları ve 8 haneli kod (PS5'te Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir).
 private struct ConnectPS5Step: View {
     @EnvironmentObject private var model: AppModel
     @State private var consoles: [ConsoleInfo] = []
@@ -563,8 +563,14 @@ private struct ConnectPS5Step: View {
                             back: { self.checks = nil })
         } else {
             HStack(alignment: .top, spacing: DS.space("l")) {
-                VStack(spacing: DS.space("l")) { searchCard; if tips && consoles.isEmpty { tipsCard } }
-                    .frame(maxWidth: .infinity)
+                VStack(spacing: DS.space("l")) {
+                    searchCard
+                    // Uyarı kısa sütunda, arama kartının hemen altında: kod alanı ve "Bağlan" ile birlikte 1200 × 760
+                    // pencerede kaydırmadan görünür (eskiden sağ kartın en altındaydı).
+                    DSCallout(text: "Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.")
+                    if tips && consoles.isEmpty { tipsCard }
+                }
+                .frame(maxWidth: .infinity)
                 connectionCard.frame(width: 380)
             }
             .task { await search() }
@@ -678,8 +684,6 @@ private struct ConnectPS5Step: View {
                     Button("Check What's Missing") { Task { await runChecks() } }.buttonStyle(DSButtonStyle(kind: .compact))
                 }
             }
-            DSCallout(text: "Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.")
-                .padding(.top, DS.space("s"))
         }
     }
 

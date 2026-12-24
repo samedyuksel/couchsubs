@@ -74,7 +74,7 @@ struct CrashReportCard: View {
                     .font(.csBody.weight(.semibold))
                     .foregroundStyle(Color.csWarning)
                 HintText(text: "macOS saved a crash report on this Mac. CouchSubs does not send it anywhere; you can add it when you report the problem.")
-                HStack(spacing: Theme.space("m")) {
+                DSFlow(spacing: DS.space("xs")) {
                     Button("Show crash record") { NSWorkspace.shared.activateFileViewerSelecting([report]) }
                         .buttonStyle(.secondary)
                     Button(copied ? "Copied" : "Copy") {
@@ -83,6 +83,7 @@ struct CrashReportCard: View {
                         copied = NSPasteboard.general.setString(text, forType: .string)
                     }
                     .buttonStyle(.secondary)
+                    LogSendButton(compact: true)
                     Button("Close") { notice.report = nil }
                         .buttonStyle(.secondary)
                 }

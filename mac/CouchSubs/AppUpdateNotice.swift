@@ -67,9 +67,33 @@ final class AppUpdateNotice: ObservableObject {
     }
 }
 
+/// Ayarlar menüsünün altındaki "Uygulama Sürümü" durumu. Yalnız güncelleme denetiminin (Sparkle; açılışta arka planda ya da
+/// "Güncellemeleri Denetle…") gerçek sonucundan gelir. Denetim yapılmadıysa, ağ hatasıyla bittiyse ve Mac App Store
+/// sürümünde (güncelleme App Store'dan) `unknown` kalır; durum yazılmaz.
+@MainActor
+final class AppVersionStatus: ObservableObject {
+    enum State: Equatable { case unknown, upToDate, updateAvailable }
+
+    static let shared = AppVersionStatus()
+    @Published var state = State.unknown
+}
+
 #if !APP_STORE
-/// Sparkle güncellemeyi kurmadan hemen önce hedefi kaydeder; sonraki açılış hedefe ulaşıp ulaşmadığına bakar.
+/// Sparkle güncellemeyi kurmadan hemen önce hedefi kaydeder; sonraki açılış hedefe ulaşıp ulaşmadığına bakar. Denetimin
+/// sonucunu Ayarlar'daki sürüm satırına bildirir (`AppVersionStatus`).
 final class AppUpdateRecorder: NSObject, SPUUpdaterDelegate {
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        AppVersionStatus.shared.state = .updateAvailable
+    }
+
+    /// Güncelleme bulunmadı: yalnız "en yeni sürümdesiniz" nedeni "Güncel" sayılır; öbür nedenlerde (macOS eski, neden
+    /// bilinmiyor) son bilinen durum kalır.
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
+        guard let raw = (error as NSError).userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber,
+              let reason = SPUNoUpdateFoundReason(rawValue: raw.int32Value) else { return }
+        if reason == .onLatestVersion || reason == .onNewerThanLatestVersion { AppVersionStatus.shared.state = .upToDate }
+    }
+
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
         let target = Int(item.versionString) ?? 0
         let journal = AppUpdateNotice.journal()

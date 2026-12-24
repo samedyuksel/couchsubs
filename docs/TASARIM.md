@@ -179,11 +179,13 @@ karolar: PS5 ve TV durum karoları (altyazı yalnız bilgisayar ekranındaysa TV
 değilse "Kurulmadı" ve "TV bağla"), iki sütun genişliğinde "Altyazıyı göster: TV / Bilgisayar ekranı / İkisi de"
 karosu (bilgisayar ekranı seçiliyse "Tıklamalar geçsin" ve "Altyazı penceresini ayarla"), iki satırlı bilgi karosu:
 "Çeviri" (seçili motor ve `›`; Ayarlar › Çeviri'yi açar) ve "Ekranı çevir" (seçili kısayollar, her biri bir tuş:
-varsayılan `Num 9` ya da `Ctrl+Shift+9`, Mac'te `⌃⇧9`; Ayarlar › Okuma › Klavye kısayolları'ndan değişir, hiç yoksa "kısayol yok"); gerekiyorsa uyarı karoları (dil paketi, çevrimiçi motor, yazı tanıma).
-Sağ sütun: oyun paketleri açıksa (İngilizce→Türkçe, paket kurulu) paket karosu (mor paket simgesi) "Oyun paketleri
-açık · n oyunun çevirisi hazır"; altında kalan yüksekliği dolduran "Canlı altyazı" karosu: son çeviri 28 pt altyazı
-sarısında, altında özgün metin `caption`; önceki satırlar ayraçlarla, 17 pt ve kaydırılabilir. Yeni satır 0,18 sn
-solarak gelir (azaltılmış harekette geçiş yok). Çeviri sürerken sağ üstte "Çevriliyor" (atan nokta + kelime). Karo parlamaz.
+varsayılan `Num 9` ya da `Ctrl+Shift+9`, Mac'te `⌃⇧9`; Ayarlar › Uygulama › Klavye Kısayolları'ndan değişir, hiç yoksa "kısayol yok"); gerekiyorsa uyarı karoları (dil paketi, çevrimiçi motor, yazı tanıma).
+Güncel bilgisayar düzeni (Mac + Windows birebir): **solda** önizleme (perde), altında düğme satırı (genişlik yazılara
+göre paylaşılır, uzun yazı kesilmez) ve ipucu kartları (çökme raporu, uygulama güncellemesi, "Bağlantı kopmasın diye"
+başlığı ve üç numaralı madde, kayıtlı alan önerisi, çevrimiçi motor uyarısı, kullanım verisi, kurulum eksikse deneme modu).
+**Sağda** dört durum karosu (konsol, TV, oyun, çeviri); altında yalnız dikkat gerekiyorsa TV kartı; hemen altında kalan
+yüksekliği dolduran Canlı Akış (sorun varken sessizlik nedeni kartı). Oyun tek yerde: "Oyun" karosu adı, paket durumunu
+("Paket Var") ve "Seç"/"Değiştir"i taşır, basınca oyun seçme penceresi açılır; ayrı oyun kartı yoktur.
 
 **Telefon ana ekranı** (iPhone ve Android aynı): PS5 ve Altyazı durum karoları (dokununca ilgili ayar açılır,
 sağ üstte `›`), paket karosu (başlık ve not tek satır, sağda yalnız `›`; paketler kapalıysa nötr "Kapalı" etiketi),
@@ -195,17 +197,22 @@ açar). Süreler ve sayaçlar tablo rakamlıdır; bir saati geçen süre "1 sa 1
 göre; Hız: Hızlı · Dengeli · Doğru, bekleme süreleri elle değiştirilmişse "Özel (eski ayarınız)"; Oyunun dili, altında
 "Türkçeye çevrilir"; Oyun paketleri: Kapalı · Açık · Yalnız paket, Hangi oyunu oynadığımı sor, Paketler ›; Türkçe
 seslendirme ›), **Altyazı** (Altyazıyı göster: TV · Bu bilgisayar [telefonda Bu telefon] · İkisi de · Yalnız yayın (OBS);
-Görünüm: önizleme, yazı boyutu, zemin rengi, zemin koyuluğu Az/Orta/Tam, yazı rengi, kalın yazı; Karakter adı: adı göster,
-ad rengi; Türkçenin yeri (TV ve OBS): Örtsün/Üstünde/Altında/Sabit, Sabit'te yükseklik; bilgisayarda Altyazı penceresi:
-pencereyi taşı, tıklamalar geçsin; Deneme altyazısı gönder), **Okuma** (Okuma alanı: Alt/Üst/Tam ekran/Özel + önizleme;
+Görünüm: önizleme, yazı boyutu, zemin rengi, zemin koyuluğu Az/Orta/Tam, zemin genişliği Yazı Kadar/Tam Genişlik Bant,
+köşe, yazı rengi, kalın yazı, hızlı konuşmada önceki satırlar; Karakter adı: adı göster, ad rengi; Türkçenin yeri (TV ve
+OBS; başka çıkışta görünür ama soluk, altında ne zaman geçerli olduğu yazar): Örtsün/Üstünde/Altında/Sabit, Sabit'te
+yükseklik; bilgisayarda Altyazı penceresi:
+pencereyi taşı, tıklamalar geçsin; Deneme altyazısı gönder), **Okuma** (Okuma alanı: Alt/Üst/Tam ekran/Özel + önizleme, ortada tut;
 Ekran yazıları: Kapalı · Görev ve ipuçları · Tümü, eski karışık seçim "Özel" olarak görünür ama seçilemez; GTA 6
-telefonu: Kapalı · Yanda panel · Balonların üstünde, Mac'te ayrıca Yerinde çiz; Ek alanlar ›, Oyun profilleri ›,
-bilgisayarda Klavye kısayolları ›), **Cihazlar** (Konsol, bilgisayarda Görüntü kaynağı, PS5 giriş şifresi, TV kartı ve
-TV uygulamasını kur, TV girişi (HDMI), Yayın (OBS), Başka cihazda göster) ve **Uygulama** (Tema: Koyu/Açık/Sistem;
+telefonu: Kapalı · Yanda panel · Balonların üstünde, Mac'te ayrıca Yerinde çiz; Ek alanlar ›, Oyun profilleri ›),
+**Cihazlar** (Konsol, bilgisayarda Görüntü kaynağı, PS5 giriş şifresi, TV kartı [tek "TV Uygulaması" satırı: sürüm, durum,
+duruma göre Kur/Güncelle/Yeniden Kur; TV girişi (HDMI) hep görünür, uygulanamıyorsa soluk ve nedeni altında], Yayın (OBS),
+Başka cihazda göster) ve **Uygulama** (Tema: Koyu/Açık/Sistem;
 telefonda Bildirimler, Arka planda sürdür, Android'de Ekranı açık tut; Gizlilik: Ortak havuza gönder, Kullanım verisi,
-Veri ve gizlilik; Deneme modu, Yardım, Hakkında, Günlüğü gönder, Yeniden kur, Gelişmiş ›). Gelişmiş teknik ayarları toplar
-(iki bekleme kaydırıcısı, daha sık oku, menülerde yanına yaz, ekran yazılarını ayır, ortada tut, ek talimat, ücretli Gemini,
-Android TV görüntü modu yalnız Android TV'de, zemin bandı, önceki satırlar, sonuç yerleri, geçiş animasyonları, erişim
+Veri ve gizlilik; Deneme modu, Yardım, Hakkında, Günlüğü gönder, Yeniden kur, bilgisayarda Klavye Kısayolları ›, Gelişmiş ›).
+Kökte "Uygulama Sürümü" (bilgisayarda bölüm menüsünün altında): sürüm ve yalnız gerçek denetimden gelen durum ("Güncel" ya
+da "Güncelleme Var" + "Güncelle"); denetim yapılamadıysa ve deneme derlemesinde durum yazılmaz. Gelişmiş teknik ayarları toplar
+(iki bekleme kaydırıcısı, daha sık oku, menülerde yanına yaz, ekran yazılarını ayır, ek talimat, ücretli Gemini,
+Android TV görüntü modu yalnız Android TV'de, sonuç yerleri, geçiş animasyonları, erişim
 anahtarı; Windows'ta yazı tanıma, çeviri aygıtı, iş parçacığı, Xbox eski kare hızı, güvenlik duvarı) ve en altta tek
 "Gelişmiş ayarları varsayılana döndür" (yalnız bu sayfadakiler). Her seçimin altında ne yaptığını söyleyen tek satır
 durur; onay kutusu yoktur, seçimler sekme (`DSTabs`) ya da anahtardır. Bilgisayarda solda bölüm menüsü, sağda seçili
@@ -216,8 +223,9 @@ kez "Ayarlar yenilendi" notu çıkar (`settingsLayoutNoticeSeen`).
 seçimi, gizli anahtar alanı ve "Kaydet ve dene" (ikincil), anahtar sayfası bağlantısı, kayıtlıysa "Anahtar kayıtlı" (DoneLabel) ile
 "Dene" ve "Anahtarı sil" (ikincil). Model yazılamaz; "Model" seçiminde yalnız ortak listedeki modeller
 (`core/Sources/CouchSubsCore/Resources/ai-models.json`) sade adlarıyla görünür. Sonuç HintText, hata ErrorText olur.
-Ücretsiz motor seçiliyken altında "Daha iyi çeviri için ücretsiz Gemini anahtarı alın." ve "Ücretsiz anahtar al"
-(ikincil; Gemini'yi seçer ve anahtar sayfasını açar) durur; Gemini seçiliyken veri kullanımı ve dakikalık sınır HintText'i görünür.
+Ücretsiz motor seçiliyken altında "Daha iyi çeviri için ücretsiz Gemini anahtarı alın.", "Gemini Anahtarı Ekle" ve "DeepL
+Anahtarı Ekle" (ikincil) durur: basınca o motorun anahtar alanı açılıp odaklanır, etkin motor anahtar kaydedilince değişir.
+"Ücretsiz Anahtar Al" (ikincil) Gemini anahtar alanının altındadır; Gemini seçiliyken veri kullanımı ve dakikalık sınır HintText'i görünür.
 Çevrimiçi motor çeviri sırasında hata verirse ana ekranda uyarı karosu çıkar. Kurulumun son adımında ortak havuz
 bir HintText ile söylenir. Görünüm ayarları TV'de, telefonda ve bilgisayar ekranındaki pencerede aynı uygulanır.
 
@@ -229,7 +237,7 @@ Play dahil) üstünde; odağı almaz, görev çubuğunda / Dock'ta görünmez. A
 1080 satırlık ekrana göre ölçeklenir, beyaz ya da sarı yazı, siyah yarı saydam zemin, üstteki satırlar küçük ve soluk,
 en çok üç satır). Altyazı yokken pencere gizlenir. "Tıklamalar geçsin" kapalıyken yazıdan tutup sürüklenir; açıkken
 fare alttaki pencereye gider, geri almak için Num 7 (ya da sayı tuş takımı olmayan
-klavyede Ctrl+Shift+7, Mac'te ⌃⇧7; Ayarlar › Okuma › Klavye kısayolları'ndan değişir), Mac'te menü çubuğundaki CouchSubs simgesi ya da ana ekran. "Altyazı penceresini ayarla": `accent` kesik çizgili çerçeve (parıltısız), üstte açıklama ve "Bitti" (birincil),
+klavyede Ctrl+Shift+7, Mac'te ⌃⇧7; Ayarlar › Uygulama › Klavye Kısayolları'ndan değişir), Mac'te menü çubuğundaki CouchSubs simgesi ya da ana ekran. "Altyazı penceresini ayarla": `accent` kesik çizgili çerçeve (parıltısız), üstte açıklama ve "Bitti" (birincil),
 iki yanda genişletme tutamakları; yer, genişlik ve ekran hatırlanır. Kayıtlı yer yoksa pencere, görüntünün okunduğu oyun
 ya da OBS penceresinin ekranında (pencere yoksa ana ekranda) altta ortada açılır; o pencere başka ekrana taşınınca geçer.
 

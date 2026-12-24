@@ -46,9 +46,10 @@ final class HomeTicker: ObservableObject {
     }
 }
 
-/// Ana ekran (Perde, tuval DL-Mac-Ana): solda perde (oyun görüntüsü, okunan alan, altyazı plakası, canlı nabız) ve altında
-/// üç düğme; sağda dört durum karosu (konsol, TV, oyun, çeviri) ve Canlı Akış ya da sorun varken sessizlik nedeni kartı.
-/// Oyun sorulunca "Hangi Oyun?" kartı ekranın üstünde açılır. Çeviri sürerken yalnız canlı nabız atar (hareket kapısı).
+/// Ana ekran (Perde, tuval DL-Mac-Ana): solda perde (oyun görüntüsü, okunan alan, altyazı plakası, canlı nabız), altında
+/// düğmeler ve ipucu kartları; sağda dört durum karosu (konsol, TV, oyun, çeviri), yalnız dikkat gerekiyorsa TV kartı ve
+/// kalan yüksekliği dolduran Canlı Akış (sorun varken sessizlik nedeni kartı). Windows ile aynı düzen. Oyun sorulunca
+/// "Hangi Oyun?" kartı ekranın üstünde açılır. Çeviri sürerken yalnız canlı nabız atar (hareket kapısı).
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @State private var ticker = HomeTicker()
@@ -57,7 +58,8 @@ struct HomeView: View {
     var body: some View {
         ZStack {
             // Sayfa pencere boyu kayar; üst ve alt cam çubuğun arkasından geçer. İlk açılışta perde ve düğme satırı
-            // çubukların arasında tam görünür. Sağ sütun perde + düğmelerle aynı yükseklikte.
+            // çubukların arasında tam görünür. Sağ sütun en az perde + düğmeler kadar; soldaki ipuçlarıyla birlikte uzar
+            // ve iki sütunun alt kenarı aynı hizada kalır.
             GeometryReader { outer in
                 let gap = DS.space("l")
                 let width = max(outer.size.width - 2 * gap, 0)
@@ -66,9 +68,14 @@ struct HomeView: View {
                 let height = HomeStage.height(width: left)
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: gap) {
-                        HomeStage(ticker: ticker).frame(width: left, height: height)
-                        RightColumn(ticker: ticker).frame(maxWidth: .infinity).frame(height: height)
+                        VStack(spacing: DS.space("m")) {
+                            HomeStage(ticker: ticker).frame(width: left, height: height)
+                            HomeTips(areas: model.gameAreas)
+                        }
+                        .frame(width: left)
+                        RightColumn(ticker: ticker).frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity, alignment: .top)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(gap)
                     // Uzun pencerede kalan boşluk düğme satırı ile reklam bandı arasında tek şerit olarak kalmaz: içerik
                     // çubukların arasında dikeyde ortalanır (iki sütunun alt kenarı zaten aynı hizada).
@@ -261,33 +268,28 @@ private struct GlassPill<Label: View>: View {
     }
 }
 
-/// Çeviriyi Başlat/Durdur (1.3 pay), Ekranı Çevir, TV'de Dene (1'er pay); 12 aralık. Sürerken düğme "…ıyor…" yazar,
-/// çubuk yükleyici gösterir ve basılamaz.
+/// Çeviriyi Başlat/Durdur, Ekranı Çevir, TV'de Dene; 12 aralık, genişlik yazılara göre paylaşılır (`DSButtonRow`: uzun yazı
+/// kesilmez). Sürerken düğme "…ıyor…" yazar, çubuk yükleyici gösterir ve basılamaz.
 private struct HomeButtons: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        GeometryReader { geometry in
-            let gap = DS.space("s")
+        DSButtonRow(spacing: DS.space("s")) {
+            mainButton
+            Button("Translate the Screen") { model.translateScreen() }
+                .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                .disabled(!model.isRunning)
+                .help(Text(HotkeyText.title(model.settings, .screen, String(localized: "Translate the screen (%@)"))))
+            testButton
             // Çeviri sürerken dördüncü düğme "Ekranı Karart" (#1584).
-            let dims = model.isRunning
-            let unit = (geometry.size.width - (dims ? 3 : 2) * gap) / (dims ? 4.3 : 3.3)
-            HStack(spacing: gap) {
-                mainButton.frame(width: unit * 1.3)
-                Button("Translate the Screen") { model.translateScreen() }
+            if model.isRunning {
+                Button("Dim Screen") { model.dimScreen() }
                     .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
-                    .frame(width: unit)
-                    .disabled(!model.isRunning)
-                    .help(Text(HotkeyText.title(model.settings, .screen, String(localized: "Translate the screen (%@)"))))
-                testButton.frame(width: unit)
-                if dims {
-                    Button("Dim Screen") { model.dimScreen() }
-                        .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
-                        .frame(width: unit)
-                        .help(Text("Turns the screen black while translation keeps running."))
-                }
+                    .help(Text("Turns the screen black while translation keeps running."))
             }
         }
+        // Çok dar pencerede yazı kesilmeden önce biraz küçülür.
+        .minimumScaleFactor(0.8)
         .frame(height: DS.size("button"))
     }
 
@@ -328,14 +330,14 @@ private struct RightColumn: View {
     var body: some View {
         VStack(spacing: DS.space("m")) {
             StatusTiles(choice: model.gameChoice)
-            HomeNotices(choice: model.gameChoice)
+            HomeTVNotice()
             if let problem = HomeProblem.current(model) {
                 ProblemCard(problem: problem, ticker: ticker)
             } else {
-                LiveFeedCard(ticker: ticker)
+                // En az bu kadar; sütunda kalan yüksekliğin hepsini doldurur, uzun akış kendi içinde kayar.
+                LiveFeedCard(ticker: ticker).frame(minHeight: 256, idealHeight: 256, maxHeight: .infinity)
             }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -352,11 +354,13 @@ private struct StatusTiles: View {
         LazyVGrid(columns: columns, spacing: DS.space("s")) {
             consoleTile
             tvTile
-            // Xbox oynanan oyunu bildirmez: oyun seçilmediyse karo amber halkayla vurgulanır (zorlayıcı kart açılmaz).
+            // Oyun tek yerde: ad, paket durumu ve "Seç"/"Değiştir". Xbox oynanan oyunu bildirmez: oyun seçilmediyse karo amber
+            // halkayla vurgulanır (zorlayıcı kart açılmaz), nedeni ipucunda ve açılan pencerede.
             HomeTile(key: "Game", value: choice.game?.name ?? String(localized: "Not Recognized"),
-                       detail: gameHasPack ? String(localized: "Pack") : choice.xboxNeedsGame ? String(localized: "Choose") : nil,
+                       detail: gameHasPack ? String(localized: "Pack Available") : nil,
                        tone: choice.xboxNeedsGame ? .warning : choice.game == nil ? .idle : .good, icon: .cover(choice.game?.name),
-                       highlighted: choice.xboxNeedsGame) { choice.ask() }
+                       link: choice.game == nil ? "Choose" : "Change", highlighted: choice.xboxNeedsGame,
+                       help: choice.xboxNeedsGame ? String(localized: "Xbox doesn't report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.") : nil) { choice.ask() }
             HomeTile(key: "Translation", value: engineName, detail: languages,
                        tone: model.translatorNeedsWarning ? .warning : .good, icon: .symbol("sparkles", .sky)) {
                 model.openSettings(.translation)
@@ -444,8 +448,12 @@ private struct HomeTile: View {
     let detail: String?
     let tone: StatusTone
     let icon: Icon
+    /// Karonun açtığı iş ("Seç", "Değiştir"): ek bilginin yanında amber yazı.
+    var link: LocalizedStringKey?
     /// Dikkat isteyen karo (Xbox'ta oyun seçilmedi): amber halka.
     var highlighted = false
+    /// Üzerine gelince görünen not (yoksa değerin tamamı).
+    var help: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -462,9 +470,17 @@ private struct HomeTile: View {
                     // Uzun ad iki satıra kırılır (kesilmez); tam ad ipucunda.
                     Text(verbatim: value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsText).lineLimit(2)
                         .minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
-                    if let detail {
-                        Text(verbatim: detail).font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(Color.dsMuted).lineLimit(1).truncationMode(.middle)
+                    if detail != nil || link != nil {
+                        HStack(spacing: DS.space("xs")) {
+                            if let detail {
+                                Text(verbatim: detail).font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(Color.dsMuted).lineLimit(1).truncationMode(.middle)
+                            }
+                            if let link {
+                                Text(link).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsAmberText)
+                                    .lineLimit(1).layoutPriority(1)
+                            }
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -479,7 +495,7 @@ private struct HomeTile: View {
         .buttonStyle(DSFocusPlainStyle(cornerRadius: DS.radius("tile")))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
-        .help(Text(verbatim: value))
+        .help(Text(verbatim: help ?? value))
     }
 
     @ViewBuilder private var iconView: some View {
