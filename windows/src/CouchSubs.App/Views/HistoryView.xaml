@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Geçmiş (yeni arayüz, tuval 16): üstte arama kutusu ve kaynak seçici; kartta SAAT / TÜRKÇE / İNGİLİZCE / KAYNAK
-     tablosu (en yenisi üstte, kart içinde kayar); altta satır sayısı ve Dışa Aktar, Hatalı Çeviriyi Bildir, Geçmişi Temizle.
+     tablosu (en yenisi üstte, gün başlıklarıyla, kart içinde kayar); altta satır sayısı ve Dışa Aktar, Hatalı Çeviriyi Bildir, Geçmişi Temizle.
      Satıra sağ tıklayınca Kopyala ve Tümünü Kopyala. -->
 <UserControl x:Class="CouchSubs.App.Views.HistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -13,18 +13,26 @@
         <Style x:Key="RowItem" TargetType="ListBoxItem">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <!-- Perde: seçili satır amber yumuşak zemin + solda 3 px amber çubuk; satır arası kıl çizgi. -->
-                        <Grid>
-                            <Border x:Name="Row" Background="Transparent" BorderBrush="{DynamicResource tileBorderBrush}" BorderThickness="0,0,0,1" Padding="{t:Sp 'l,s'}">
-                                <ContentPresenter />
-                            </Border>
-                            <Border x:Name="Mark" Width="3" CornerRadius="1.5" HorizontalAlignment="Left" Margin="{t:Sp '0,xs'}" Background="{DynamicResource amberBrush}"
-                                    Visibility="Collapsed" />
-                        </Grid>
+                        <StackPanel>
+                            <!-- Günün ilk satırının üstünde gün başlığı (Bugün, Dün ya da tarih); tıklanmaz, seçilmez. -->
+                            <TextBlock x:Name="Day" Text="{Binding Day}" FontSize="13" Foreground="{DynamicResource mutedBrush}" Margin="{t:Sp 'l,m,l,xs'}" IsHitTestVisible="False" />
+                            <!-- Perde: seçili satır amber yumuşak zemin + solda 3 px amber çubuk; satır arası kıl çizgi. -->
+                            <Grid>
+                                <Border x:Name="Row" Background="Transparent" BorderBrush="{DynamicResource tileBorderBrush}" BorderThickness="0,0,0,1" Padding="{t:Sp 'l,s'}">
+                                    <ContentPresenter />
+                                </Border>
+                                <Border x:Name="Mark" Width="3" CornerRadius="1.5" HorizontalAlignment="Left" Margin="{t:Sp '0,xs'}" Background="{DynamicResource amberBrush}"
+                                        Visibility="Collapsed" />
+                            </Grid>
+                        </StackPanel>
                         <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Day}" Value="{x:Null}">
+                                <Setter TargetName="Day" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource fieldBrush}" />
                             </Trigger>

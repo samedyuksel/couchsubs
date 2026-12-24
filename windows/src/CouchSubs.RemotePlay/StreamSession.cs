@@ -828,10 +828,17 @@ public sealed class StreamSession : IStreamSession
         Stop();
         queue.Post(() =>
         {
+            // CloseBox bundan önce sırada: kapatılan son bağlantının görevi artık belli.
+            _ = tearDown.ContinueWith(_ => closed.TrySetResult(), TaskScheduler.Default);
             queue.Dispose();
             delivery.Dispose();
         });
     }
+
+    /// <summary>Kapatılan bağlantıların libchiaki'de bitmesi (yalnız kuyrukta okunup yazılır).</summary>
+    private Task tearDown = Task.CompletedTask;
+    private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task Closed => closed.Task;
 
     // Durum
 
@@ -985,7 +992,8 @@ public sealed class StreamSession : IStreamSession
         if (box is not { } closing) return;
         box = null;
         RemotePlayLog.Note(ClosingLine(why));
-        Task.Run(closing.TearDown);
+        var ending = Task.Run(closing.TearDown);
+        tearDown = tearDown.IsCompleted ? ending : Task.WhenAll(tearDown, ending);
     }
 
     /// <summary>CouchSubs'ın kendi PS5 oturumunu kapattığı satır. Yalnız kendi bağlantımız kapanır; başka bir Remote Play

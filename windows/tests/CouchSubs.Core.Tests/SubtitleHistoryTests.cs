@@ -26,6 +26,23 @@ public sealed class SubtitleHistoryTests : IDisposable
         Assert.Equal([1, 0], history.Entries.Select(e => e.Id));
     }
 
+    /// Gün başlıkları yerel güne göre; sıra korunur, boş geçmişte başlık yok (Mac SubtitleHistoryTests ile aynı).
+    [Fact]
+    public void LinesAreGroupedByLocalDay()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("test+3", TimeSpan.FromHours(3), "test+3", "test+3");
+        SubtitleHistory.Entry Line(int id, DateTime date) => new(id, date, "line " + id, "satır " + id, LineOrigin.Engine);
+        // 21:30 UTC, +3 saatte ertesi gün 00:30'dur.
+        var entries = new[] { Line(3, Ten.AddHours(11.5)), Line(2, Ten.AddHours(10.5)), Line(1, Ten), Line(0, Ten.AddDays(-2)) };
+        var days = SubtitleHistory.Days(entries, zone);
+        Assert.Equal([new DateOnly(2026, 11, 13), new DateOnly(2026, 11, 12), new DateOnly(2026, 11, 10)], days.Select(day => day.Date));
+        Assert.Equal([3, 2, 1, 0], days.SelectMany(day => day.Entries).Select(entry => entry.Id));
+        Assert.Equal([1, 2, 1], days.Select(day => day.Entries.Count));
+        Assert.Empty(SubtitleHistory.Days([], zone));
+        Assert.Equal(2, SubtitleHistory.TodayCount(entries, Ten, zone));
+        Assert.Equal(0, SubtitleHistory.TodayCount(entries, Ten.AddDays(5), zone));
+    }
+
     [Fact]
     public void RereadOfTheSameLineUpdatesTheFirstEntry()
     {

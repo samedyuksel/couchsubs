@@ -2,17 +2,23 @@
 
 using System.Windows;
 using CouchSubs.App.Controls;
+using CouchSubs.App.Theme;
 using System.Windows.Controls;
 using CouchSubs.Core;
 using CouchSubs.Shell;
 
 namespace CouchSubs.App.Views.Steps;
 
+/// <summary>
+/// Kurulumun son adımı, Bağlantı Testi (Mac TryItStep): görüntü kaynağı, çeviri ve deneme altyazısı sırayla gerçekten
+/// denenir (<see cref="AppController.RunConnectionTestAsync"/>). Tikler eskiden kayda bakıyor, denenmeden yeşil görünüyordu.
+/// </summary>
 public partial class TestStep : UserControl
 {
-    private bool sent;
     /// <summary>Abone olunan denetleyici: sayfadan çıkınca DataContext boşalsa da aboneliği bununla kaldırırız.</summary>
     private AppController? subscribed;
+    /// <summary>"Görmüyorum" (altyazı bu bilgisayardayken): pencerenin nerede aranacağı yazılır, yer ayarı açılır.</summary>
+    private bool notSeen;
 
     public TestStep()
     {
@@ -22,11 +28,12 @@ public partial class TestStep : UserControl
         Loaded += (_, _) =>
         {
             if (DataContext is not AppController controller) return;
-            ShowTarget();
-            ShowTimeline();
             if (subscribed is not null) subscribed.PropertyChanged -= OnChanged;
             subscribed = controller;
+            controller.ResetConnectionTest();
             controller.PropertyChanged += OnChanged;
+            ShowTarget();
+            ShowTest();
         };
         Unloaded += (_, _) =>
         {
@@ -35,69 +42,81 @@ public partial class TestStep : UserControl
         };
     }
 
-    private void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(AppController.TvClients) or nameof(AppController.TranslatorStatus) or nameof(AppController.Console))
-            Dispatcher.BeginInvoke(ShowTimeline);
-    }
-
-    /// <summary>
-    /// Adım çizelgesi (Mac TryItStep): PS5 bağlantısı (ya da pencere / Xbox), çeviri çalışıyor, TV'de (ya da bu ekranda) altyazı;
-    /// biten amber + tik, şimdiki amber halka.
-    /// </summary>
-    private void ShowTimeline()
-    {
-        // Sayfadan çıkıldıktan sonra kuyruktan gelen çağrı: DataContext boş olabilir (#1189).
-        if (DataContext is not AppController) return;
-        var text = Localizer.Current;
-        var onComputer = Controller.Settings.Output == SubtitleOutput.Computer;
-        var picture = Controller.Console is not null || Controller.IsXbox || Controller.CanStart;
-        var translation = Controller.TranslatorStatus == TranslatorStatus.Ready;
-        var shown = sent && (onComputer || Controller.TvClients > 0);
-        var console = Controller.Console is { } registered ? (string.IsNullOrEmpty(registered.Name) ? "PS5" : registered.Name) : Controller.ConsoleTitle;
-        var engine = Controller.Settings.Engine == TranslationEngine.Free ? text["Free Translation"] : Controller.Settings.Engine.DisplayName();
-        var screen = Controller.Tv?.Name ?? text["This PC"];
-        Timeline.Steps =
-        [
-            new(text[Controller.IsXbox ? "Xbox · Beta" : "PS5 Connection"], console, StepTimeline.Phase(picture, true)),
-            new(text["Translation Working"], engine, StepTimeline.Phase(translation, picture)),
-            new(text[onComputer ? "Subtitle on This Screen" : "TV Shows the Subtitle"], screen, StepTimeline.Phase(shown, picture && translation)),
-        ];
-    }
-
     private AppController Controller => (AppController)DataContext;
 
-    /// <summary>TV seçilmediyse ("TV'm yok") örnek altyazı bu bilgisayarın ekranında görünür.</summary>
-    private void ShowTarget()
+    /// <summary>Altyazı TV'ye gidiyor mu; gitmiyorsa bu bilgisayarda aranır.</summary>
+    private bool OnTv => Controller.ShowsOnTv;
+
+    private void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (Controller.Settings.Output != SubtitleOutput.Computer) return;
-        var text = Localizer.Current;
-        Layout.Message = text["CouchSubs will show a sample subtitle on this computer's screen, at the bottom."];
-        Question.Title = text["Do you see it on the screen?"];
-        Hint.Text = text["If you don't see it, send it again. It shows for a few seconds at the bottom of the screen."];
-        Adjust.Visibility = Visibility.Visible;
-        AutoOpenNote.Visibility = Visibility.Collapsed;
+        if (e.PropertyName is nameof(AppController.ConnectionTest) or nameof(AppController.TestingConnection) or nameof(AppController.Tv)
+            or nameof(AppController.Console))
+            Dispatcher.BeginInvoke(ShowTest);
     }
 
-    /// <summary>
-    /// Mac TryItStep ile aynı: altyazı sunucusu ve eşleştirme açılır, TV uygulaması bağlı değilse açılıp beklenir, sonra deneme
-    /// yazısı gider. Eskiden yazı beklemeden gönderiliyordu; TV bağlı değilse hiçbir yere gitmiyor, TV'nin kodu reddediliyordu.
-    /// </summary>
-    private async void OnSend(object sender, RoutedEventArgs e)
+    /// <summary>Altyazı TV'de mi bu ekranda mı aranacak: adımın metni, soru ve yer ayarı düğmesi.</summary>
+    private void ShowTarget()
     {
         var text = Localizer.Current;
-        Send.IsEnabled = false;
-        Send.Content = text["Testing…"];
-        try { await Controller.SendTestSubtitleAsync(); }
-        catch (Exception error) { StartupGuard.Log("Deneme altyazısı gönderilemedi", error); }
-        Send.IsEnabled = true;
-        Send.Content = text["Try Again"];
-        // Beklerken adımdan çıkıldıysa DataContext boştur.
-        if (DataContext is not AppController) return;
-        sent = true;
-        Send.Style = (Style)FindResource("SecondaryButton");
-        Question.Visibility = Visibility.Visible;
-        ShowTimeline();
+        Layout.Message = text[OnTv ? "We test each part one by one. You should see a sample Turkish subtitle on the TV."
+            : "We test each part one by one. You should see a sample Turkish subtitle on this screen."];
+        Question.Title = text[OnTv ? "Do you see this subtitle on the TV?" : "Do you see this subtitle on the screen?"];
+        Adjust.Visibility = Controller.Settings.Output == SubtitleOutput.Computer ? Visibility.Visible : Visibility.Collapsed;
+        AutoOpenNote.Visibility = OnTv ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Çizelge ve düğmeler testin sonucuna göre: yalnız başarılı deneme tik alır, olmayan satırda nedeni yazar.</summary>
+    private void ShowTest()
+    {
+        // Sayfadan çıkıldıktan sonra kuyruktan gelen çağrı: DataContext boş olabilir (#1189).
+        if (DataContext is not AppController controller) return;
+        var text = Localizer.Current;
+        var test = controller.ConnectionTest;
+        var marks = test.Marks;
+        var (sourceTitle, source) = controller.TestedSource;
+        var engine = controller.Settings.UsesPackOnlySubtitles() ? text["Game Packs"]
+            : controller.OnlineTranslationActive ? controller.Settings.OnlineEngine.DisplayName() : text["Free Translation"];
+        var screen = OnTv ? controller.Tv?.Name ?? "TV" : text["This PC"];
+        Timeline.Steps =
+        [
+            new(text[sourceTitle], Detail(source, test.Picture), Phase(marks[0])),
+            new(text["Translation Working"], Detail(engine, test.Translation), Phase(marks[1])),
+            new(text[OnTv ? "TV Shows the Subtitle" : "Subtitle on This Screen"], Detail(screen, test.Subtitle), Phase(marks[2])),
+        ];
+
+        var tried = test.Subtitle.Tried;
+        Run.Content = text[controller.TestingConnection ? "Testing…" : tried ? "Try Again" : "Start the Test"];
+        Run.Style = (Style)FindResource(tried ? "SecondaryButton" : "PrimaryButton");
+        Run.IsEnabled = !controller.TestingConnection;
+        PerdeProps.SetBusy(Run, controller.TestingConnection);
+        Yes.IsEnabled = tried;
+        No.IsEnabled = tried;
+        Hint.Visibility = tried ? Visibility.Visible : Visibility.Collapsed;
+        Hint.Text = text[OnTv ? "If you don't see it, make sure the CouchSubs TV app is open and connect the TV again."
+            : notSeen ? "The subtitle window may be on another display or behind a window. It's in position mode now: drag it to where you want."
+            : "If you don't see it, send it again. It shows for a few seconds at the bottom of the screen."];
+
+        // Satırın altı: ad ve denemenin durumu; olmadıysa nedeni.
+        string Detail(string name, TestOutcome outcome) => outcome.Phase switch
+        {
+            TestPhase.Waiting => $"{name} · {text["Not tested yet"]}",
+            TestPhase.Running => $"{name} · {text["Testing…"]}",
+            TestPhase.Failed => outcome.Reason ?? name,
+            _ => name,
+        };
+        static StepPhase Phase(TestMark mark) => mark switch
+        {
+            TestMark.Done => StepPhase.Done,
+            TestMark.Current => StepPhase.Current,
+            _ => StepPhase.Todo,
+        };
+    }
+
+    private async void OnRun(object sender, RoutedEventArgs e)
+    {
+        notSeen = false;
+        try { await Controller.RunConnectionTestAsync(); }
+        catch (Exception error) { StartupGuard.Log("Bağlantı testi yapılamadı", error); }
     }
 
     private void OnAdjust(object sender, RoutedEventArgs e) => Controller.OverlayAdjusting = true;
@@ -109,5 +128,16 @@ public partial class TestStep : UserControl
         Controller.Advance();
     }
 
-    private void OnNo(object sender, RoutedEventArgs e) => Controller.Step = OnboardingStep.Tv;
+    /// <summary>TV kurulumu yalnız altyazı TV'ye gidiyorsa açılır; bilgisayarda altyazı penceresi öne gelir ve taşınır.</summary>
+    private void OnNo(object sender, RoutedEventArgs e)
+    {
+        if (OnTv)
+        {
+            Controller.Step = OnboardingStep.Tv;
+            return;
+        }
+        notSeen = true;
+        ShowTest();
+        Controller.OverlayAdjusting = true;
+    }
 }

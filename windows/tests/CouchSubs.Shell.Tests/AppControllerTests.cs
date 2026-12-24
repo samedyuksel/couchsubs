@@ -51,7 +51,11 @@ internal sealed class FakeStream : IStreamSession
     /// <summary>Oturum yeniden denemeyi bıraktı (PS5'te Uzaktan Oynatma çöktü, Xbox denemeleri bitti).</summary>
     public bool GaveUp { get; set; }
     public bool HasGivenUp => GaveUp;
-    public void Dispose() { }
+    public bool Disposed { get; private set; }
+    public void Dispose() => Disposed = true;
+    /// <summary>Konsoldaki bağlantının kapanması (verilmezse hemen kapanmış sayılır).</summary>
+    public TaskCompletionSource? Closing { get; set; }
+    public Task Closed => Closing?.Task ?? Task.CompletedTask;
     public void Emit(SessionState state) => StateChanged?.Invoke(state);
     public void Emit(Frame frame) => FrameReceived?.Invoke(frame);
     /// <summary>Çeviri sürerken verilen ses ayarları (Xbox).</summary>
@@ -89,7 +93,11 @@ internal sealed class FakeTranslation : ITranslationModel
     }
     /// <summary>Verilirse Create bunu fırlatır (ör. CTranslate2 çalışma zamanı eksik).</summary>
     public Exception? CreateError { get; set; }
-    public ITextTranslator Create(string source, string target) => CreateError is { } error ? throw error : new EchoTranslator();
+    public ITextTranslator Create(string source, string target) => CreateError is { } error ? throw error : new EchoTranslator(this);
+    /// <summary>Verilirse her çeviri bunu fırlatır.</summary>
+    public Exception? TranslateError { get; set; }
+    /// <summary>Motora giden satırlar.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Translated { get; } = [];
 
     public bool EngineFailed { get; private set; }
     public event Action? EngineFailure;
@@ -101,9 +109,13 @@ internal sealed class FakeTranslation : ITranslationModel
         EngineFailure?.Invoke();
     }
 
-    private sealed class EchoTranslator : ITextTranslator
+    private sealed class EchoTranslator(FakeTranslation model) : ITextTranslator
     {
-        public Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default) => Task.FromResult("TR: " + text);
+        public Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
+        {
+            model.Translated.Enqueue(text);
+            return model.TranslateError is { } error ? Task.FromException<string>(error) : Task.FromResult("TR: " + text);
+        }
     }
 }
 
@@ -257,6 +269,9 @@ internal sealed class FakeServices : IAppServices
         return RunningRemotePlay;
     }
     public List<WindowCaptureTarget> CaptureWindowStreams { get; } = [];
+    /// <summary>Ekranda görünen pencereler (Ayarlar'daki liste, Bağlantı Testi).</summary>
+    public List<WindowCaptureTarget> OpenWindows { get; } = [];
+    public IReadOnlyList<WindowCaptureTarget> CaptureWindows() => OpenWindows;
     public IStreamSession MakeCaptureWindowStream(WindowCaptureTarget target)
     {
         CaptureWindowStreams.Add(target);

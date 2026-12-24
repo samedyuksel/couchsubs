@@ -21,8 +21,11 @@ namespace CouchSubs.App.Views;
 public partial class HistoryView : UserControl
 {
     /// <summary>Tablodaki bir satır (saat yerel, kaynak etiketi çevrilmiş).</summary>
-    public sealed record Row(string Time, string Translation, string Source, string Origin, ChipTone Tone, SubtitleHistory.Entry Entry)
+    /// <param name="Day">Günün ilk satırında başlık (Bugün, Dün ya da tarih); diğerlerinde null.</param>
+    public sealed record Row(string? Day, string Time, string Translation, string Source, string Origin, ChipTone Tone, SubtitleHistory.Entry Entry)
     {
+        /// <summary>Ekran okuyucunun okuduğu satır.</summary>
+        public string Spoken => string.Join(". ", new[] { Day, Time, Translation, Source, Origin }.Where(part => !string.IsNullOrEmpty(part)));
         /// <summary>Paket satırında paket simgesi (Perde: amber hap + simge), çeviride nokta.</summary>
         public string? Glyph => Tone == ChipTone.Amber ? "\uE7B8" : null;
     }
@@ -76,20 +79,26 @@ public partial class HistoryView : UserControl
         shown = [.. all.Where(entry => (origin is null || entry.Origin == origin)
             && (query.Length == 0 || culture.CompareInfo.IndexOf(entry.Translation + "\n" + entry.Source, query, CompareOptions.IgnoreCase) >= 0))];
         var engine = EngineName();
-        Lines.ItemsSource = shown.Select(entry => new Row(
+        var today = SubtitleHistory.LocalDay(DateTime.UtcNow);
+        // Yeni satır gelince seçim kaybolmasın: "Hatalı Çeviriyi Bildir" ve Kopyala seçili satırla çalışır.
+        var selected = (Lines.SelectedItem as Row)?.Entry.Id;
+        var rows = SubtitleHistory.Days(shown).SelectMany(day => day.Entries.Select((entry, index) => new Row(
+            index == 0 ? HistoryDay.Title(day.Date, today, text) : null,
             entry.Date.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture),
             entry.Translation,
             entry.Source,
             entry.Origin == LineOrigin.Pack ? text["Pack"] : engine,
             entry.Origin == LineOrigin.Pack ? ChipTone.Amber : ChipTone.Muted,
-            entry)).ToList();
+            entry))).ToList();
+        Lines.ItemsSource = rows;
+        Lines.SelectedItem = selected is { } id ? rows.Find(row => row.Entry.Id == id) : null;
         var empty = shown.Count == 0;
         EmptyHint.Text = all.Count == 0 ? text["No subtitles yet. Lines translated while you play appear here."] : text["No lines match this search."];
         EmptyPanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         EmptyIcon.Glyph = all.Count == 0 ? "\uE8BD" : "\uE721";
         Lines.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        var today = shown.Count(entry => entry.Date.ToLocalTime().Date == DateTime.Now.Date);
-        Summary.Text = controller.PlayedGame is { } game ? text.Format("%@ · Today · %lld Lines", game, today) : text.Format("Today · %lld Lines", today);
+        var count = SubtitleHistory.TodayCount(shown);
+        Summary.Text = controller.PlayedGame is { } game ? text.Format("%@ · Today · %lld Lines", game, count) : text.Format("Today · %lld Lines", count);
         ExportButton.IsEnabled = !empty;
         CopyAllButton.IsEnabled = !empty;
         ReportButton.IsEnabled = !empty;
@@ -133,7 +142,7 @@ public partial class HistoryView : UserControl
         }
     }
 
-    /// <summary>Seçili (yoksa en yeni) satır GitHub'da yeni sorun sayfasında, İngilizce ve Türkçesiyle açılır.</summary>
+    /// <summary>Görünen satırlardan seçili olan (yoksa en yenisi) GitHub'da yeni sorun sayfasında, İngilizce ve Türkçesiyle açılır.</summary>
     private void OnReport(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } row) return;
