@@ -490,7 +490,7 @@ public sealed class StepTimeline : StackPanel
                 texts.Children.Add(detail);
             }
             row.Children.Add(texts);
-            AutomationProperties.SetName(row, step.Title);
+            AutomationProperties.SetName(row, string.IsNullOrEmpty(step.Detail) ? step.Title : $"{step.Title}. {step.Detail}");
             Children.Add(row);
         }
     }

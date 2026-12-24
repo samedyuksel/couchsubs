@@ -141,6 +141,17 @@ public sealed class LiveServices : IAppServices
     public IReadOnlyList<WindowCaptureTarget> CaptureWindows() => RemotePlayWindowStream.ListCaptureWindows();
     public bool RemotePlayInstalled(RemotePlayApp app) => RemotePlayWindowStream.IsInstalled(app);
     public string? RunningRemotePlayApp() => RemotePlayWindowStream.RunningApp();
+    /// <summary>Akışın okuyacağı görünür pencere var mı (yalnız süreç açıksa ya da pencere simge durumundaysa okunamaz).</summary>
+    public bool RemotePlayWindowOpen(RemotePlayApp app) => RemotePlayWindowStream.OverlayTarget(app) != IntPtr.Zero;
+
+    /// <summary>Önce kayıtlı adrese sorulur: elle girilen ya da büyük ağdaki adres genel aramada çıkmayabilir. Yanıt yoksa ağ
+    /// aranır (konsolun adresi değişmiş olabilir; çeviri başlayınca da böyle bulunur).</summary>
+    public async Task<bool> ConsoleAnswersAsync(RegisteredConsole console)
+    {
+        var atHost = await ConsoleDiscovery.DiscoverAsync(console.Host, TimeSpan.FromSeconds(2), kinds: [console.Kind]);
+        if (atHost.Any(found => ConsoleIdentity.IsRegistered(found, console))) return true;
+        return (await DiscoverConsolesAsync()).Any(found => ConsoleIdentity.IsRegistered(found, console));
+    }
 
     public IKeeper MakeKeeper(LgTv tv, string? key, IReadOnlyDictionary<string, string> parameters, Func<bool> appConnected, Action<LgTv> onMoved,
                               Action<string> onKey, Func<int?>? consolePort = null,

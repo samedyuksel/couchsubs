@@ -61,6 +61,25 @@ public sealed class SubtitleHistory
         return [.. entries.Where(entry => entry.Date >= since)];
     }
 
+    /// <summary>Bir günün satırları ("Geçmiş"teki gün başlıkları).</summary>
+    public sealed record Day(DateOnly Date, IReadOnlyList<Entry> Entries);
+
+    /// <summary>Satırları yerel gününe göre ayırır; sıra korunur (en yeni gün ve en yeni satır başta; Mac SubtitleHistory.days).</summary>
+    public static IReadOnlyList<Day> Days(IEnumerable<Entry> entries, TimeZoneInfo? timeZone = null) =>
+        [.. entries.GroupBy(entry => LocalDay(entry.Date, timeZone)).Select(day => new Day(day.Key, [.. day]))];
+
+    /// <summary><paramref name="now"/> gününün satır sayısı ("Bugün · N Satır").</summary>
+    public static int TodayCount(IEnumerable<Entry> entries, DateTime? now = null, TimeZoneInfo? timeZone = null)
+    {
+        var today = LocalDay(now ?? DateTime.UtcNow, timeZone);
+        return entries.Count(entry => LocalDay(entry.Date, timeZone) == today);
+    }
+
+    public static DateOnly LocalDay(DateTime utc, TimeZoneInfo? timeZone = null) => DateOnly.FromDateTime(Local(utc, timeZone));
+
+    private static DateTime Local(DateTime utc, TimeZoneInfo? timeZone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone ?? TimeZoneInfo.Local);
+
     public void Clear() => entries.Clear();
 
     /// <summary>Aynı satırlarla bağımsız kopya (dosyaya başka iş parçacığında yazmak için).</summary>
@@ -74,10 +93,7 @@ public sealed class SubtitleHistory
     /// <summary>Satırlar düz metin olarak (kopyalamak için): her satırda yerel saat, Türkçe ve İngilizcesi.</summary>
     public static string PlainText(IEnumerable<Entry> entries, TimeZoneInfo? timeZone = null) =>
         string.Join("\n\n", entries.Select(entry =>
-        {
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(entry.Date, DateTimeKind.Utc), timeZone ?? TimeZoneInfo.Local);
-            return $"[{local.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}] {entry.Translation}\n{entry.Source}";
-        }));
+            $"[{Local(entry.Date, timeZone).ToString("HH:mm:ss", CultureInfo.InvariantCulture)}] {entry.Translation}\n{entry.Source}"));
 
     // --- Dosya ---
 

@@ -102,7 +102,10 @@ public partial class MainView : UserControl
             or nameof(AppController.OnlineIssue) or nameof(AppController.CanStart) or nameof(AppController.IsStarting)
             or nameof(AppController.DemoMode))
             Refresh();
+        if (e.PropertyName is nameof(AppController.Settings) or nameof(AppController.InstalledPacks) or nameof(AppController.TranslatorNeedsWarning))
+            ShowTranslatorCards();
         if (e.PropertyName is nameof(AppController.Settings) or nameof(AppController.InstalledPacks) or nameof(AppController.PlayedGame)
+            or nameof(AppController.TranslatorNeedsWarning)
             or nameof(AppController.XboxNeedsGame) or nameof(AppController.IsRunning) or nameof(AppController.Ps5Tone) or nameof(AppController.TvTone) or nameof(AppController.TvClients)
             or nameof(AppController.DemoMode) or nameof(AppController.CanStart) or nameof(AppController.TranslatorStatus) or nameof(AppController.OnlineIssue)
             or nameof(AppController.TvReconnecting) or nameof(AppController.TvStatusText))
@@ -297,8 +300,7 @@ public partial class MainView : UserControl
         DimButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         DimGap.Width = running ? new GridLength(Sp.V("s")) : new GridLength(0);
         DimColumn.Width = running ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        ModelCard.Visibility = controller.ModelInstalled ? Visibility.Collapsed : Visibility.Visible;
-        EngineCard.Visibility = controller.TranslatorStatus == TranslatorStatus.EngineFailed ? Visibility.Visible : Visibility.Collapsed;
+        ShowTranslatorCards();
         // Çevrimiçi motor çeviremiyor; satırlar bu arada cihaz üstü modelle geliyor.
         var issue = running ? controller.OnlineIssue : null;
         OnlineCard.Visibility = issue is null ? Visibility.Collapsed : Visibility.Visible;
@@ -308,12 +310,22 @@ public partial class MainView : UserControl
             OnlineTitle.Text = text.Format("%@ is not translating right now", engine.DisplayName());
             // Cihaz üstü model kurulu değilse ya da açılamadıysa "ücretsiz çeviri kullanılıyor" denmez: bu arada yalnız
             // oyun paketleri çevirir (GitHub #1322; Mac ve iPhone ile aynı metin).
-            var freeTranslation = controller.ModelInstalled && controller.TranslatorStatus != TranslatorStatus.EngineFailed;
             OnlineReason.Text = state.Describe(engine, text, controller.Settings.LocalAiServer) + " "
-                + text[freeTranslation ? "Meanwhile the free translation is used." : "The free translation doesn't work on this system, so meanwhile only game packs translate."];
+                + text[controller.FreeTranslationWorks ? "Meanwhile the free translation is used." : "The free translation doesn't work on this system, so meanwhile only game packs translate."];
         }
         Preview.SetLive(running);
         ShowNotices();
+    }
+
+    /// <summary>
+    /// Ücretsiz çevirinin iki uyarısı (model eksik, motor açılamadı). "Yalnızca Oyun Paketi"nde motor kullanılmadığı için ikisi
+    /// de, satırlar paketten gelirken de motor uyarısı görünmez (<see cref="AppController.TranslatorNeedsWarning"/>, Mac ile aynı).
+    /// </summary>
+    private void ShowTranslatorCards()
+    {
+        ModelCard.Visibility = !controller.ModelInstalled && !controller.Settings.UsesPackOnlySubtitles() ? Visibility.Visible : Visibility.Collapsed;
+        EngineCard.Visibility = controller.TranslatorNeedsWarning && controller.TranslatorStatus == TranslatorStatus.EngineFailed
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -417,7 +429,7 @@ public partial class MainView : UserControl
         GameTile.Show(text["Game"], game ?? text["Not Recognized"], hasPack ? text["Pack"] : needsGame ? text["Choose"] : null,
             needsGame ? StatusTone.Warning : game is null ? StatusTone.Idle : StatusTone.Good, "\uE9CE", IconTone.Gray, game, needsGame);
 
-        var engineTone = controller.TranslatorStatus == TranslatorStatus.EngineFailed || (running && controller.OnlineIssue is not null) ? StatusTone.Warning : StatusTone.Good;
+        var engineTone = controller.TranslatorNeedsWarning || (running && controller.OnlineIssue is not null) ? StatusTone.Warning : StatusTone.Good;
         var engine = settings.Engine == TranslationEngine.Free ? text["Free Translation"] : settings.Engine.DisplayName();
         EngineTile.Show(text["Translation"], engine, $"{settings.SourceLanguage.ToUpperInvariant()}→{settings.TargetLanguage.ToUpperInvariant()}", engineTone, "\uF2B7", IconTone.Sky);
 
@@ -509,8 +521,7 @@ public partial class MainView : UserControl
         {
             case HomeProblemKind.PictureStopped:
                 AddFix(text["Reconnect Now"], null, primary: true, () => controller.Reconnect());
-                AddFix(text["Open the Connection Test"], null, primary: false,
-                    () => SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Devices));
+                AddFix(text["Open the Connection Test"], null, primary: false, () => controller.Step = OnboardingStep.Test);
                 break;
             case HomeProblemKind.MenuOpen:
                 var on = controller.Settings is { AutoScreenText: true, ScreenTextMenus: true };

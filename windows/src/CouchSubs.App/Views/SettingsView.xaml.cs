@@ -587,7 +587,7 @@ public partial class SettingsView : UserControl
     /// <summary>"TV'de CouchSubs'ı Aç": düğme iş bitene kadar "TV'de açılıyor…" der ve basılamaz; sonuç kısa süre görünür.</summary>
     private async void OnOpenTvApp(object sender, RoutedEventArgs e)
     {
-        if (tvOpening) return;
+        if (tvOpening || tvTesting) return;
         tvOpening = true;
         ShowTvOutcome(null, false);
         ShowTvActions();
@@ -596,7 +596,7 @@ public partial class SettingsView : UserControl
             var connected = await controller.OpenTvAppOnTvAsync();
             // TV'ye ulaşılamadıysa kartta zaten açık hata ve çözümler var.
             if (!connected && !controller.HasTvUnreachableProblem)
-                ShowTvOutcome(Localizer.Current["The TV app did not connect. Make sure the TV is on and on the same network, then try again."], true);
+                ShowTvOutcome(Localizer.Current[AppController.TvDidNotConnect], true);
         }
         catch (Exception error) { ShowTvOutcome(error.Message, true); }
         finally
@@ -607,6 +607,7 @@ public partial class SettingsView : UserControl
     }
 
     private bool tvOpening;
+    private bool tvTesting;
     private int lastTvClients;
     private bool wasInstallingTvApp;
     private readonly System.Windows.Threading.DispatcherTimer tvOutcomeTimer = new() { Interval = TimeSpan.FromSeconds(4) };
@@ -620,8 +621,10 @@ public partial class SettingsView : UserControl
         OpenTvAppButton.Visibility = controller.HasTv && controller.TvClients == 0 ? Visibility.Visible : Visibility.Collapsed;
         OpenTvAppButton.Content = text[tvOpening ? "Opening on the TV…" : "Open CouchSubs on the TV"];
         PerdeProps.SetBusy(OpenTvAppButton, tvOpening);
-        OpenTvAppButton.IsEnabled = !tvOpening && !installing;
-        TestTvButton.IsEnabled = !tvOpening && !installing;
+        OpenTvAppButton.IsEnabled = !tvOpening && !tvTesting && !installing;
+        TestTvButton.Content = text[tvTesting ? "Sending…" : "Send Test Subtitle"];
+        PerdeProps.SetBusy(TestTvButton, tvTesting);
+        TestTvButton.IsEnabled = !tvOpening && !tvTesting && !installing;
 
         string? phase = null;
         var step = -1;
@@ -830,7 +833,7 @@ public partial class SettingsView : UserControl
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
-        var toggle = new MenuItem { Header = text[enabled ? "Turn Pack Off" : "Turn Pack On"] };
+        var toggle = new MenuItem { Header = text[enabled ? "Turn Off Pack" : "Turn On Pack"] };
         toggle.Click += (_, _) => controller.SetPack(pack, !enabled);
         cover.ContextMenu = new ContextMenu { Items = { toggle, choose, remove } };
         if (controller.CanDeletePack(pack))
@@ -866,7 +869,7 @@ public partial class SettingsView : UserControl
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             if (IsLoaded)
-                MessageBox.Show(Host, text["The game pack could not be deleted."], text["Game packs"], MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(Host, text["The pack could not be deleted."], text["Game packs"], MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -2217,11 +2220,35 @@ public partial class SettingsView : UserControl
         Update(s => s.WithExtraArea(extra.Id, a => a with { Region = region }));
     }
 
+    /// <summary>
+    /// "Deneme Altyazısı Gönder": TV uygulaması kapalıysa açılıp bağlanması beklenir; "Gönderildi" yalnız yazı TV'ye gerçekten
+    /// gittiyse söylenir, gitmediyse nedeni (Mac TV kartıyla aynı). Eskiden hiçbir sonuç gösterilmiyordu.
+    /// </summary>
     private async void OnTest(object sender, RoutedEventArgs e)
     {
-        controller.SendTestSubtitle();
-        // Eşli TV'ye ulaşılamıyorsa deneme altyazısı gitmez; kart bunu söyler (adres değişmiş olabilir).
-        await controller.EnsureTvReachableAsync();
+        if (tvOpening || tvTesting) return;
+        ShowTvOutcome(null, false);
+        var text = Localizer.Current;
+        if (!controller.ShowsOnTv)
+        {
+            ShowTvOutcome(text["Subtitles don't go to the TV right now. Under Show Subtitles On, choose the TV, then try again."], true);
+            return;
+        }
+        tvTesting = true;
+        ShowTvActions();
+        try
+        {
+            // Eşli TV'ye ulaşılamıyorsa kartta zaten açık hata ve çözümler var (adres değişmiş olabilir).
+            if (!await controller.EnsureTvReachableAsync()) return;
+            if (await controller.SendTestSubtitleAsync() && (controller.HasTv || controller.TvClients > 0)) ShowTvOutcome(text["Sent"], false);
+            else if (!controller.HasTvUnreachableProblem) ShowTvOutcome(text[AppController.TvDidNotConnect], true);
+        }
+        catch (Exception error) { ShowTvOutcome(error.Message, true); }
+        finally
+        {
+            tvTesting = false;
+            ShowTvActions();
+        }
     }
 
     /// <summary>~10 sn'de bir eşli TV'nin adresine bakar (kart görünürken).</summary>

@@ -8,6 +8,18 @@ namespace CouchSubs.RemotePlay.Tests;
 
 public class StaleSessionEventTests
 {
+    /// Uygulama kapanırken beklenen görev: bağlantı yoksa kuyruk boşalınca, Dispose'dan önce bitmez.
+    [Fact]
+    public async Task ClosedCompletesAfterDispose()
+    {
+        var session = new StreamSession(new RegisteredConsole("127.0.0.1", "test", new byte[16], new byte[16]), new byte[8]);
+        session.Stop();
+        await Task.Delay(100);
+        Assert.False(session.Closed.IsCompleted);
+        session.Dispose();
+        await session.Closed.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     [Theory]
     [InlineData(NativeMethods.EventConnected, 0)]
     [InlineData(NativeMethods.EventLoginPin, 0)]

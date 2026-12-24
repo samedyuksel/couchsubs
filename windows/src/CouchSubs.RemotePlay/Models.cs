@@ -200,6 +200,11 @@ public interface IStreamSession : IDisposable
     void Start();
     /// <summary>Bloklamaz: oturum arka planda kapatılır.</summary>
     void Stop();
+    /// <summary>
+    /// <see cref="IDisposable.Dispose"/> sonrası konsoldaki bağlantı gerçekten kapanınca biter. Uygulama kapanırken kısa süre
+    /// beklenir; süreç kapanış bitmeden sona ererse PS5 oturumu açık sanır (Mac StreamSession.stopAndWait).
+    /// </summary>
+    Task Closed => Task.CompletedTask;
     /// <summary>Bilgisayar uykudan uyandığında ya da ağ değiştiğinde çağrılır.</summary>
     void ReconnectNow();
     /// <summary>
