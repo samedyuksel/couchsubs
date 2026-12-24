@@ -226,7 +226,7 @@ struct HomeScreen: View {
                     PerdeCoverStack(titles: coverTitles)
                     VStack(alignment: .leading, spacing: Mobile.Space.hair) {
                         Text("Instant subtitles with ready packs").font(Mobile.TypeScale.headline).lineLimit(1)
-                        Text(model.installedPacks.isEmpty ? String(localized: "GTA V, RDR2, Mafia and 3 more games")
+                        Text(model.installedPacks.isEmpty ? String(localized: "GTA 6, GTA V, Red Dead Redemption 2, Mafia and more")
                              : PacksScreen.summary(model.installedPacks))
                             .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                             .lineLimit(1)
@@ -240,10 +240,10 @@ struct HomeScreen: View {
         .buttonStyle(DSFocusPlainStyle())
     }
 
-    /// Kapak yığınının oyunları: kurulu paketler, yoksa uygulamayla gelen ilk üç oyun.
+    /// Kapak yığınının oyunları: kurulu paketler, yoksa en bilinen üç oyun.
     private var coverTitles: [String] {
         let shelf = GameCatalog.packShelf(model.installedPacks).map(\.title)
-        return shelf.isEmpty ? ["Grand Theft Auto V", "Red Dead Redemption 2", "Mafia"] : shelf
+        return shelf.isEmpty ? ["Grand Theft Auto VI", "Grand Theft Auto V", "Red Dead Redemption 2"] : shelf
     }
 
     /// Altyazı karosunun rozeti: TV'nin markası; telefon ve OBS'te nerede göründüğü; TV yoksa "Kurulmadı".
@@ -472,9 +472,9 @@ struct RunningScreen: View {
             .buttonStyle(DSButtonStyle(kind: model.demoMode ? .stop : .live))
         }
         .fullScreenCover(isPresented: $showSubtitles) { SubtitleScreen() }
-        // Deneme modunda örnek görüntü bu ekranda görünsün diye altyazı ekranı kendiliğinden açılmaz.
+        // "Bu telefonda": altyazı ekranı oturumda bir kez kendiliğinden açılır, ana sekmeye her dönüşte değil.
         .onAppear {
-            if model.settings.output == .computer && !model.demoMode { showSubtitles = true }
+            if model.opensSubtitleScreen() { showSubtitles = true }
             #if DEBUG
             // Hata ayıklama: COUCHSUBS_SUBTITLES=1 ile altyazı ekranı kendiliğinden açılır (simülatör ekran görüntüleri).
             if ProcessInfo.processInfo.environment["COUCHSUBS_SUBTITLES"] == "1" { showSubtitles = true }

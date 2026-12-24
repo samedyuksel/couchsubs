@@ -140,6 +140,61 @@ final class PackStoreTests: XCTestCase {
         XCTAssertEqual(library.match("Hello there, my friend.")?.text, "Merhaba dostum.")
     }
 
+    private func storeWithBundled(_ hashes: [String: String]) -> PackStore {
+        PackStore(baseURL: base, directory: directory, session: session, bundledHashes: { hashes })
+    }
+
+    /// Uygulamayla gelen sürüm sunucudakiyle aynıysa paket indirilmez (Android ile aynı); sunucuda yenisi çıkınca iner.
+    func testBundledPackIsNotDownloadedUntilTheServerHasANewerOne() async throws {
+        StubProtocol.responses["/v1/packs"] = (200, manifest(sha: PackStore.sha256(pack).uppercased()))
+        StubProtocol.responses["/v1/packs/demo"] = (200, pack)
+        let store = storeWithBundled(["demo": PackStore.sha256(pack)])
+        let first = try await store.refresh(force: true)
+        XCTAssertEqual(first, 0)
+        XCTAssertEqual(StubProtocol.requests.map { $0.url!.path }, ["/v1/packs"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.filesDirectory.appendingPathComponent("demo.json.gz").path))
+        var lines = await store.lastLogLines
+        XCTAssertEqual(lines, ["Paketler güncel: 1 paket değişmedi"])
+        let replaced = await store.lastReplacedByBundled
+        XCTAssertEqual(replaced, 0)
+
+        let newer = Data(#"{"format":1,"id":"demo","title":"Demo","entries":{"\#(PackKey.key("Hello there, my friend.")!)":"Yeni."}}"#.utf8)
+        StubProtocol.responses["/v1/packs"] = (200, manifest(sha: PackStore.sha256(newer)))
+        StubProtocol.responses["/v1/packs/demo"] = (200, newer)
+        let second = try await store.refresh(force: true)
+        XCTAssertEqual(second, 1)
+        lines = await store.lastLogLines
+        XCTAssertEqual(lines, ["Paketler güncellendi: demo (güncellendi)"])
+        XCTAssertEqual(try Data(contentsOf: store.filesDirectory.appendingPathComponent("demo.json.gz")), newer)
+    }
+
+    /// Uygulama güncellemesi sunucudaki sürümü getirdi: indirilmiş eski kopya silinir (yoksa uygulamayla gelenin yerine
+    /// geçmeyi sürdürür) ve kitaplığın yeniden okunması istenir.
+    func testDownloadedCopyGivesWayToTheSameBundledVersion() async throws {
+        let old = Data(#"{"format":1,"id":"demo","title":"Demo","entries":{"\#(PackKey.key("Hello there, my friend.")!)":"Eski."}}"#.utf8)
+        StubProtocol.responses["/v1/packs"] = (200, manifest(sha: PackStore.sha256(old)))
+        StubProtocol.responses["/v1/packs/demo"] = (200, old)
+        try await store().refresh(force: true)
+        StubProtocol.responses["/v1/packs"] = (200, manifest(sha: PackStore.sha256(pack)))
+        StubProtocol.requests = []
+        let updated = storeWithBundled(["demo": PackStore.sha256(pack)])
+        let downloaded = try await updated.refresh(force: true)
+        XCTAssertEqual(downloaded, 0)
+        XCTAssertEqual(StubProtocol.requests.map { $0.url!.path }, ["/v1/packs"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: updated.filesDirectory.appendingPathComponent("demo.json.gz").path))
+        let replaced = await updated.lastReplacedByBundled
+        XCTAssertEqual(replaced, 1)
+    }
+
+    func testBundledHashesReadPackFiles() throws {
+        let bundled = directory.appendingPathComponent("bundled", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: true)
+        try pack.write(to: bundled.appendingPathComponent("gta-6.json.gz"))
+        try Data("not".utf8).write(to: bundled.appendingPathComponent("README.md"))
+        XCTAssertEqual(PackStore.bundledHashes(in: bundled), ["gta-6": PackStore.sha256(pack)])
+        XCTAssertEqual(PackStore.bundledHashes(in: nil), [:])
+    }
+
     func testRefreshIsDaily() async throws {
         StubProtocol.responses["/v1/packs"] = (200, Data(#"{"packs":[]}"#.utf8))
         let start = Date()

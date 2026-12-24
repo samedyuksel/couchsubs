@@ -54,6 +54,7 @@ struct PlatformScreen: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen == platform ? [.isSelected] : [])
     }
 }
 
@@ -213,6 +214,7 @@ struct XboxConsoleScreen: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected == console.id ? [.isSelected] : [])
                 }
             } else {
                 Tile { Text("Looking for your Xboxes…").font(Mobile.TypeScale.body).foregroundStyle(Mobile.Palette.secondary) }

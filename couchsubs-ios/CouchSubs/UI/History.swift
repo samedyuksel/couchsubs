@@ -364,9 +364,12 @@ private struct ExtraAreaEditor: View {
                         .foregroundStyle(Mobile.Palette.secondary)
                         .accessibilityLabel(Text("Remove"))
                 }
-                SegmentedTabs(options: [ExtraAreaPreset.quest: "Quest", .notification: "Notification", .phone: "Phone"],
-                              selection: Binding(get: { ExtraAreaPreset.matching(area.region) ?? .quest },
-                                                 set: { preset in settings.updateExtraArea(id: id) { $0.region = preset.region } }))
+                // Elle çizilen alan hazır yerlerden biri değildir: hiçbiri seçili görünmez (Android ile aynı).
+                SegmentedTabs(options: [ExtraAreaPreset?.some(.quest): "Quest", .some(.notification): "Notification", .some(.phone): "Phone"],
+                              selection: Binding<ExtraAreaPreset?>(get: { ExtraAreaPreset.matching(area.region) }, set: { preset in
+                                  guard let preset else { return }
+                                  settings.updateExtraArea(id: id) { $0.region = preset.region }
+                              }))
                 ExtraAreaPreview(region: area.region, preview: preview) { region in
                     settings.updateExtraArea(id: id) { $0.region = region }
                 }

@@ -88,7 +88,6 @@
     "Not signed in": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not signed in"}}, "tr": {"stringUnit": {"state": "translated", "value": "Giriş yapılmadı"}}}},
     "Microsoft": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Microsoft"}}, "tr": {"stringUnit": {"state": "translated", "value": "Microsoft"}}}},
     "Microsoft Account": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Microsoft Account"}}, "tr": {"stringUnit": {"state": "translated", "value": "Microsoft Hesabı"}}}},
-    "Sign In": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sign In"}}, "tr": {"stringUnit": {"state": "translated", "value": "Giriş Yap"}}}},
     "TVs on This Network": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TVs on This Network"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu Ağdaki TV'ler"}}}},
     "Scanning the network…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Scanning the network…"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ağ taranıyor…"}}}},
     "Looking for LG, Samsung and Android TVs on the same network.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Looking for LG, Samsung and Android TVs on the same network."}}, "tr": {"stringUnit": {"state": "translated", "value": "Aynı ağdaki LG, Samsung ve Android TV'ler aranıyor."}}}},
@@ -352,38 +351,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oyunun kendi altyazısını açın: CouchSubs sesi değil, ekrandaki İngilizce altyazıyı okur."
-          }
-        }
-      }
-    },
-    "Use ready areas for known games": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use ready areas for known games"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bilinen oyunlarda hazır alanları kullan"
-          }
-        }
-      }
-    },
-    "When a game with ready areas (such as GTA 6) is being played, its help box and messages are read and translated automatically. Your own extra areas take precedence.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When a game with ready areas (such as GTA 6) is being played, its help box and messages are read and translated automatically. Your own extra areas take precedence."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hazır alanı olan bir oyun (ör. GTA 6) oynanırken yardım kutusu ve mesajlar kendiliğinden okunup çevrilir. Kendi ek alanlarınız varsa onlar kullanılır."
           }
         }
       }
@@ -986,22 +953,6 @@
         }
       }
     },
-    "Sign in with Microsoft": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in with Microsoft"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microsoft ile giriş yap"
-          }
-        }
-      }
-    },
     "Sign in with the Microsoft account you use on your Xbox. The phone watches your Xbox home stream; your game keeps running.": {
       "localizations": {
         "en": {
@@ -1094,22 +1045,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Microsoft sayfasını aç"
-          }
-        }
-      }
-    },
-    "Choose your Xbox": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose your Xbox"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Xbox'unuzu seçin"
           }
         }
       }
@@ -9860,18 +9795,98 @@
         }
       }
     },
-    "GTA V, RDR2, Mafia and 3 more games": {
+    "GTA 6, GTA V, Red Dead Redemption 2, Mafia and more": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "GTA V, RDR2, Mafia and 3 more games"
+            "value": "GTA 6, GTA V, Red Dead Redemption 2, Mafia and more"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "GTA V, RDR2, Mafia ve 3 oyun daha"
+            "value": "GTA 6, GTA V, Red Dead Redemption 2, Mafia ve daha fazlası"
+          }
+        }
+      }
+    },
+    "Consoles on the network": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consoles on the network"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ağdaki konsollar"
+          }
+        }
+      }
+    },
+    "Sign out of Microsoft?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of Microsoft?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft hesabından çıkılsın mı?"
+          }
+        }
+      }
+    },
+    "Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri durur ve Microsoft girişi bu cihazdan silinir. Seçtiğiniz Xbox, TV ve çeviri ayarlarınız kalır."
+          }
+        }
+      }
+    },
+    "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun."
+          }
+        }
+      }
+    },
+    "In OBS on a computer on the same Wi-Fi, add a Browser source with this address (width 1920, height 1080).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In OBS on a computer on the same Wi-Fi, add a Browser source with this address (width 1920, height 1080)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aynı Wi-Fi'daki bilgisayarda OBS'te bu adresle bir Tarayıcı kaynağı ekleyin (genişlik 1920, yükseklik 1080)."
           }
         }
       }
@@ -10340,50 +10355,34 @@
         }
       }
     },
-    "Turkish subtitles for PS5 games": {
+    "Turkish subtitles for PlayStation and Xbox games": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turkish subtitles for PS5 games"
+            "value": "Turkish subtitles for PlayStation and Xbox games"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5 oyunlarına Türkçe altyazı"
+            "value": "PlayStation ve Xbox oyunlarına Türkçe altyazı"
           }
         }
       }
     },
-    "Your phone reads the English subtitles in the game, translates them and shows them on the TV or on its own screen. You keep playing without putting the controller down.": {
+    "CouchSubs reads the English subtitles of the game on your PS5, PS4 or Xbox, translates them and shows them on the TV or on this device. You keep playing without putting the controller down.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your phone reads the English subtitles in the game, translates them and shows them on the TV or on its own screen. You keep playing without putting the controller down."
+            "value": "CouchSubs reads the English subtitles of the game on your PS5, PS4 or Xbox, translates them and shows them on the TV or on this device. You keep playing without putting the controller down."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Telefonun oyundaki İngilizce altyazıyı okur, çevirir ve TV'de ya da kendi ekranında gösterir. Sen kumandayı bırakmadan oynarsın."
-          }
-        }
-      }
-    },
-    "190 thousand lines ready": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "190 thousand lines ready"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "190 bin satır hazır"
+            "value": "CouchSubs, PS5, PS4 ya da Xbox'ınızdaki oyunun İngilizce altyazısını okur, çevirir ve TV'de ya da bu cihazda gösterir. Siz kumandayı bırakmadan oynarsınız."
           }
         }
       }
@@ -10436,18 +10435,18 @@
         }
       }
     },
-    "On the phone": {
+    "On this device": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On the phone"
+            "value": "On this device"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Telefonda"
+            "value": "Bu cihazda"
           }
         }
       }
@@ -10484,18 +10483,18 @@
         }
       }
     },
-    "Keep the PS5, TV and phone on the same network": {
+    "Keep the console, the TV and this device on the same network": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the PS5, TV and phone on the same network"
+            "value": "Keep the console, the TV and this device on the same network"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5, TV ve telefon aynı ağda olsun"
+            "value": "Konsol, TV ve bu cihaz aynı ağda olsun"
           }
         }
       }
@@ -10516,18 +10515,18 @@
         }
       }
     },
-    "Show the subtitles on the TV over the game, or in large text on your phone. Setup takes a few minutes.": {
+    "The subtitles appear on the TV over the game, or in large text on this device. Setup takes a few minutes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show the subtitles on the TV over the game, or in large text on your phone. Setup takes a few minutes."
+            "value": "The subtitles appear on the TV over the game, or in large text on this device. Setup takes a few minutes."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Altyazıyı TV'de oyunun üstünde ya da telefonunda büyük yazıyla göster. Kurulum birkaç dakika sürer."
+            "value": "Altyazı TV'de oyunun üstünde ya da bu cihazda büyük yazıyla görünür. Kurulum birkaç dakika sürer."
           }
         }
       }
@@ -10783,23 +10782,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir'i seç, ekrandaki kodu yaz."
-          }
-        }
-      }
-    },
-    "%@ found": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ found"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ bulundu"
+            "value": "PS5'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir'i seçin, ekrandaki kodu yazın."
           }
         }
       }

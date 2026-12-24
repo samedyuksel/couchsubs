@@ -213,6 +213,16 @@ final class PhoneModel: ObservableObject {
     @Published private(set) var sessionPackLines = 0
     /// Çevirinin başladığı an (çalışma ekranındaki süre).
     @Published private(set) var runningSince: Date?
+    /// "Bu telefonda" altyazı ekranı bu oturumda kendiliğinden açıldı.
+    private var subtitleScreenOpened = false
+
+    /// Altyazı yalnız bu telefondayken altyazı ekranı kendiliğinden açılsın mı: oturumda bir kez. Eskiden kapatılsa da ana
+    /// sekmeye her dönüşte yeniden açılıyordu. Deneme modunda örnek görüntü ana ekranda görünsün diye açılmaz.
+    func opensSubtitleScreen() -> Bool {
+        guard isRunning, !demoMode, settings.output == .computer, !subtitleScreenOpened else { return false }
+        subtitleScreenOpened = true
+        return true
+    }
 
     struct RecentLine: Identifiable, Equatable {
         let id: Int
@@ -414,7 +424,8 @@ final class PhoneModel: ObservableObject {
         let savedPlatform = defaults.string(forKey: XboxStoreKey.platform).flatMap(ConsolePlatform.init(rawValue:))
         platform = savedPlatform ?? .playstation
         // PS5'i önceden eşlenmiş kurulumlar PlayStation sayılır, yeniden sorulmaz.
-        platformChosen = savedPlatform != nil || accountId != nil || console != nil
+        let platformChosen = savedPlatform != nil || accountId != nil || console != nil
+        self.platformChosen = platformChosen
         xboxConsole = store.load(XboxConsole.self, for: XboxStoreKey.console)
         let xboxToken = XboxUserToken.parse(store.load(String.self, for: XboxStoreKey.userToken))
         xboxSignedIn = xboxToken != nil
@@ -436,12 +447,9 @@ final class PhoneModel: ObservableObject {
         if loaded?.autoScreenTextReset != true || loaded?.screenTextExtrasReset != true, let data = try? JSONEncoder().encode(curated) {
             defaults.set(data, forKey: StoreKey.settings)
         }
-        // "Şimdilik geç" ile PSN ve PS5 atlandıysa PS5'siz ana ekrana gidilir; altyazı hedefi seçilmediyse oradan sürer.
-        let skipped = defaults.bool(forKey: Self.setupSkippedKey)
-        let done = (skipped || accountId != nil && console != nil) && store.load(Bool.self, for: StoreKey.setupComplete) == true
-        let xboxReady = savedPlatform == .xbox && xboxToken != nil && store.load(XboxConsole.self, for: XboxStoreKey.console) != nil
-        let doneAny = (done || xboxReady && store.load(Bool.self, for: StoreKey.setupComplete) == true)
-        step = doneAny ? .done : skipped ? .output : .welcome
+        step = Self.launchStep(setupComplete: store.load(Bool.self, for: StoreKey.setupComplete) == true,
+                               platformChosen: platformChosen,
+                               skipped: defaults.bool(forKey: Self.setupSkippedKey))
         disabledPacks = Set(defaults.stringArray(forKey: Self.disabledPacksKey) ?? [])
         let testing = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !testing {
@@ -489,12 +497,29 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    /// Açılıştaki kurulum adımı. Kurulum bir kez bittiyse ana ekran açılır; sonradan eksilen PSN girişi, PS5 eşleşmesi ya da
+    /// Microsoft girişi orada istenir (Android ile aynı). Eskiden PSN'den çıkan ya da Microsoft girişinin süresi dolan
+    /// kullanıcı sonraki açılışta "Hoş geldiniz"e düşüyordu. Konsol türü bilinmiyorsa (uygulama silinip yeniden kuruldu:
+    /// Anahtar Zinciri kalır, tercihler gider) kurulum yeniden sorulur. `skipped`: "Şimdilik geç" ile PSN ve PS5 atlandı;
+    /// altyazı hedefi seçilmediyse oradan sürer.
+    nonisolated static func launchStep(setupComplete: Bool, platformChosen: Bool, skipped: Bool) -> Step {
+        if setupComplete, platformChosen || skipped { return .done }
+        return skipped ? .output : .welcome
+    }
+
     // MARK: - Xbox (Beta)
 
+    /// Konsol türü seçildi. Çeviri sürerken değişirse eski konsolun oturumu kapanır; yeni konsol kuruluysa çeviri onunla
+    /// yeniden başlar (Mac ile aynı). Eskiden seçim değişiyor, eski oturum sürüyordu.
     func choosePlatform(_ value: ConsolePlatform) {
+        let changed = value != platform
+        let wasRunning = changed && isRunning && !demoMode
+        if wasRunning { stop() }
         platform = value
         platformChosen = true
         defaults.set(value.rawValue, forKey: XboxStoreKey.platform)
+        if changed { RemotePlayLog.write("Konsol türü: \(value == .xbox ? "Xbox (Beta)" : "PlayStation 5")") }
+        if wasRunning { Task { await start() } }
     }
 
     func chooseXbox(_ console: XboxConsole) {
@@ -502,8 +527,12 @@ final class PhoneModel: ObservableObject {
         store.save(console, for: XboxStoreKey.console)
     }
 
+    /// Microsoft'tan çıkış: süren Xbox oturumu durur, giriş bu telefondan silinir (Mac ile aynı).
     func signOutXbox() {
-        Task { await xboxAuth.signOut() }
+        if isXbox, isRunning, !demoMode { stop() }
+        let auth = xboxAuth
+        Task { await auth.signOut() }
+        store.remove(XboxStoreKey.userToken)
         xboxSignedIn = false
     }
 
@@ -515,6 +544,8 @@ final class PhoneModel: ObservableObject {
         accountId = nil
         console = nil
         hasLoginPasscode = false
+        // Konsol türü seçimi sorulmadan önceki kurulumlarda kayıtlı değildir; hesap da silinince kurulum baştan sorulmasın.
+        defaults.set(platform.rawValue, forKey: XboxStoreKey.platform)
         RemotePlayLog.write("PSN hesabından çıkıldı; PS5 eşleşmesi silindi")
     }
 
@@ -631,7 +662,8 @@ final class PhoneModel: ObservableObject {
         tvPairingRequest = nil
         tvPairingOpened = false
         subtitleAccessKey = key
-        startKeeper()
+        // Çeviri yokken TV açık tutulmaz: anahtar yenilenince TV kendiliğinden açılıyordu.
+        if isRunning { startKeeper() }
     }
 
     private func attachServer() {
@@ -819,6 +851,11 @@ final class PhoneModel: ObservableObject {
         InstallLog.shared.write(TVReach.pairDoneLine(tv, launched: pairing.launched))
         self.tv = tv
         store.save(tv, for: StoreKey.tv)
+        if let installed = installedTVApp, !tv.hasRecord(brand: installed.brand, host: installed.host) {
+            forgetInstalledTVApp()
+        } else if let update = tvAppUpdate, !tv.hasRecord(brand: update.brand, host: update.host) {
+            tvAppUpdate = nil
+        }
         // Samsung jetonla gelen bağlantıda jetonu yeniden göndermeyebilir; boş jeton saklı olanı silmez (#40).
         store.save(SamsungTokenHolder.keptToken(stored: savedKey, received: pairing.key), for: StoreKey.tvKey)
         tvKeySaved = true
@@ -851,6 +888,7 @@ final class PhoneModel: ObservableObject {
         tv = nil
         tvKeySaved = false
         tvAppMissing = false
+        forgetInstalledTVApp()
         tvNotResponding = false
         tvUnreachableHost = nil
         defaults.removeObject(forKey: Self.setupSkippedKey)
@@ -928,6 +966,7 @@ final class PhoneModel: ObservableObject {
         }
         startedAt = Date()
         runningSince = startedAt
+        subtitleScreenOpened = false
         recentLines = []
         subtitleOffTip.reset()
         updateSubtitleOffTip()
@@ -3173,6 +3212,7 @@ final class PhoneModel: ObservableObject {
         guard let bundled = TVPackages.version(for: target.0) else { return }
         checkingTVApp = true
         tvAppCheckedAt = Date()
+        let savedTV = tv
         defer { checkingTVApp = false }
         let version: String
         switch await TVAppVersionCheck.check(brand: target.0, host: target.1, port: target.2) {
@@ -3183,6 +3223,8 @@ final class PhoneModel: ObservableObject {
             return
         case .version(let value): version = value
         }
+        // Denetim sürerken başka TV seçildiyse eski TV'nin sürümü yeni TV'nin kaydı olmaz.
+        guard tv?.brand == savedTV?.brand, tv?.host == savedTV?.host else { return }
         if Versions.isNewer(bundled, than: version) {
             tvAppUpdate = TVAppUpdate(brand: target.0, host: target.1, port: target.2, installed: version, bundled: bundled)
         } else {
@@ -3356,6 +3398,17 @@ final class PhoneModel: ObservableObject {
     func androidTVPortChanged(host: String, port: UInt16) {
         guard let installed = installedTVApp, installed.brand == .androidTV, installed.host == host, installed.port != port else { return }
         saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: host, port: port, version: installed.version))
+    }
+
+    /// Başka bir TV seçildi ya da kurulum sıfırlandı: önceki TV'deki uygulamanın kaydı ve ona ait öneriler bırakılır. Eskiden
+    /// kayıt kalıyor, sürüm denetimi, güncelleme önerisi ve kurulum ekranı eski TV'ye bakıyordu.
+    private func forgetInstalledTVApp() {
+        installedTVApp = nil
+        defaults.removeObject(forKey: StoreKey.tvAppInstalled)
+        tvAppUpdate = nil
+        tvAppStaleRunning = nil
+        lgRunningCheck = nil
+        tvAppCheckedAt = nil
     }
 
     private func saveInstalledTVApp(_ value: InstalledTVApp) {
