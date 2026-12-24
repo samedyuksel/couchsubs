@@ -238,12 +238,12 @@ private struct FreeAreaView: View {
         let region = CropRegion(top: (area.minY - picture.minY) / picture.height, bottom: (area.maxY - picture.minY) / picture.height,
                                 left: (area.minX - picture.minX) / picture.width, right: (area.maxX - picture.minX) / picture.width)
         Task {
+            // Önceki seçim çevriliyorsa bu seçim sırasını bekler (`LatestTurn`); araya yenisi girerse sonucu atılır.
             let (outcome, translated) = await model.translateFreeArea(frame, region)
             guard token == version else { return }
             switch outcome {
             case .shown: result = translated?.translation ?? ""
             case .noText: result = String(localized: "No text found in this area.")
-            case .busy: result = String(localized: "Translating…")
             default: result = String(localized: "Could not translate this area.")
             }
             // Yalnız TV'de gösteriliyorsa bu Mac'in işi bitmiştir; pencere kendiliğinden kapanır.

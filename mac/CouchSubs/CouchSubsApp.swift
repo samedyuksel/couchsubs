@@ -53,8 +53,9 @@ struct CouchSubsApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: MainWindow.id) {
             RootView()
+                .background(MainWindowProbe())
                 .environmentObject(model)
                 // Sparkle kendi takviminde günde bir bakar; yeni sürüm her açılışta fark edilsin diye açılışta da sessizce bakılır.
                 .environment(\.checkForUpdates, checkForUpdates)
@@ -99,6 +100,51 @@ struct CouchSubsApp: App {
             MenuBarPanel().environmentObject(model)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Ana pencere: menü çubuğundaki "CouchSubs'ı Aç" açık pencereyi öne getirir, kapatılmışsa yenisini açar (eskiden yalnız
+/// uygulama öne geliyordu, kapalı pencere geri gelmiyordu).
+@MainActor
+final class MainWindow {
+    static let shared = MainWindow()
+    nonisolated static let id = "main"
+
+    /// Açık ana pencereler (simge durumundakiler de).
+    private let open = NSHashTable<NSWindow>.weakObjects()
+    private let known = NSHashTable<NSWindow>.weakObjects()
+
+    func track(_ window: NSWindow) {
+        open.add(window)
+        guard !known.contains(window) else { return }
+        known.add(window)
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self, weak window] _ in
+            MainActor.assumeIsolated { if let window { self?.open.remove(window) } }
+        }
+        center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self, weak window] _ in
+            MainActor.assumeIsolated { if let window { self?.open.add(window) } }
+        }
+    }
+
+    func show(orOpen openWindow: () -> Void) {
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        guard let window = open.allObjects.first else { return openWindow() }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+}
+
+private struct MainWindowProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { MainWindow.shared.track(window) }
+        }
     }
 }
 

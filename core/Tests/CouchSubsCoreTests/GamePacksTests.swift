@@ -105,6 +105,16 @@ final class GamePackTests: XCTestCase {
         return GamePackLibrary(bundled: directory, user: nil)
     }
 
+    /// Tek tek kapatılan paketten satır gelmez, öbür paketler sürer (iPhone'daki kapalı karo ile aynı kural).
+    func testDisabledPackGivesNoLines() throws {
+        let library = try eldenAndRdr()
+        XCTAssertEqual(library.match("Rise, Tarnished.", disabled: [])?.text, "Kalk, Lekeli.")
+        XCTAssertNil(library.match("Rise, Tarnished.", disabled: ["elden-ring"]))
+        XCTAssertEqual(library.match("Easy, girl.", disabled: ["elden-ring"])?.text, "Sakin ol kızım.")
+        // Yeniden açılınca satır yine paketten gelir.
+        XCTAssertEqual(library.match("Rise, Tarnished.", disabled: ["rdr-2"])?.text, "Kalk, Lekeli.")
+    }
+
     /// Elle seçilen oyunda satırlar yalnız o oyunun paketinde aranır; paketi yoksa hiç aranmaz. Başka oyunların ortak
     /// satırları ("Let's go.") yanlış çeviri getirmez, oyunu da o pakete kaydırmaz (#218).
     func testChosenGameLimitsTheSearchToItsPack() throws {

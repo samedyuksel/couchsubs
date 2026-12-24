@@ -37,6 +37,10 @@ public enum StoreKey {
     /// OBS katmanı ya da ikinci ekran bu kurulumda en az bir kez bağlandı (UserDefaults): Mac'te altyazı sunucusu uygulama
     /// açılınca açılır (CS-JVARMM). Windows: StoreKeys.ViewerSeen.
     public static let viewerSeen = "viewerSeen"
+    /// Kullanıcının tek tek kapattığı oyun paketlerinin kimlikleri (UserDefaults; iPhone'daki PhoneModel ile aynı ad).
+    public static let disabledPacks = "disabledPacks"
+    /// Mac: "Yeniden Başlat"ta kapanan kopyanın bıraktığı kayıt (UserDefaults; bkz. `RelaunchHandoff`).
+    public static let relaunch = "relaunch"
 }
 
 /// Ayarlardaki çeviri motoru seçimi. Ücretsiz olan cihaz üstü çeviridir; bulut motorları kullanıcının kendi anahtarıyla

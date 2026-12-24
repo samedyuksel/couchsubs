@@ -292,7 +292,7 @@ struct ConsoleSettingsCard: View {
                             Button("Sign out of Microsoft") { model.signOutXbox() }.buttonStyle(DSButtonStyle(kind: .compact))
                         }
                     } else {
-                        Text("Xbox support is in Beta. If something goes wrong, tell us and we'll fix it as soon as we can.").dsMuted()
+                        Text("Sign in with the Microsoft account you use on your Xbox.").dsMuted()
                     }
                 }
             } else {
