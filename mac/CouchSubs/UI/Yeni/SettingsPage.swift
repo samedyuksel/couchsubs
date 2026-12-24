@@ -1544,7 +1544,7 @@ private struct TVSettingsCard: View {
                 }
             }
             if row.fromPlay {
-                Text(LocalizedStringKey(String(format: String(localized: "TV app is out of date (%@). Update it from the Play Store on the TV: search for “CouchSubs” and choose Update."),
+                Text(LocalizedStringKey(String(format: String(localized: "CouchSubs on the TV is %@ and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update."),
                                                row.version ?? ""))).dsMuted()
             }
             if case .upToDate = model.tvApp { TVAppReadyHints() }
