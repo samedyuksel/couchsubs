@@ -1065,4 +1065,4 @@ Mac'e özgü yol metinleri (Windows'taki "this PC" karşılıkları 26.windows't
 | On This Computer | Bu Bilgisayarda |
 | The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source. | Remote Play uygulaması bu Mac'te kurulu değil. Ayarlar › Cihazlar › Görüntü Kaynağı'ndan indirin. |
 | Your Microsoft sign-in expired. Sign in again in Settings › Devices › Console. | Microsoft girişinin süresi doldu. Ayarlar › Cihazlar › Konsol'dan yeniden giriş yapın. |
-| No shortcut is set for this. You can set one in Settings › Reading › Keyboard Shortcuts. | Bunun için kısayol atanmamış. Ayarlar › Okuma › Klavye Kısayolları'ndan atayabilirsiniz. |
+| No shortcut is set for this. You can set one in Settings › App › Keyboard Shortcuts. | Bunun için kısayol atanmamış. Ayarlar › Uygulama › Klavye Kısayolları'ndan atayabilirsiniz. |
