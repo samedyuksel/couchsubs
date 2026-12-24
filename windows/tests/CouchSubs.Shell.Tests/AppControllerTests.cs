@@ -1771,9 +1771,12 @@ public class AppControllerRunTests
     {
         var (controller, services) = SamsungReady();
         Assert.False(controller.ShowTvOpenHint);
+        // Ana ekrandaki TV kartı yalnız yapılacak iş varken görünür.
+        Assert.False(controller.TvNeedsAttention);
         await controller.StartAsync();
         var keeper = Assert.Single(services.Keepers);
         Assert.True(controller.ShowTvOpenHint);
+        Assert.True(controller.TvNeedsAttention);
         Assert.Contains("app list", controller.TvOpenHintText);
         Assert.False(controller.HasTvOpenReason);
         services.OnOpenResult!(TvOpenProblem.Unreachable);
@@ -1786,6 +1789,7 @@ public class AppControllerRunTests
         controller.Stop();
         Assert.False(controller.ShowTvOpenHint);
         Assert.False(controller.HasTvOpenReason);
+        Assert.False(controller.TvNeedsAttention);
         controller.Dispose();
     }
 
