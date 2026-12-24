@@ -245,11 +245,13 @@ private struct SettingsNav: View {
                         .opacity(selected || hovering ? 1 : 0.85)
                     VStack(alignment: .leading, spacing: DS.space("line")) {
                         Text(item.title).font(.dsBodyStrong).foregroundStyle(Color.dsText).lineLimit(1).minimumScaleFactor(0.8)
-                        Text(item.hint).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1)
+                        Text(item.hint).font(.dsCaption).foregroundStyle(Color.dsMuted)
+                            .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, DS.space("s"))
+                .padding(.vertical, DS.space("xs"))
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .background {
                     if selected {
@@ -549,9 +551,11 @@ private struct TranslationSettings: View {
         if engine != .free, model.settings.sourceLanguage != "en" {
             HintText(text: "Online engines only translate English games. Other game languages use the free translation.")
         }
-        if engine == .free {
+        if engine == .free, !model.hasKey(.gemini) || !model.hasDeepLKey {
             VStack(alignment: .leading, spacing: DS.space("s")) {
-                Text("For better translation, get a free Gemini key.").font(.dsSmall).fixedSize(horizontal: false, vertical: true)
+                if !model.hasKey(.gemini) {
+                    Text("For better translation, get a free Gemini key.").font(.dsSmall).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: DS.space("xs")) {
                     if !model.hasKey(.gemini) { addKeyButton("Add a Gemini Key", .gemini) }
                     if !model.hasDeepLKey { addKeyButton("Add a DeepL Key", .deepL) }

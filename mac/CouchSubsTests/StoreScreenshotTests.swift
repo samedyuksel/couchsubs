@@ -20,6 +20,7 @@ final class StoreScreenshotTests: XCTestCase {
     private static let scale: CGFloat = 2
     private static let store = CGSize(width: 2880, height: 1800)
     private var windows: [NSWindow] = []
+    private static var plain = false
 
     func testCaptureStoreScreens() async throws {
         guard let path = ProcessInfo.processInfo.environment["COUCHSUBS_STORE_SHOTS"] else {
@@ -47,7 +48,8 @@ final class StoreScreenshotTests: XCTestCase {
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
             ("03-oyun-paketleri", { model.openSettings(.translation, page: .packs) }),
-            ("04-ayarlar", { model.openSettings(.translation) }),
+            // Ayarlar kurulum sonrası hâliyle (ücretsiz çeviri, anahtar ekleme düğmeleri).
+            ("04-ayarlar", { model.settings.translationEngine = .free; model.removeKey(.gemini); model.openSettings(.translation) }),
             ("05-ayarlar-altyazi", { model.openSettings(.subtitles) }),
         ]
         for (name, prepare) in screens {
@@ -58,6 +60,14 @@ final class StoreScreenshotTests: XCTestCase {
             try save(name, capture(window))
             try diagnose(window, name: name, folder: folder)
             window.close()
+            if language == "tr", name == "01-ana" || name == "04-ayarlar" {
+                Self.plain = true
+                let window = show(AnyView(RootView().environmentObject(model)), size: size)
+                Self.plain = false
+                try await Task.sleep(for: .seconds(4))
+                try write(capture(window), to: folder.appendingPathComponent("tani/\(name)-sade.png"))
+                window.close()
+            }
         }
 
         // Bilgisayar ekranındaki altyazı penceresi; altında uygulamanın kendi çizdiği sahne.
@@ -166,7 +176,7 @@ final class StoreScreenshotTests: XCTestCase {
 
     private func show(_ view: AnyView, size: CGSize, titled: Bool = true) -> NSWindow {
         let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
-        let window = ShotWindow(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size), styleMask: style, backing: .buffered, defer: false)
+        let window = (Self.plain ? NSWindow.self : ShotWindow.self).init(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size), styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
