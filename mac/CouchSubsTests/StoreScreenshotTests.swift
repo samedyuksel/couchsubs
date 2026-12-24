@@ -189,7 +189,7 @@ final class StoreScreenshotTests: XCTestCase {
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(Color.dsBackground)
-        window.contentView = NSHostingView(rootView: view.appSurface().environment(\.colorScheme, .dark).environment(\.displayScale, Self.scale)
+        window.contentView = NSHostingView(rootView: view.appSurface().modifier(NoScrollEdgeEffect()).environment(\.colorScheme, .dark).environment(\.displayScale, Self.scale)
             .frame(maxWidth: .infinity, maxHeight: .infinity))
         window.setFrame(NSRect(origin: NSPoint(x: 40, y: 40), size: size), display: true)
         window.makeKeyAndOrderFront(nil)
@@ -200,21 +200,32 @@ final class StoreScreenshotTests: XCTestCase {
     /// Pencereyi çerçevesiyle (trafik ışıkları dahil) 2x çizer.
     private func capture(_ window: NSWindow) throws -> CGImage {
         let view = try XCTUnwrap(window.contentView?.superview ?? window.contentView)
-        // macOS 26 kaydırılan içeriğin kenarına ekran sunucusunda bulanıklaşan bir katman koyar; `cacheDisplay` onu çizemez
-        // ve altındaki içeriği boş bırakır. Uygulamanın kendi cam çubuğu zaten üstte olduğundan görüntü değişmez.
-        hideBackdrops(in: view)
+        removeEdgeEffects(in: view)
         let bounds = view.bounds
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * Self.scale), pixelsHigh: Int(bounds.height * Self.scale),
                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         rep.size = bounds.size
         view.cacheDisplay(in: bounds, to: rep)
+        // İçerik çizilemediyse saydam kalır: boş görüntü sessizce teslim edilmesin.
+        let middle = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.alphaComponent ?? 0
+        XCTAssertGreaterThan(middle, 0.99, "Pencerenin içeriği çizilmedi")
         return try XCTUnwrap((rep.retagging(with: .sRGB) ?? rep).cgImage)
     }
 
-    private func hideBackdrops(in view: NSView) {
-        if let layer = view.layer, String(describing: type(of: layer)) == "CABackdropLayer" { view.isHidden = true }
-        view.subviews.forEach(hideBackdrops)
+    /// macOS 26 başlık çubuğunun altına giren kaydırma görünümüne ekran sunucusunda çizilen bir kenar efekti koyar
+    /// (NSScrollPocket); `cacheDisplay` onu çizerken altındaki içeriği siler. `show` efekti kapatır, kalan olursa burada
+    /// çıkar. Uygulamanın kendi cam çubuğu zaten o kenarın üstünde olduğundan görüntü değişmez.
+    private func removeEdgeEffects(in view: NSView) {
+        for child in view.subviews {
+            if String(describing: type(of: child)).contains("ScrollPocket") { child.removeFromSuperview() } else { removeEdgeEffects(in: child) }
+        }
+    }
+
+    private struct NoScrollEdgeEffect: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(macOS 26, *) { content.scrollEdgeEffectHidden(true, for: .all) } else { content }
+        }
     }
 
     private func context(_ size: CGSize) throws -> CGContext {
