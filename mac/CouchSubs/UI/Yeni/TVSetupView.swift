@@ -20,6 +20,8 @@ struct TVSetupStep: View {
 
     @EnvironmentObject private var model: AppModel
     @State private var tvs: [LGTV] = []
+    /// IP adresiyle eklenenler; arama bitince de listede kalır.
+    @State private var manual: [LGTV] = []
     @State private var searching = false
     @State private var pairingHost: String?
     @State private var pairingBrand: TVBrand?
@@ -30,7 +32,7 @@ struct TVSetupStep: View {
         HStack(alignment: .top, spacing: DS.space("l")) {
             VStack(spacing: DS.space("l")) {
                 listCard
-                TVManualAddCard(tvs: $tvs)
+                TVManualAddCard(tvs: $tvs, manual: $manual)
                 otherChoices
             }
             .frame(maxWidth: .infinity)
@@ -257,7 +259,7 @@ struct TVSetupStep: View {
 
     private func search() async {
         searching = true
-        tvs = await model.discoverTVs()
+        tvs = LGTV.merged(found: await model.discoverTVs(), manual: manual)
         searching = false
     }
 
@@ -306,6 +308,7 @@ struct TVBrandMark: View {
 /// "TV Listede Yok mu?": marka seçici, tam yuvarlak IP kutusu ve kutunun içinde küçük Ekle; IP biçimi denetlenir.
 struct TVManualAddCard: View {
     @Binding var tvs: [LGTV]
+    @Binding var manual: [LGTV]
     @State private var brand: TVBrand = .lg
     @State private var host = ""
     @State private var error: String?
@@ -345,7 +348,8 @@ struct TVManualAddCard: View {
         }
         error = nil
         if !tvs.contains(where: { $0.host == address }) {
-            tvs.append(LGTV(name: TVBrandMark.name(brand), host: address, brand: brand))
+            manual.append(LGTV(name: TVBrandMark.name(brand), host: address, brand: brand))
+            tvs = LGTV.merged(found: tvs, manual: manual)
         }
         host = ""
     }

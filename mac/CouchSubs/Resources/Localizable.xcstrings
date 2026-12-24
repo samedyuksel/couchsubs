@@ -1221,7 +1221,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microsoft girişinin süresi doldu. Ayarlar › Konsol'dan yeniden giriş yapın."
+            "value": "Microsoft girişinin süresi doldu. Ayarlar › Cihazlar'dan yeniden giriş yapın."
           }
         }
       }
@@ -4886,7 +4886,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5 yanıt vermedi. Açık olduğundan (dinlenme modunda olmadığından), bu bilgisayarla aynı ağda bulunduğundan ve Uzaktan Oynatma'nın açık olduğundan emin olup yeniden deneyin."
+            "value": "PS5 yanıt vermedi. Açık olduğundan (dinlenme modunda olmadığından), bu bilgisayarla aynı ağda bulunduğundan ve PS5 ayarlarında Uzaktan Oynama'nın açık olduğundan emin olup yeniden deneyin."
           }
         }
       }
@@ -5288,7 +5288,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kayıtlı PS5, hesap ve TV bağlantısı silinecek."
+            "value": "Kayıtlı konsol, PSN hesabı, Xbox (Microsoft) girişi ve TV eşleşmesi silinir. Çeviri ve görünüm ayarları kalır."
           }
         }
       }
@@ -5592,7 +5592,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5'i açın. CouchSubs'ta giriş yaptığınız ikinci hesabın kullanıcısıyla Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşleştir'i açın ve orada görünen 8 haneli kodu girin."
+            "value": "PS5'i açın. CouchSubs'ta giriş yaptığınız ikinci hesabın kullanıcısıyla Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir'i açın ve orada görünen 8 haneli kodu girin."
           }
         }
       }
@@ -9068,7 +9068,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5 %@ adresinde bulunamadı, ağda aranıyor. Açık ve aynı ağda olduğundan emin olun; adresi değiştiyse Ayarlar > Konsol'da IP Adresi Gir'i kullanın. Yeniden bağlanılıyor…"
+            "value": "PS5 %@ adresinde bulunamadı, ağda aranıyor. Açık ve aynı ağda olduğundan emin olun; adresi değiştiyse Ayarlar › Cihazlar'da IP Adresi Gir'i kullanın. Yeniden bağlanılıyor…"
           }
         }
       }
@@ -9623,7 +9623,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5 yanıt vermedi. Açık olduğundan (dinlenme modunda değil), bu telefonla aynı Wi-Fi ağında olduğundan ve Uzaktan Oynatma'nın açık olduğundan emin olup yeniden deneyin."
+            "value": "PS5 yanıt vermedi. Açık olduğundan (dinlenme modunda değil), bu telefonla aynı Wi-Fi ağında olduğundan ve PS5 ayarlarında Uzaktan Oynama'nın açık olduğundan emin olup yeniden deneyin."
           }
         }
       }
@@ -10783,7 +10783,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PS5'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşle'yi seç, ekrandaki kodu yaz."
+            "value": "PS5'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir'i seç, ekrandaki kodu yaz."
           }
         }
       }
@@ -15812,7 +15812,7 @@
     "TV not in the list? Enter its IP address (on the TV under Settings › Network).": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TV not in the list? Enter its IP address (on the TV under Settings › Network)."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV listede yok mu? IP adresini yazın (TV'de Ayarlar › Ağ altında)."}}}},
     "The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5… If this keeps happening, make sure the PS5 is on and on the same network.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5… If this keeps happening, make sure the PS5 is on and on the same network."}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5 bağlantıyı henüz kabul etmedi. PS5 yeni açılıyor olabilir ya da ağdaki adresi değişmiş olabilir. Yeniden bağlanılıyor ve PS5 ağda aranıyor… Sürerse PS5'in açık ve aynı ağda olduğundan emin olun."}}}},
     "Add": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekle"}}}},
-    "The PS5 is on the network but is not waiting for a code. On the PS5 open Settings › System › Remote Play › Pair Device and enter the new code it shows. If the PS5 is in rest mode, turn it on first.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The PS5 is on the network but is not waiting for a code. On the PS5 open Settings › System › Remote Play › Pair Device and enter the new code it shows. If the PS5 is in rest mode, turn it on first."}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5 ağda ama kod beklemiyor. PS5'te Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşleştir'i açın ve ekranda çıkan yeni kodu girin. PS5 dinlenme modundaysa önce açın."}}}},
+    "The PS5 is on the network but is not waiting for a code. On the PS5 open Settings › System › Remote Play › Pair Device and enter the new code it shows. If the PS5 is in rest mode, turn it on first.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The PS5 is on the network but is not waiting for a code. On the PS5 open Settings › System › Remote Play › Pair Device and enter the new code it shows. If the PS5 is in rest mode, turn it on first."}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5 ağda ama kod beklemiyor. PS5'te Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir'i açın ve ekranda çıkan yeni kodu girin. PS5 dinlenme modundaysa önce açın."}}}},
     "The PS5 answered, but the pairing connection to it could not be opened. Turn off any VPN or firewall app that blocks the home network, then open Pair Device again on the PS5 and enter the new code.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The PS5 answered, but the pairing connection to it could not be opened. Turn off any VPN or firewall app that blocks the home network, then open Pair Device again on the PS5 and enter the new code."}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5 yanıt verdi ama eşleştirme bağlantısı açılamadı. Ev ağını engelleyen VPN ya da güvenlik duvarı uygulaması varsa kapatın, sonra PS5'te Cihazı Eşleştir'i yeniden açıp yeni kodu girin."}}}},
     "This computer has no free network ports left, so it cannot connect to the PS5. Restart the computer, then open Pair Device again on the PS5 and enter the new code.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This computer has no free network ports left, so it cannot connect to the PS5. Restart the computer, then open Pair Device again on the PS5 and enter the new code."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu bilgisayarda boş ağ bağlantı noktası (port) kalmadı, bu yüzden PS5'e bağlanamıyor. Bilgisayarı yeniden başlatın, sonra PS5'te Cihazı Eşleştir'i yeniden açıp yeni kodu girin."}}}},
     "This phone has no free network ports left, so it cannot connect to the PS5. Restart the phone, then open Pair Device again on the PS5 and enter the new code.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This phone has no free network ports left, so it cannot connect to the PS5. Restart the phone, then open Pair Device again on the PS5 and enter the new code."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu telefonda boş ağ bağlantı noktası (port) kalmadı, bu yüzden PS5'e bağlanamıyor. Telefonu yeniden başlatın, sonra PS5'te Cihazı Eşleştir'i yeniden açıp yeni kodu girin."}}}},
@@ -15903,7 +15903,7 @@
     "Sign In with the Second Account": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sign In with the Second Account"}}, "tr": {"stringUnit": {"state": "translated", "value": "İkinci Hesapla Giriş Yap"}}}},
     "Waiting for Sign-In in the Browser…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Waiting for Sign-In in the Browser…"}}, "tr": {"stringUnit": {"state": "translated", "value": "Tarayıcıda Giriş Bekleniyor…"}}}},
     "Signed In": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Signed In"}}, "tr": {"stringUnit": {"state": "translated", "value": "Giriş Yapıldı"}}}},
-    "The account is stored on this Mac. You can change it any time in Settings › Console and Source.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The account is stored on this Mac. You can change it any time in Settings › Console and Source."}}, "tr": {"stringUnit": {"state": "translated", "value": "Hesap bu Mac'te saklanır. İstediğiniz zaman Ayarlar › Konsol ve Kaynak'tan değiştirebilirsiniz."}}}},
+    "The account is stored on this Mac. You can change it any time in Settings › Console and Source.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The account is stored on this Mac. You can change it any time in Settings › Console and Source."}}, "tr": {"stringUnit": {"state": "translated", "value": "Hesap bu Mac'te saklanır. İstediğiniz zaman Ayarlar › Cihazlar'dan değiştirebilirsiniz."}}}},
     "Sign In Again": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sign In Again"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yeniden Giriş Yap"}}}},
     "If sign-in opens in the browser, finish it there; the app continues by itself.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "If sign-in opens in the browser, finish it there; the app continues by itself."}}, "tr": {"stringUnit": {"state": "translated", "value": "Giriş tarayıcıda açılırsa orada tamamlayın, uygulama kendiliğinden devam eder."}}}},
     "Let's Connect to the PS5": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Let's Connect to the PS5"}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5'e Bağlanalım"}}}},
@@ -15990,7 +15990,7 @@
     "Yes": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Yes"}}, "tr": {"stringUnit": {"state": "translated", "value": "Evet"}}}},
     "Confirmed": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirmed"}}, "tr": {"stringUnit": {"state": "translated", "value": "Onaylandı"}}}},
     "No, Next Input": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No, Next Input"}}, "tr": {"stringUnit": {"state": "translated", "value": "Hayır, Sonraki Giriş"}}}},
-    "The choice is remembered. You can change it later in Settings › Consoles.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The choice is remembered. You can change it later in Settings › Consoles."}}, "tr": {"stringUnit": {"state": "translated", "value": "Seçim hatırlanır. Sonradan Ayarlar › Konsollar'dan değiştirebilirsiniz."}}}},
+    "The choice is remembered. You can change it later in Settings › Consoles.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The choice is remembered. You can change it later in Settings › Consoles."}}, "tr": {"stringUnit": {"state": "translated", "value": "Seçim hatırlanır. Sonradan Ayarlar › Cihazlar'dan değiştirebilirsiniz."}}}},
     "HDMI %lld saved.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "HDMI %lld saved."}}, "tr": {"stringUnit": {"state": "translated", "value": "HDMI %lld kaydedildi."}}}},
     "Confirm the picture to continue.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm the picture to continue."}}, "tr": {"stringUnit": {"state": "translated", "value": "Devam etmek için görüntüyü onaylayın."}}}},
     "SETUP · TRANSLATION": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "SETUP · TRANSLATION"}}, "tr": {"stringUnit": {"state": "translated", "value": "KURULUM · ÇEVİRİ"}}}},
@@ -16091,7 +16091,7 @@
     "OBS PROJECTOR OR GAME WINDOW": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "OBS PROJECTOR OR GAME WINDOW"}}, "tr": {"stringUnit": {"state": "translated", "value": "OBS PROJEKTÖRÜ VEYA OYUN PENCERESİ"}}}},
     "Refresh Windows": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Refresh Windows"}}, "tr": {"stringUnit": {"state": "translated", "value": "Pencereleri Yenile"}}}},
     "If the window isn't listed, open OBS or the game first, then refresh. If screen recording permission is needed,": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "If the window isn't listed, open OBS or the game first, then refresh. If screen recording permission is needed,"}}, "tr": {"stringUnit": {"state": "translated", "value": "Pencere görünmüyorsa önce OBS'i ya da oyunu açın, sonra yenileyin. Ekran kaydı izni gerekirse"}}}},
-    "Open macOS Settings": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open macOS Settings"}}, "tr": {"stringUnit": {"state": "translated", "value": "Sistem Ayarlarını Aç"}}}},
+    "Open macOS Settings": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open macOS Settings"}}, "tr": {"stringUnit": {"state": "translated", "value": "Sistem Ayarları'nı Aç"}}}},
     "SELECTED WINDOW": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "SELECTED WINDOW"}}, "tr": {"stringUnit": {"state": "translated", "value": "SEÇİLEN PENCERE"}}}},
     "Use This Window": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use This Window"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu Pencereyi Kullan"}}}},
     "Set the Subtitle Area": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set the Subtitle Area"}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı Alanını Ayarla"}}}},
@@ -16507,7 +16507,7 @@
     "Privacy": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Privacy"}}, "tr": {"stringUnit": {"state": "translated", "value": "Gizlilik"}}}},
     "Data and Privacy": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Data and Privacy"}}, "tr": {"stringUnit": {"state": "translated", "value": "Veri ve Gizlilik"}}}},
     "Set Up Again": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set Up Again"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yeniden Kur"}}}},
-    "Go through the setup steps again; your settings are kept.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go through the setup steps again; your settings are kept."}}, "tr": {"stringUnit": {"state": "translated", "value": "Kurulum adımlarından yeniden geçin; ayarlarınız korunur."}}}},
+    "Go through the setup steps again; your settings are kept.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go through the setup steps again; your settings are kept."}}, "tr": {"stringUnit": {"state": "translated", "value": "Konsol, hesap ve TV eşleşmesi silinir; çeviri ve görünüm ayarları kalır."}}}},
     "Wait times, reading and technical settings.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wait times, reading and technical settings."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bekleme süreleri, okuma ve teknik ayarlar."}}}},
     "Restore Advanced Defaults": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Restore Advanced Defaults"}}, "tr": {"stringUnit": {"state": "translated", "value": "Gelişmiş Ayarları Varsayılana Döndür"}}}},
     "Only the settings on this page go back to their defaults.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only the settings on this page go back to their defaults."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yalnız bu sayfadaki ayarlar varsayılana döner."}}}},
@@ -16515,7 +16515,7 @@
     "Extra Areas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Extra Areas"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ek Alanlar"}}}},
     "Game Profiles": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Game Profiles"}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyun Profilleri"}}}},
     "Set Up Again?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set Up Again?"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yeniden Kurulsun mu?"}}}},
-    "The PSN account, console and TV pairings are removed from this phone and setup starts again. Your settings are kept.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The PSN account, console and TV pairings are removed from this phone and setup starts again. Your settings are kept."}}, "tr": {"stringUnit": {"state": "translated", "value": "PSN hesabı, konsol ve TV eşleşmeleri bu telefondan silinir, kurulum baştan başlar. Ayarlarınız korunur."}}}},
+    "The PSN account, console and TV pairings are removed from this phone and setup starts again. Your settings are kept.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The PSN account, console and TV pairings are removed from this phone and setup starts again. Your settings are kept."}}, "tr": {"stringUnit": {"state": "translated", "value": "Kayıtlı konsol, PSN hesabı, Xbox (Microsoft) girişi ve TV eşleşmesi bu telefondan silinir, kurulum baştan başlar. Çeviri ve görünüm ayarları kalır."}}}},
     "Pack Settings": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pack Settings"}}, "tr": {"stringUnit": {"state": "translated", "value": "Paket Ayarları"}}}},
     "Packs on or off, Pack Only and the game question are in Settings › Translation.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Packs on or off, Pack Only and the game question are in Settings › Translation."}}, "tr": {"stringUnit": {"state": "translated", "value": "Paketleri açıp kapatma, Yalnız Paket ve oyun sorusu Ayarlar › Çeviri'de."}}}},
     "Menu text stays where it is and the Turkish is written next to it.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Menu text stays where it is and the Turkish is written next to it."}}, "tr": {"stringUnit": {"state": "translated", "value": "Menü yazısı yerinde kalır, Türkçesi yanına yazılır."}}}},
@@ -16558,7 +16558,24 @@
     "Dim the Screen When Translation Starts": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dim the Screen When Translation Starts"}}, "tr": {"stringUnit": {"state": "translated", "value": "Çeviri Başlayınca Ekranı Karart"}}}},
     "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back."}}, "tr": {"stringUnit": {"state": "translated", "value": "Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun, tıklayın ya da bir tuşa basın."}}}},
     "Turns the screen black while translation keeps running.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turns the screen black while translation keeps running."}}, "tr": {"stringUnit": {"state": "translated", "value": "Çeviri sürerken ekranı siyaha döndürür."}}}},
-    "CouchSubs could not open the connection for the TV on this phone. Close CouchSubs completely, open it again and try again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs could not open the connection for the TV on this phone. Close CouchSubs completely, open it again and try again."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs bu telefonda TV bağlantısını açamadı. CouchSubs'ı tamamen kapatıp yeniden açın ve tekrar deneyin."}}}}
+    "CouchSubs could not open the connection for the TV on this phone. Close CouchSubs completely, open it again and try again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs could not open the connection for the TV on this phone. Close CouchSubs completely, open it again and try again."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs bu telefonda TV bağlantısını açamadı. CouchSubs'ı tamamen kapatıp yeniden açın ve tekrar deneyin."}}}},
+    "Not tested yet": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not tested yet"}}, "tr": {"stringUnit": {"state": "translated", "value": "Henüz denenmedi"}}}},
+    "Enter the Login Passcode": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter the Login Passcode"}}, "tr": {"stringUnit": {"state": "translated", "value": "Giriş Şifresini Gir"}}}},
+    "Pair the PS5 Again": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pair the PS5 Again"}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5'i Yeniden Eşleştir"}}}},
+    "macOS doesn't let CouchSubs see the game window.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "macOS doesn't let CouchSubs see the game window."}}, "tr": {"stringUnit": {"state": "translated", "value": "macOS, CouchSubs'ın oyun penceresini görmesine izin vermiyor."}}}},
+    "Press %@ while playing: every text on the screen is translated once and shown on this computer's screen. Press again to remove the translations.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Press %@ while playing: every text on the screen is translated once and shown on this computer's screen. Press again to remove the translations."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oynarken %@ kısayoluna basın: ekrandaki bütün yazılar bir kez çevrilir ve bu bilgisayarın ekranında gösterilir. Çevirileri kaldırmak için yeniden basın."}}}},
+    "Sign in with the Microsoft account you use on your Xbox.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sign in with the Microsoft account you use on your Xbox."}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox'ta kullandığınız hesapla giriş yapın."}}}},
+    "Start the Test": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Start the Test"}}, "tr": {"stringUnit": {"state": "translated", "value": "Denemeyi Başlat"}}}},
+    "Subtitles don't go to the TV right now. Under Show Subtitles On, choose the TV, then try again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Subtitles don't go to the TV right now. Under Show Subtitles On, choose the TV, then try again."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı şu an TV'ye gitmiyor. Altyazıyı Göster bölümünde TV'yi seçip yeniden deneyin."}}}},
+    "The pack could not be deleted.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The pack could not be deleted."}}, "tr": {"stringUnit": {"state": "translated", "value": "Paket silinemedi."}}}},
+    "%@ is removed from this computer. To use it again, import the file again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ is removed from this computer. To use it again, import the file again."}}, "tr": {"stringUnit": {"state": "translated", "value": "%@ bu bilgisayardan silinir. Yeniden kullanmak için dosyayı yeniden içe aktarmanız gerekir."}}}},
+    "The subtitle window may be on another display or behind a window. It's in position mode now: drag it to where you want.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The subtitle window may be on another display or behind a window. It's in position mode now: drag it to where you want."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı penceresi başka bir ekranda ya da bir pencerenin arkasında olabilir. Şimdi konumlandırma açık: pencereyi istediğiniz yere sürükleyin."}}}},
+    "To read the window, CouchSubs needs the Screen Recording permission. In System Settings › Privacy & Security › Screen & System Audio Recording, turn on CouchSubs, then restart CouchSubs.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "To read the window, CouchSubs needs the Screen Recording permission. In System Settings › Privacy & Security › Screen & System Audio Recording, turn on CouchSubs, then restart CouchSubs."}}, "tr": {"stringUnit": {"state": "translated", "value": "Pencerenin okunması için Ekran Kaydı izni gerekir. Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Ses Kaydı'nda CouchSubs'ı açın, sonra CouchSubs'ı yeniden başlatın."}}}},
+    "Today": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Today"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bugün"}}}},
+    "Yesterday": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Yesterday"}}, "tr": {"stringUnit": {"state": "translated", "value": "Dün"}}}},
+    "Turn Off Pack": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turn Off Pack"}}, "tr": {"stringUnit": {"state": "translated", "value": "Paketi Kapat"}}}},
+    "Turn On Pack": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turn On Pack"}}, "tr": {"stringUnit": {"state": "translated", "value": "Paketi Aç"}}}},
+    "We test each part one by one. You should see a sample Turkish subtitle on this screen.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "We test each part one by one. You should see a sample Turkish subtitle on this screen."}}, "tr": {"stringUnit": {"state": "translated", "value": "Her parçayı tek tek deniyoruz. Bu ekranda örnek bir Türkçe altyazı görmelisiniz."}}}}
   },
   "version": "1.0"
 }

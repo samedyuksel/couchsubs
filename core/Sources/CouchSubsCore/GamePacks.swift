@@ -385,6 +385,15 @@ public final class GamePackLibrary: @unchecked Sendable {
         })
     }
 
+    /// Kullanıcının tek tek kapattığı paketlerle arama (Mac: kapağın sağ tık menüsü; iPhone'daki kapalı karo ile aynı kural):
+    /// paketler tek sözlükte birleştiği için eşleşmeyi veren paket, bulanık aramanın kapsamından (`searchScope`: son tam
+    /// eşleşmenin paketi) okunur; o paket kapalıysa satır motorla çevrilir.
+    public func match(_ text: String, disabled: Set<String>) -> PackMatch? {
+        guard let found = match(text) else { return nil }
+        guard !disabled.isEmpty, let scope = searchScope else { return found }
+        return disabled.contains(scope) ? nil : found
+    }
+
     /// Elle seçilen oyunun paketlerinde arama: Türkçe bu paketlerin kendisinden gelir (başka oyunun aynı satırdaki
     /// çevirisi değil), bulanık arama da hep bu paketlerde yapılır. Sonraki paket kazanır; tam satır parçadan önce gelir.
     private func match(_ text: String, limitedTo packs: [(index: Int, pack: GamePack, search: Searchable)]) -> PackMatch? {

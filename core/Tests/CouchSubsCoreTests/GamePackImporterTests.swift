@@ -106,6 +106,30 @@ final class GamePackImporterTests: XCTestCase {
         XCTAssertEqual(GamePackImporter.makeID(title: String(repeating: "a", count: 300)), "community-" + String(repeating: "a", count: 80))
     }
 
+    /// Yalnız içe aktarılan paket silinir; sunucudan inen ya da başka klasörü gösteren kimlik dosya sildiremez.
+    func testRemoveDeletesOnlyImportedPacks() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let preview = try parse("Get Down! = Yere yat!", "pairs.txt")
+        let url = try GamePackImporter.install(preview, title: "Test Game", directory: directory, replacing: false)
+        let downloaded = directory.appendingPathComponent("gta-6.json")
+        try Data(#"{"format":1,"id":"gta-6","title":"GTA 6","entries":{"0123456789abcdef":"Evet."}}"#.utf8).write(to: downloaded)
+        let library = GamePackLibrary(bundled: nil, user: directory)
+
+        XCTAssertNil(GamePackImporter.installedFile(id: "gta-6", directory: directory))
+        XCTAssertNil(GamePackImporter.installedFile(id: "community-../gta-6", directory: directory))
+        XCTAssertNil(GamePackImporter.installedFile(id: "community-yok", directory: directory))
+        XCTAssertFalse(try GamePackImporter.remove(id: "gta-6", directory: directory))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: downloaded.path))
+
+        XCTAssertEqual(GamePackImporter.installedFile(id: "community-test-game", directory: directory)?.lastPathComponent, "community-test-game.json")
+        XCTAssertTrue(try GamePackImporter.remove(id: "community-test-game", directory: directory))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        library.reload()
+        XCTAssertEqual(library.packs.map(\.id), ["gta-6"])
+        XCTAssertFalse(try GamePackImporter.remove(id: "community-test-game", directory: directory))
+    }
+
     func testInstallWritesPackTheLibraryCanReloadAndRequiresReplacement() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }

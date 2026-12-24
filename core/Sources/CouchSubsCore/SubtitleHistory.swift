@@ -57,6 +57,35 @@ public struct SubtitleHistory: Equatable, Sendable {
         entries.filter { $0.date >= date }
     }
 
+    /// Bir günün satırları (Mac'te Geçmiş sayfasının gün başlıkları).
+    public struct Day: Equatable, Identifiable, Sendable {
+        /// Günün başlangıcı.
+        public let date: Date
+        public let entries: [Entry]
+        public var id: Date { date }
+    }
+
+    /// Satırları gününe göre ayırır; sıra korunur (en yeni gün ve en yeni satır başta).
+    public static func days(_ entries: [Entry], calendar: Calendar = .current) -> [Day] {
+        var days: [(date: Date, entries: [Entry])] = []
+        for entry in entries {
+            let date = calendar.startOfDay(for: entry.date)
+            if let last = days.indices.last, days[last].date == date {
+                days[last].entries.append(entry)
+            } else if let known = days.firstIndex(where: { $0.date == date }) {
+                days[known].entries.append(entry)
+            } else {
+                days.append((date, [entry]))
+            }
+        }
+        return days.map { Day(date: $0.date, entries: $0.entries) }
+    }
+
+    /// `now` gününün satır sayısı ("Bugün · N Satır"; Windows HistoryView ile aynı kural).
+    public static func todayCount(_ entries: [Entry], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        entries.filter { calendar.isDate($0.date, inSameDayAs: now) }.count
+    }
+
     public mutating func clear() {
         entries.removeAll()
     }

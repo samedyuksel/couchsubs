@@ -97,6 +97,26 @@ final class SubtitleHistoryTests: XCTestCase {
         XCTAssertTrue(history.entries.isEmpty)
     }
 
+    /// "Bugün" yalnız bugünün satırlarını sayar; önceki günler kendi başlığı altında kalır.
+    func testLinesAreSplitByDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Istanbul")!
+        // 24 Aralık 2026 00:30 (İstanbul): UTC'de hâlâ 23 Aralık.
+        let now = Date(timeIntervalSince1970: 1_798_061_400)
+        var history = SubtitleHistory()
+        history.add(source: "Two days ago.", translation: "Evvelsi gün.", date: now.addingTimeInterval(-86_400 - 3_600))
+        history.add(source: "Late last night.", translation: "Dün gece.", date: now.addingTimeInterval(-3_600))
+        history.add(source: "Just past midnight.", translation: "Gece yarısından sonra.", date: now.addingTimeInterval(-600))
+        history.add(source: "Right now, here.", translation: "Tam şimdi.", date: now)
+
+        let days = SubtitleHistory.days(history.entries, calendar: calendar)
+        XCTAssertEqual(days.map { $0.entries.map(\.translation) }, [["Tam şimdi.", "Gece yarısından sonra."], ["Dün gece."], ["Evvelsi gün."]])
+        XCTAssertEqual(days.first?.date, calendar.startOfDay(for: now))
+        XCTAssertEqual(SubtitleHistory.todayCount(history.entries, now: now, calendar: calendar), 2)
+        XCTAssertEqual(SubtitleHistory.todayCount(history.entries, now: now.addingTimeInterval(86_400), calendar: calendar), 0)
+        XCTAssertTrue(SubtitleHistory.days([], calendar: calendar).isEmpty)
+    }
+
     func testPlainTextForCopying() {
         var history = SubtitleHistory()
         history.add(source: "Stay close, boy.", translation: "Yakın dur, evlat.", date: Date(timeIntervalSince1970: 3_600))

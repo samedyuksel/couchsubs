@@ -148,6 +148,7 @@ struct ReleaseNotesView: View {
 /// Geçsin (kısayolu sağda), Altyazıları Konumlandır, CouchSubs'ı Aç. Yalnız altyazı bu bilgisayarın ekranındayken.
 struct MenuBarPanel: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.space("s")) {
@@ -184,7 +185,7 @@ struct MenuBarPanel: View {
             MenuRow(title: "Position the Subtitles") { model.overlayAdjusting = true }
             DSDivider()
             MenuRow(title: "Show CouchSubs", arrow: true) {
-                if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+                MainWindow.shared.show { openWindow(id: MainWindow.id) }
             }
         }
         .padding(DS.space("m"))

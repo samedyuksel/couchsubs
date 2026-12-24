@@ -191,6 +191,22 @@ public enum GamePackImporter {
         return destination
     }
 
+    /// İçe aktarılan paketin dosyası (`<kimlik>.json`); kimlik içe aktarılan bir paketin değilse nil (sunucudan gelen ya da
+    /// uygulamayla gelen paket buradan silinemez).
+    public static func installedFile(id: String, directory: URL) -> URL? {
+        guard id.hasPrefix(GamePackLibrary.communityPrefix), !id.contains("/") else { return nil }
+        let file = directory.appendingPathComponent(id + ".json")
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    /// İçe aktarılan paketi siler; silinecek dosya yoksa false.
+    @discardableResult
+    public static func remove(id: String, directory: URL) throws -> Bool {
+        guard let file = installedFile(id: id, directory: directory) else { return false }
+        try FileManager.default.removeItem(at: file)
+        return true
+    }
+
     private static func sameFile(_ source: URL, _ destination: URL) -> Bool {
         let source = source.standardizedFileURL.resolvingSymlinksInPath()
         let destination = destination.standardizedFileURL.resolvingSymlinksInPath()

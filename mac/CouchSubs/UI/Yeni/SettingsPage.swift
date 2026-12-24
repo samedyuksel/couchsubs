@@ -800,8 +800,10 @@ private struct ShortcutSettings: View {
             ShortcutsCard()
             DSCard(scrolls: false) {
                 DSCardHeader("Translate the screen")
-                HintText(text: LocalizedStringKey(HotkeyText.sentence(model.settings, .screen,
-                    String(localized: "Press %@ while playing: every text on the screen is translated once and shown on the TV in its own place. Press again to remove the translations."))))
+                // Çevirinin nerede göründüğü seçili çıkışa göre: bilgisayarda TV'den söz edilmez.
+                HintText(text: LocalizedStringKey(HotkeyText.sentence(model.settings, .screen, model.settings.output.showsOnTV
+                    ? String(localized: "Press %@ while playing: every text on the screen is translated once and shown on the TV in its own place. Press again to remove the translations.")
+                    : String(localized: "Press %@ while playing: every text on the screen is translated once and shown on this computer's screen. Press again to remove the translations."))))
             }
             DSCard(scrolls: false) {
                 DSCardHeader("Free area")
@@ -1360,9 +1362,17 @@ private struct TVSettingsCard: View {
             } else {
                 Button(busy == .test ? "Sending…" : "Send Test Subtitle") {
                     act(.test) {
+                        guard model.settings.output.showsOnTV else {
+                            show(TVCardOutcome(text: String(localized: "Subtitles don't go to the TV right now. Under Show Subtitles On, choose the TV, then try again."), failed: true))
+                            return
+                        }
                         guard await model.ensureTVReachable() else { return }
-                        model.sendTestSubtitle()
-                        sent = true
+                        // TV uygulaması kapalıysa açılıp bağlanması beklenir; "Gönderildi" yalnız TV'ye gerçekten gittiyse.
+                        if await model.testSubtitle(), model.hasTV || model.tvClients > 0 {
+                            sent = true
+                        } else if model.tvUnreachableHost == nil {
+                            show(TVCardOutcome(text: String(localized: "The TV app did not connect. Make sure the TV is on and on the same network, then try again."), failed: true))
+                        }
                     }
                 }
                 .buttonStyle(DSButtonStyle(kind: .secondary, busy: busy == .test))

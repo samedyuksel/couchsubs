@@ -912,7 +912,7 @@ final class AppModel: ObservableObject {
     /// Num 0 ile canlı altyazı çevirisi duraklatıldı (oturum bitince kalkar).
     @Published private(set) var subtitlesPaused = false
     /// Kısayolla tek seferlik alan okuması sürüyor; üst üste basılınca ikincisi başlamaz.
-    private var regionBusy = false
+    private let regionTurn = LatestTurn()
     @Published var isStarting = false
     /// Deneme modu: konsol yerine uygulamadaki örnek kareler okunur (`DemoFrameSource`); kurulum gerekmez.
     @Published private(set) var demoMode = false
@@ -968,6 +968,15 @@ final class AppModel: ObservableObject {
     private var historyFile: URL?
     private let historyQueue = DispatchQueue(label: "history.json", qos: .utility)
     @Published var translatorStatus: TranslatorStatus = .ready
+    /// Motorun art arda çeviremediği satırlar; "çeviri yok" uyarısı buna göre gösterilir.
+    @Published private(set) var translatorGap = TranslatorGap()
+
+    /// Ana ekran çeviri motorunun çalışmadığını söylesin mi: çevrimiçi motor açıkken, "Yalnızca Oyun Paketi"nde ve satırlar
+    /// paketten gelirken söylemez (bkz. `TranslatorGap`).
+    var translatorNeedsWarning: Bool {
+        translatorGap.needsWarning(translatorStatus, packOnly: settings.usesPackOnlySubtitles,
+                                   usesPacks: settings.usesGamePacks && !installedPacks.isEmpty)
+    }
     /// Çevrimiçi çeviri (DeepL ya da yapay zekâ) şu an çeviremiyor; o satırlar cihaz üstü çeviriyle çevriliyor.
     @Published var onlineIssue: OnlineKeyState?
     /// Yazı tanıma art arda hata veriyor; değeri diskteki boş yer (GB). macOS, diskte yer kalmayınca okuma modelini
@@ -1093,6 +1102,8 @@ final class AppModel: ObservableObject {
     let packs = GamePackLibrary(bundled: GamePackLibrary.bundledDirectory, user: GamePackLibrary.userDirectory)
     /// Ayarlarda listelenen paketler (açılışta arka planda yüklenince dolar).
     @Published var installedPacks: [GamePackLibrary.Info] = []
+    /// Kullanıcının kapattığı paketlerin kimlikleri (iPhone ile aynı kayıt adı).
+    @Published private(set) var disabledPacks: Set<String> = []
     private let pool: LinePool
     /// Kullanım verisi (Ayarlar › Kullanım verisi; bkz. `UsageStats`). Ölçüm kimliği derlemede yoksa, Mac App Store
     /// sürümünde ve testlerde hiçbir şey göndermez.
@@ -1292,6 +1303,7 @@ final class AppModel: ObservableObject {
         // Elle seçilen oyunda satırlar yalnız o oyunun paketinde aranır, paketi yoksa hiç aranmaz (#218).
         gameChoice.packs = packs
 
+        disabledPacks = Set(defaults.stringArray(forKey: StoreKey.disabledPacks) ?? [])
         // Paketler ilk altyazıyı bekletmesin diye açılışta arka planda yüklenir.
         let packs = self.packs
         Task.detached(priority: .utility) { [weak self] in
@@ -1505,7 +1517,8 @@ final class AppModel: ObservableObject {
         server.rotateKey(key)
         tvPairingRequest = nil
         subtitleAccessKey = key
-        startKeeper()
+        // TV bekçisi yalnız çeviri sürerken çalışır; çeviri yokken anahtar yenilemek TV'de uygulamayı açıyordu.
+        if isRunning { startKeeper() }
     }
 
     private func attachServer() {
@@ -1591,11 +1604,16 @@ final class AppModel: ObservableObject {
         }
         terminateObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                                    queue: nil) { [weak self] _ in
-            // Uygulama kapanırken Xbox oturumu kapatılır (bağlantı ve Xbox hizmetindeki oturum, DELETE); en çok iki saniye
-            // beklenir. Eskiden kapatılmıyordu: Xbox oturumu açık sayıp sonraki açılışta bağlantıyı reddediyor, Xbox'ı
-            // yeniden başlatmak gerekiyordu.
+            // Uygulama kapanırken konsol oturumu da kapatılır. PS5'te en çok 1,5 saniye beklenir: kapanış gitmeden uygulama
+            // sonlanırsa PS5 oturumu bir süre açık sanıp sonraki bağlantıyı "başka cihazda kullanılıyor" diye reddediyor.
+            // Xbox'ta (bağlantı ve Xbox hizmetindeki oturum, DELETE) en çok iki saniye beklenir. Eskiden kapatılmıyordu: Xbox
+            // oturumu açık sayıp sonraki açılışta bağlantıyı reddediyor, Xbox'ı yeniden başlatmak gerekiyordu.
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
+                    if let ps5 = self?.session as? StreamSession {
+                        self?.session = nil
+                        ps5.stopAndWait(limit: 1.5)
+                    }
                     guard let self, self.session is XboxStreamSession else { return }
                     RemotePlayLog.write("Xbox: uygulama kapanıyor; oturum kapatılıyor")
                     self.session?.stop()
@@ -1643,7 +1661,8 @@ final class AppModel: ObservableObject {
             return
         }
         let active = settings.usesGamePacks
-        pipeline.packLookup = active ? { packs.match($0) } : nil
+        let disabled = disabledPacks
+        pipeline.packLookup = active ? { packs.match($0, disabled: disabled) } : nil
         pipeline.packName = { packs.searchScope }
         // Ek alanlar da pakette aranır ama havuza önerilmez (arayüz yazıları havuzu kirletmesin).
         regionWatcher?.packLookup = pipeline.packLookup
@@ -1652,9 +1671,35 @@ final class AppModel: ObservableObject {
             return
         }
         pipeline.onPackMiss = { text in
-            guard active || packs.match(text) == nil else { return }
+            // Kapalı paketteki satır da havuza önerilmez (zaten çevrili).
+            guard (active && disabled.isEmpty) || packs.match(text) == nil else { return }
             Task { await pool.offer(text) }
         }
+    }
+
+    /// Paketi açar ya da kapatır (kapağın sağ tık menüsü): oyunun asıl paketi ve "(ek satırlar)" paketi birlikte; okuma hattı
+    /// hemen yeni listeyle eşleşir (iPhone'daki karoya dokunma ile aynı kural ve kayıt).
+    func setPacks(_ ids: [String], on: Bool) {
+        if on { disabledPacks.subtract(ids) } else { disabledPacks.formUnion(ids) }
+        defaults.set(disabledPacks.sorted(), forKey: StoreKey.disabledPacks)
+        if let pipeline { connectPacks(to: pipeline) }
+    }
+
+    /// İçe aktarılan paketleri siler (sunucudan gelenler silinemez, kapatılabilir). Silinemediyse false.
+    func deleteImportedPacks(_ ids: [String]) async -> Bool {
+        let packs = self.packs
+        let list: [GamePackLibrary.Info]? = await Task.detached(priority: .userInitiated) {
+            do {
+                for id in ids { try GamePackImporter.remove(id: id, directory: GamePackLibrary.userDirectory) }
+            } catch { return nil }
+            packs.reload()
+            return packs.packs
+        }.value
+        guard let list else { return false }
+        installedPacks = list
+        // Aynı adla yeniden içe aktarılırsa paket kapalı gelmesin.
+        setPacks(ids, on: true)
+        return true
     }
 
     // MARK: - Sihirbaz
@@ -2637,8 +2682,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Ana ekrandaki "TV'de test et": sunucu henüz açık değilse açılır, deneme altyazısı gönderilir.
-    func testSubtitle() async {
+    /// Ana ekrandaki "TV'de test et": sunucu henüz açık değilse açılır, deneme altyazısı gönderilir. Altyazı gideceği yere
+    /// ulaştıysa true (TV seçiliyse TV uygulaması bağlı olmalı).
+    @discardableResult
+    func testSubtitle() async -> Bool {
         try? await startServer()
         // Çeviri sürmüyorken TV'nin eşleştirme isteği (TV 0.9.34+) reddediliyordu: Android TV anahtarı başlatma yoluyla
         // alamaz, "TV'de test et"e TV'de yalnız "Eşleştirme tamamlanmadı" çıkıyordu. Deneme, Ayarlar'daki "TV eşleştir"
@@ -2654,6 +2701,109 @@ final class AppModel: ObservableObject {
         // aranıyordu (kod yazılmaz, bu bilgisayarda açılan pencerede onaylanır). Ana ekran bunu söyler.
         testTVNotConnected = settings.output.showsOnTV && hasTV && server.connectedClients == 0
         sendTestSubtitle()
+        // "İkisinde de" seçili ama TV eşlenmemişse altyazı yalnız bilgisayardadır.
+        let expectsTV = settings.output.showsOnTV && (hasTV || !settings.output.showsOnComputer)
+        return !expectsTV || server.connectedClients > 0
+    }
+
+    // MARK: - Bağlantı Testi
+
+    /// Kurulumun son adımındaki "Bağlantı Testi"nin sonuçları; adım açılınca sıfırlanır.
+    @Published private(set) var connectionTest = ConnectionTest()
+    @Published private(set) var testingConnection = false
+
+    func resetConnectionTest() {
+        if !testingConnection { connectionTest = ConnectionTest() }
+    }
+
+    /// Sırayla dener: konsola (ya da pencereye) ulaşılıyor mu, çeviri çalışıyor mu, deneme altyazısı gösteriliyor mu.
+    func runConnectionTest() async {
+        guard !testingConnection else { return }
+        testingConnection = true
+        defer { testingConnection = false }
+        connectionTest = ConnectionTest()
+        connectionTest.picture = .running
+        connectionTest.picture = await pictureTestProblem().map { .failed($0) } ?? .passed
+        connectionTest.translation = .running
+        connectionTest.translation = await translationTestProblem().map { .failed($0) } ?? .passed
+        connectionTest.subtitle = .running
+        connectionTest.subtitle = await testSubtitle() ? .passed
+            : .failed(String(localized: "The TV app did not connect. Make sure the TV is on and on the same network, then try again."))
+    }
+
+    /// Görüntünün kaynağına ulaşılamıyorsa nedeni; ulaşılıyorsa nil. PS5 dinlenme modundaysa da ulaşılmıştır (çeviri
+    /// başlayınca uyandırılır).
+    private func pictureTestProblem() async -> String? {
+        if isRunning, !demoMode {
+            if case .streaming = sessionState { return nil }
+            if case .disconnected = sessionState { return ps5StatusText }
+        }
+        if readsWindowSource {
+            guard screenRecordingAllowed else { return RemotePlayWindowStream.permissionText }
+            if readsCaptureWindow {
+                let target = settings.captureWindow
+                if let target, target.isComplete, await availableCaptureWindows().contains(target) { return nil }
+                return Self.captureWindowStatusText(.connecting, running: true, target: target)
+            }
+            if !remotePlayMissing, services.runningRemotePlayApp() != nil { return nil }
+            return Self.windowStatusText(.connecting, running: true, installed: !remotePlayMissing)
+        }
+        if isXbox {
+            do {
+                let found = try await discoverXboxConsoles()
+                let reachable = found.contains { $0.id == xboxConsole?.id && $0.streamingEnabled }
+                return reachable ? nil : XboxText.stopped(.consoleUnavailable, "")
+            } catch let error as XboxError {
+                return XboxText.problem(error)
+            } catch {
+                return XboxText.stopped(.consoleUnavailable, "")
+            }
+        }
+        guard let console else { return String(localized: "Not connected") }
+        // Tek aramada yanıt kaçabildiği için bir kez daha aranır (iPhone'daki arama gibi).
+        for _ in 0..<2 where await services.discoverConsoles().contains(where: { ConsoleIdentity.isRegistered($0, console) }) { return nil }
+        return console.kind.named(String(localized: "The PS5 is not answering. Make sure it is on and on the same network as this device."))
+    }
+
+    /// Seçilen motor örnek satırı çeviremiyorsa nedeni; çeviriyorsa nil. Çevrimiçi motorda hizmete gerçekten sorulur
+    /// (Ayarlar'daki "Dene" ile aynı istek), ücretsiz motorda bir cümle çevrilir.
+    private func translationTestProblem() async -> String? {
+        if settings.usesPackOnlySubtitles {
+            return installedPacks.isEmpty ? String(localized: "No game pack is installed.") : nil
+        }
+        await refreshTranslatorStatus()
+        if onlineTranslationActive {
+            let engine = settings.onlineEngine
+            var state = OnlineKeyState.valid
+            if engine == .deepL {
+                state = await deepLUsage().state
+            } else if engine == .local {
+                if case .failure(let failure) = await testLocalAI() { state = OnlineKeyState(failure) }
+            } else if let provider = engine.aiProvider, case .failure(let failure) = await testAIKey(for: provider) {
+                state = OnlineKeyState(failure)
+            }
+            return state == .valid ? nil : TranslationCard.describe(state, engine: engine, server: settings.localAIServer)
+        }
+        if translatorStatus == .ready {
+            do {
+                _ = try await makeEngineTranslator().translate("Let me know when you're ready. We're leaving.")
+            } catch let error as TranslatorError {
+                translatorStatus = TranslatorStatus.after(error, onlineActive: false)
+            } catch {}
+        }
+        return Self.translatorProblemText(translatorStatus)
+    }
+
+    /// Ücretsiz çeviri çalışmıyorsa ne yapılacağı (ana ekrandaki sorun kartı ve Bağlantı Testi); çalışıyorsa nil.
+    static func translatorProblemText(_ status: TranslatorStatus) -> String? {
+        switch status {
+        case .ready: nil
+        case .needsDownload:
+            String(localized: "Open System Settings › General › Language & Region › Translation Languages and download both languages.")
+        case .unsupported:
+            Translator.isAvailable ? String(localized: "Translation isn't available on this Mac.")
+                : String(localized: "Apple's free translation needs macOS 26 or later. Game packs, DeepL and AI translation (Settings › Translation) work on this Mac.")
+        }
     }
 
     /// TV uygulamasını açar (Android TV'de uygulama bilgisayarı kendisi bulur, eşleştirme onayı da gerekebilir) ve
@@ -2748,6 +2898,8 @@ final class AppModel: ObservableObject {
         signOutXbox()
         defaults.removeObject(forKey: XboxStoreKey.platform)
         platform = .playstation
+        // Görüntü kaynağı da başa döner: pencereden okuma seçili kalınca kurulum PS5'i eşliyor ama çeviri yine pencereyi okuyordu.
+        resetPictureSource()
         tv = nil
         tvKeySaved = false
         tvApp = .unknown
@@ -2787,7 +2939,9 @@ final class AppModel: ObservableObject {
         isStarting = true
         defer { isStarting = false }
 
-        translatorStatus = await Translator.status(source: settings.sourceLanguage, target: settings.targetLanguage)
+        // Çevrimiçi motor açıkken ücretsiz motorun durumu sorulmaz: yanlış "çeviri yok" uyarısı çıkıyordu.
+        translatorGap.reset()
+        await refreshTranslatorStatus()
         try? await startServer()
         server.sendStyle(settings.style)
 
@@ -3262,16 +3416,18 @@ final class AppModel: ObservableObject {
     /// Serbest alan (Num 5): verilen karedeki alanı bir kez okuyup çevirir. Sonuç ayardaki hedefe göre TV'ye de gider;
     /// bilgisayarda serbest alan penceresi kendisi gösterir (Windows: AppController.TranslateAreaAsync).
     func translateFreeArea(_ frame: CGImage, _ region: CropRegion) async -> (outcome: RegionTranslation.Outcome, result: RegionTranslation.Result?) {
-        await translateRegion(frame, region, toTV: settings.freeAreaTarget.toTV, toComputer: false)
+        await translateRegion(frame, region, toTV: settings.freeAreaTarget.toTV, toComputer: false, waits: true)
     }
 
-    private func translateRegion(_ frame: CGImage, _ region: CropRegion, toTV: Bool,
-                                 toComputer: Bool) async -> (outcome: RegionTranslation.Outcome, result: RegionTranslation.Result?) {
+    /// `waits`: başka bir okuma sürüyorsa sırası beklenir (serbest alanda yeni seçilen yer; arada yenisi seçilirse eskisi
+    /// `.busy` döner). Kısayolda beklenmez: tuşa üst üste basılınca ikinci bir okuma başlamaz.
+    private func translateRegion(_ frame: CGImage, _ region: CropRegion, toTV: Bool, toComputer: Bool,
+                                 waits: Bool = false) async -> (outcome: RegionTranslation.Outcome, result: RegionTranslation.Result?) {
         guard isRunning else { return (.notRunning, nil) }
-        // Tuşa üst üste basılınca ikinci bir okuma başlamaz.
-        guard !regionBusy else { return (.busy, nil) }
-        regionBusy = true
-        defer { regionBusy = false }
+        let entered = waits ? await regionTurn.enter() : regionTurn.tryEnter()
+        guard entered else { return (.busy, nil) }
+        defer { regionTurn.leave() }
+        guard isRunning else { return (.notRunning, nil) }
         let reader = VisionReader(language: settings.sourceLanguage)
         let result: RegionTranslation.Result?
         do {
@@ -3859,6 +4015,7 @@ final class AppModel: ObservableObject {
         pipeline.onPair = { [weak self, weak pipeline] source, translation in
             self?.lastSource = source
             self?.lastTranslation = translation
+            if self?.translatorGap.missed != 0 { self?.translatorGap.reset() }
             self?.subtitleOffTip.lineShown()
             self?.updateSubtitleOffTip()
             self?.addToHistory(source: source, translation: translation, origin: pipeline?.lastOrigin == "paket" ? .pack : .engine)
@@ -3876,6 +4033,7 @@ final class AppModel: ObservableObject {
         pipeline.onTranslationResult = { [weak self] error in
             guard let self else { return }
             self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive)
+            if error != nil { self.translatorGap.lineFailed() }
         }
         pipeline.onReadResult = { [weak self] error in self?.noteRead(error) }
         pipeline.onSpeech = { [weak self] lines in self?.speak(lines) }
@@ -4472,6 +4630,8 @@ final class AppModel: ObservableObject {
 
     /// Uygulamayı kapatıp yeniden açar (okuma düzelmediğinde tek tuşla).
     func relaunch() {
+        // Yeni kopya altyazı sunucusunu bu kopya kapanınca açar (bkz. `waitForOldCopy`).
+        defaults.set(RelaunchHandoff.marker(pid: ProcessInfo.processInfo.processIdentifier), forKey: StoreKey.relaunch)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
@@ -4515,6 +4675,9 @@ final class AppModel: ObservableObject {
     static func tvTone(clients: Int, running: Bool) -> StatusTone {
         clients > 0 ? .good : running ? .warning : .idle
     }
+
+    /// Süren oturum yeniden bağlanmayı bıraktı (neden kullanıcıya söylendi; kendiliğinden düzelmez).
+    var sessionGaveUp: Bool { session?.hasGivenUp == true }
 
     /// Ana ekrandaki PS5 durumu (eşleşmiş PS5'in adıyla).
     var ps5StatusText: String {
@@ -4831,7 +4994,24 @@ final class AppModel: ObservableObject {
         try await opening.value
     }
 
+    /// "Yeniden Başlat"tan sonra eski kopya kapanıp altyazı portunu bırakana kadar bekler (en çok `RelaunchHandoff.limitSeconds`).
+    private func waitForOldCopy() async {
+        guard let marker = defaults.dictionary(forKey: StoreKey.relaunch) as? [String: Double] else { return }
+        guard let pid = RelaunchHandoff.waitsFor(marker, own: ProcessInfo.processInfo.processIdentifier) else {
+            defaults.removeObject(forKey: StoreKey.relaunch)
+            return
+        }
+        let start = Date()
+        while NSRunningApplication(processIdentifier: pid)?.isTerminated == false,
+              Date().timeIntervalSince(start) < RelaunchHandoff.limitSeconds {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        defaults.removeObject(forKey: StoreKey.relaunch)
+        SubtitleLog.write(String(format: "yeniden başlatma: eski kopya %.1f sn beklendi", Date().timeIntervalSince(start)))
+    }
+
     private func openServer() async throws {
+        await waitForOldCopy()
         do {
             // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
             serverPort = try await server.start()

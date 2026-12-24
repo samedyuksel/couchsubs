@@ -49,6 +49,42 @@ extension AppModel {
         step = .done
     }
 
+    /// Sihirbazda konsol kartı seçildi ("Oyun Penceresi" değil): görüntü o konsoldan alınır. Önceden pencereden okuma seçili
+    /// kalıyor, eşleştirme bitse de çeviri pencereyi okuyordu.
+    func useConsolePicture() {
+        if isXbox {
+            if settings.xboxFrameSource != .xbox { settings.xboxFrameSource = .xbox }
+        } else if settings.frameSource != .ps5 {
+            settings.frameSource = .ps5
+        }
+    }
+
+    /// Kurulum baştan başlıyor: iki konsolda da görüntü konsoldan, "Oyun Penceresi" seçimi kalkar.
+    func resetPictureSource() {
+        if settings.frameSource != .ps5 { settings.frameSource = .ps5 }
+        if settings.xboxFrameSource != .xbox { settings.xboxFrameSource = .xbox }
+        WelcomeChoice.shared.window = false
+    }
+
+    /// Bir pencereden okunuyor ama macOS Ekran Kaydı iznini vermiyor (PS Remote Play / chiaki-ng ve seçilen pencere): ana
+    /// ekran "Wi-Fi'ı denetleyin" yerine izni söyler.
+    var screenPermissionMissing: Bool {
+        guard isRunning, readsWindowSource, case .disconnected(.other(let detail)) = sessionState else { return false }
+        return detail == RemotePlayWindowStream.permissionText
+    }
+
+    /// Görüntü kesilince ağ önerisi ("aynı Wi-Fi, 5 GHz") gösterilsin mi. Pencereden okurken, oturum yeniden bağlanmayı
+    /// bıraktıysa ve nedeni konsol söylediyse (giriş şifresi, kapalı Uzaktan Oynama, geçersiz eşleştirme…) gösterilmez.
+    var pictureStopNeedsNetworkAdvice: Bool {
+        guard !readsWindowSource, !sessionGaveUp else { return false }
+        guard case .disconnected(let reason) = sessionState else { return true }
+        switch reason {
+        case .network, .unreachable, .notFound, .refused, .noPicture, .reconnectGaveUp, .other, .stopped: return true
+        case .consoleAsleep, .inUse, .loginPasscode, .loginPasscodeIncorrect, .registrationInvalid, .rejected,
+             .consoleRemotePlayCrashed, .consoleClosed, .consoleClosedRepeatedly: return false
+        }
+    }
+
     /// Ana ekrandaki "Görüntü kaynağı" satırının değeri, konsol türüne göre (Xbox'ta da seçim var, #853).
     var pictureSourceName: String {
         isXbox ? Self.xboxPictureSourceTitle(settings.xboxFrameSource) : Self.pictureSourceTitle(settings.frameSource)

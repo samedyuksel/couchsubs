@@ -50,12 +50,15 @@ struct HistoryPage: View {
                             .padding(DS.space("xxl"))
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(rows, id: \.id) { entry in row(entry) }
+                                ForEach(SubtitleHistory.days(rows)) { day in
+                                    dayHeader(day.date)
+                                    ForEach(day.entries, id: \.id) { entry in row(entry) }
+                                }
                             }
                             Spacer(minLength: 0)
                         }
                         DSDivider()
-                        footer(count: rows.count)
+                        footer(rows)
                     }
                     .frame(maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: DS.radius("card"), style: .continuous))
@@ -102,6 +105,20 @@ struct HistoryPage: View {
         .overlay(alignment: .bottom) { DSDivider() }
     }
 
+    /// Gün başlığı: Bugün, Dün ya da tarih.
+    private func dayHeader(_ date: Date) -> some View {
+        Text(verbatim: Calendar.current.isDateInToday(date) ? String(localized: "Today")
+             : Calendar.current.isDateInYesterday(date) ? String(localized: "Yesterday")
+             : date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+            .font(.dsSmall)
+            .foregroundStyle(Color.dsMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DS.space("l"))
+            .padding(.top, DS.space("m"))
+            .padding(.bottom, DS.space("xs"))
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private func row(_ entry: SubtitleHistory.Entry) -> some View {
         let isSelected = selected == entry.id
         return HStack(alignment: .center, spacing: DS.space("m")) {
@@ -139,19 +156,20 @@ struct HistoryPage: View {
         .textSelection(.enabled)
     }
 
-    private func footer(count: Int) -> some View {
+    /// Alttaki işler listede görünen satırlarla yapılır (arama ve kaynak seçicisi; Windows ile aynı).
+    private func footer(_ rows: [SubtitleHistory.Entry]) -> some View {
         HStack(spacing: DS.space("xs")) {
-            Text(verbatim: summary(count)).font(.dsSmall).foregroundStyle(Color.dsMuted).lineLimit(1)
+            Text(verbatim: summary(SubtitleHistory.todayCount(rows))).font(.dsSmall).foregroundStyle(Color.dsMuted).lineLimit(1)
             Spacer(minLength: DS.space("s"))
             Button(copiedAll ? "Copied" : "Copy All") {
-                copy(SubtitleHistory.plainText(model.history.entries))
+                copy(SubtitleHistory.plainText(rows))
                 copiedAll = true
             }
-            .disabled(model.history.entries.isEmpty)
+            .disabled(rows.isEmpty)
             .resetsAfterDelay($copiedAll)
-            Button("Export") { export() }.disabled(model.history.entries.isEmpty)
-            Button("Report a Wrong Translation") { report(model.history.entries.first { $0.id == selected } ?? model.history.entries.first) }
-                .disabled(model.history.entries.isEmpty)
+            Button("Export") { export(rows) }.disabled(rows.isEmpty)
+            Button("Report a Wrong Translation") { report(rows.first { $0.id == selected } ?? rows.first) }
+                .disabled(rows.isEmpty)
             Button("Clear History") { confirmClear = true }.disabled(model.history.entries.isEmpty)
         }
         .buttonStyle(SmallSecondary())
@@ -171,13 +189,13 @@ struct HistoryPage: View {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    /// Geçmişi düz metin olarak kaydeder (Tümünü Kopyala ile aynı biçim).
-    private func export() {
+    /// Görünen satırları düz metin olarak kaydeder (Tümünü Kopyala ile aynı biçim).
+    private func export(_ rows: [SubtitleHistory.Entry]) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = "CouchSubs-\(Date().formatted(.iso8601.year().month().day())).txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? SubtitleHistory.plainText(model.history.entries).write(to: url, atomically: true, encoding: .utf8)
+        try? SubtitleHistory.plainText(rows).write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// GitHub'da hazır doldurulmuş bir sorun bildirimi açar: satırın İngilizcesi, Türkçesi, kaynağı ve oyun. Hiçbir şey

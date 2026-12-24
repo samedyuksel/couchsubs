@@ -358,7 +358,7 @@ private struct StatusTiles: View {
                        tone: choice.xboxNeedsGame ? .warning : choice.game == nil ? .idle : .good, icon: .cover(choice.game?.name),
                        highlighted: choice.xboxNeedsGame) { choice.ask() }
             HomeTile(key: "Translation", value: engineName, detail: languages,
-                       tone: model.translatorStatus == .ready ? .good : .warning, icon: .symbol("sparkles", .sky)) {
+                       tone: model.translatorNeedsWarning ? .warning : .good, icon: .symbol("sparkles", .sky)) {
                 model.openSettings(.translation)
             }
         }

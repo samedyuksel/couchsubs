@@ -9,6 +9,8 @@ import SwiftUI
 enum HomeProblem: Equatable {
     /// Çeviri sürüyor ama görüntü gelmiyor (bağlantı koptu ya da 20 sn'dir bağlanıyor).
     case pictureStopped
+    /// Görüntü bir pencereden okunacak ama macOS'ta Ekran Kaydı izni yok.
+    case screenPermission
     /// Yazı tanıma takıldı ve yedek okuyucu da okuyamıyor.
     case readingStuck
     /// Yazı tanıma yanıt vermiyor; altyazılar yedek okuyucudan geliyor.
@@ -22,22 +24,36 @@ enum HomeProblem: Equatable {
     /// Çeviri sürüyor, altyazı TV'ye gidiyor ama TV uygulaması bağlı değil.
     case tvNotConnected
 
+    /// Gösterilecek sorun; öncelik `HomeIssue.first` (çeviri motorunun durumu görüntü, okuma ve TV sorunlarını gizlemez).
     @MainActor static func current(_ model: AppModel, now: Date = Date()) -> HomeProblem? {
-        if model.translatorStatus != .ready { return .translator(model.translatorStatus) }
-        guard model.isRunning, !model.demoMode else { return nil }
-        if model.readingStuck { return .readingStuck }
-        if let free = model.readingFailedFreeGB { return .readingFailed(free) }
+        var signs = HomeIssue.Signs()
+        signs.running = model.isRunning
+        signs.demo = model.demoMode
+        signs.readingStuck = model.readingStuck
+        signs.readingFailed = model.readingFailedFreeGB != nil
+        signs.screenPermissionMissing = model.screenPermissionMissing
         switch model.sessionState {
-        case .disconnected: return .pictureStopped
+        case .disconnected: signs.pictureStopped = true
         case .connecting:
             let since = model.lastFrameAt ?? model.sessionStartedAt ?? now
-            if now.timeIntervalSince(since) > 20 { return .pictureStopped }
+            signs.pictureStopped = now.timeIntervalSince(since) > 20
         case .streaming: break
         }
-        if model.readingRescued { return .readingRescued }
-        if model.settings.output.showsOnTV, model.hasTV, model.tvClients == 0, model.tv != nil { return .tvNotConnected }
-        if model.showsSubtitleOffTip { return .areaEmpty }
-        return nil
+        signs.readingRescued = model.readingRescued
+        signs.tvMissing = model.settings.output.showsOnTV && model.hasTV && model.tvClients == 0
+        signs.translatorMissing = model.translatorNeedsWarning
+        signs.areaEmpty = model.showsSubtitleOffTip
+        switch HomeIssue.first(signs) {
+        case nil: return nil
+        case .readingStuck: return .readingStuck
+        case .readingFailed: return .readingFailed(model.readingFailedFreeGB ?? 0)
+        case .screenPermission: return .screenPermission
+        case .pictureStopped: return .pictureStopped
+        case .readingRescued: return .readingRescued
+        case .tvNotConnected: return .tvNotConnected
+        case .translator: return .translator(model.translatorStatus)
+        case .areaEmpty: return .areaEmpty
+        }
     }
 }
 
@@ -79,6 +95,7 @@ struct ProblemCard: View {
                                                                     seconds: max(1, Int(ticker.now.timeIntervalSince(last)))))
             }
             return "Picture Stopped"
+        case .screenPermission: return "macOS doesn't let CouchSubs see the game window."
         case .readingStuck, .readingFailed: return "macOS can't read the text on the screen."
         case .readingRescued: return "macOS text reading isn't responding. Subtitles continue with the backup reader."
         case .translator(let status):
@@ -91,8 +108,12 @@ struct ProblemCard: View {
     private var message: String {
         switch problem {
         case .pictureStopped:
-            return ConsoleText.pictureStoppedMessage(xbox: model.isXbox)
-                + "\n\n" + model.ps5StatusText
+            // Bilinen neden önce; ağ önerisi yalnız neden ağ olabilecekken (yanlış şifrede "5 GHz kullanın" denmez).
+            return model.pictureStopNeedsNetworkAdvice
+                ? model.ps5StatusText + "\n\n" + ConsoleText.pictureStoppedMessage(xbox: model.isXbox)
+                : model.ps5StatusText
+        case .screenPermission:
+            return String(localized: "To read the window, CouchSubs needs the Screen Recording permission. In System Settings › Privacy & Security › Screen & System Audio Recording, turn on CouchSubs, then restart CouchSubs.")
         case .readingStuck:
             return String(localized: "Text reading got stuck. It usually recovers within a minute or two: macOS prepares its text model after the first launch or an update. Don't quit while waiting. If it doesn't recover, restart CouchSubs.")
         case .readingRescued:
@@ -102,10 +123,8 @@ struct ProblemCard: View {
                 ? String(format: String(localized: "The disk is almost full (%.1f GB free). macOS needs free space to read text; free up a few GB and start the translation again."), free)
                 : String(localized: "Restart the Mac and start the translation again.")
         case .translator(let status):
-            if status == .needsDownload {
-                return String(localized: "Open System Settings › General › Language & Region › Translation Languages and download both languages.")
-            }
-            return Translator.isAvailable ? "" : String(localized: "Apple's free translation needs macOS 26 or later. Game packs, DeepL and AI translation (Settings › Translation) work on this Mac.")
+            // Başlık "Bu Mac'te çeviri yok" ile aynı cümle altında yinelenmez.
+            return status == .unsupported && Translator.isAvailable ? "" : AppModel.translatorProblemText(status) ?? ""
         case .areaEmpty:
             return String(localized: "Subtitles may appear somewhere else in this game. Try finding the area automatically or draw it yourself.")
                 + " " + String(localized: "CouchSubs reads the English subtitles on screen, not the audio. Turn on the game's own subtitles.")
@@ -127,10 +146,27 @@ struct ProblemCard: View {
         }
     }
 
+    /// Neden Ayarlar › Cihazlar'da düzeliyorsa oraya götüren düğmenin adı: giriş şifresi ve geçersiz eşleştirme.
+    private var settingsFix: LocalizedStringKey? {
+        guard !model.readsWindowSource, !model.isXbox, case .disconnected(let reason) = model.sessionState else { return nil }
+        switch reason {
+        case .loginPasscode, .loginPasscodeIncorrect: return "Enter the Login Passcode"
+        case .registrationInvalid:
+            return LocalizedStringKey((model.console?.kind ?? .ps5).named(String(localized: "Pair the PS5 Again")))
+        default: return nil
+        }
+    }
+
     @ViewBuilder private var fixes: some View {
         switch problem {
+        case .screenPermission:
+            FixRow(id: "permission", title: "Open macOS Settings", primary: true, done: $done) { model.openScreenRecordingSettings() }
+            FixRow(id: "restart", title: "Restart CouchSubs Now", done: $done) { model.relaunch() }
         case .pictureStopped:
-            FixRow(id: "reconnect", title: "Reconnect Now", primary: true, done: $done) { model.reconnect() }
+            if let fix = settingsFix {
+                FixRow(id: "devices", title: fix, primary: true, done: $done) { model.openSettings(.devices) }
+            }
+            FixRow(id: "reconnect", title: "Reconnect Now", primary: settingsFix == nil, done: $done) { model.reconnect() }
             FixRow(id: "test", title: "Open the Connection Test", done: $done) { model.step = .test }
         case .readingStuck, .readingRescued, .readingFailed:
             FixRow(id: "restart", title: "Restart CouchSubs Now", primary: true, done: $done) { model.relaunch() }

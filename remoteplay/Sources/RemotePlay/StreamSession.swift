@@ -988,6 +988,18 @@ public final class StreamSession: @unchecked Sendable {
         queue.async { [weak self] in self?.closeBox(why: "çeviri durdu") }
     }
 
+    /// Uygulama kapanırken: oturumu kapatır ve PS5'e kapanışın gitmesini en çok `limit` saniye bekler. `stop()` arka planda
+    /// kapattığı için uygulama önce sonlanıyor, PS5 oturumu açık sanıp sonraki bağlantıyı reddediyordu ("already in use").
+    public func stopAndWait(limit: TimeInterval) {
+        _ = bump(running: false)
+        let closed = DispatchSemaphore(value: 0)
+        queue.async { [weak self] in
+            guard let self else { closed.signal(); return }
+            self.closeBox(why: "uygulama kapanıyor") { closed.signal() }
+        }
+        _ = closed.wait(timeout: .now() + limit)
+    }
+
     /// Mac uykudan uyandığında ya da ağ değiştiğinde uygulama tarafından çağrılır.
     public func reconnectNow() {
         guard isRunning else { return }
@@ -1157,15 +1169,19 @@ public final class StreamSession: @unchecked Sendable {
 
     /// Geçerli oturumu kapatır. Kapatma join içerdiği için kuyruğu bekletmemek adına arka planda yapılır.
     /// Kapatılan her oturum nedeniyle günlüğe yazılır (Windows ve Android'deki ClosingLine ile aynı).
-    private func closeBox(why: String) {
+    /// `then`: kapatma bitince (açık oturum yoksa hemen) çağrılır.
+    private func closeBox(why: String, then: (@Sendable () -> Void)? = nil) {
         streaming = false
         decoderFallback.ended()
         setDecoderStrained(false)
         watch { $0.ended() }
-        guard let box else { return }
+        guard let box else { then?(); return }
         self.box = nil
         RemotePlayLog.write(Self.closingLine(why))
-        DispatchQueue.global().async { box.tearDown() }
+        DispatchQueue.global().async {
+            box.tearDown()
+            then?()
+        }
     }
 
     /// CouchSubs'ın kendi PS5 oturumunu kapattığı satır. Yalnız kendi bağlantımız kapanır; başka bir Remote Play
