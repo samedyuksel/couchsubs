@@ -138,22 +138,23 @@ public struct Reading: Equatable, Sendable {
 
     /// Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e", "waters2aljd") ayıklanmış hali; çevirmen bunları olduğu
     /// gibi taşıyıp TV'de anlamsız harfler gösteriyordu.
-    public func withoutOcrNoise(keepIdentifiers: Bool = false) -> Reading {
+    /// `english`: oyunun dili İngilizce mi (`OcrNoise.clean`).
+    public func withoutOcrNoise(keepIdentifiers: Bool = false, english: Bool = true) -> Reading {
         // Sözcük ve simge yerleri korunur (simgenin imi çöp sayılmaz, bkz. `OcrNoise.clean`).
         let cleaned = Reading(lines: lines.map { line in
             var cleaned = line
-            cleaned.text = OcrNoise.clean(line.text, keepIdentifiers: keepIdentifiers)
+            cleaned.text = OcrNoise.clean(line.text, keepIdentifiers: keepIdentifiers, english: english)
             return cleaned
         })
-        return keepIdentifiers ? cleaned : cleaned.withoutTrailingMarks()
+        return keepIdentifiers ? cleaned : cleaned.withoutTrailingMarks(english: english)
     }
 
     /// Satır sonundaki eşsiz kapanış imi atılmış hali (`OcrNoise.withoutTrailingMark`; #1735).
-    private func withoutTrailingMarks() -> Reading {
+    private func withoutTrailingMarks(english: Bool) -> Reading {
         Reading(lines: lines.enumerated().map { index, line in
             var cleaned = line
             let others = lines.enumerated().filter { $0.offset != index }.map(\.element.text).joined(separator: " ")
-            cleaned.text = OcrNoise.withoutTrailingMark(line.text, others: others)
+            cleaned.text = OcrNoise.withoutTrailingMark(line.text, others: others, english: english)
             return cleaned
         })
     }
@@ -162,21 +163,21 @@ public struct Reading: Equatable, Sendable {
     /// okununca `joiningRows` onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Windows:
     /// Reading.WithoutLeadingMarks, Android: Reading.withoutLeadingMarks). Sondaki eşsiz kapanış imi de
     /// (`OcrNoise.withoutTrailingMark`; ayrı okunan ")" birleşince "You in? )") atılır.
-    public func withoutLeadingMarks() -> Reading {
+    public func withoutLeadingMarks(english: Bool = true) -> Reading {
         Reading(lines: lines.map { line in
             var cleaned = line
-            cleaned.text = OcrNoise.withoutLeadingMark(line.text)
+            cleaned.text = OcrNoise.withoutLeadingMark(line.text, english: english)
             return cleaned
-        }).withoutTrailingMarks()
+        }).withoutTrailingMarks(english: english)
     }
 
     /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (`LatinLookalikes.fold`) ve yazı tanımanın harf hataları
     /// ("Fuck you'", "VVERE", "-r HE", "Y o!"; `OcrLetters.repair`, #1576) düzeltilmiş hali. Altyazı hattı okumanın başında
     /// uygular (Windows: Reading.WithLatinLetters, Android: Reading.withLatinLetters).
-    public func withLatinLetters() -> Reading {
+    public func withLatinLetters(english: Bool = true) -> Reading {
         Reading(lines: lines.map { line in
             var cleaned = line
-            cleaned.text = OcrLetters.repair(LatinLookalikes.fold(line.text))
+            cleaned.text = OcrLetters.repair(LatinLookalikes.fold(line.text), english: english)
             return cleaned
         })
     }
@@ -304,7 +305,7 @@ public struct Reading: Equatable, Sendable {
     /// atlanan blok `stale` ile bildirilir. `darkInk`: satır kutusu açık zeminde koyu yazı mı (`InkTone.sampler`; kâğıt ilan
     /// sahne yazısıdır, GitHub #1124); verilmezse renge bakılmaz.
     public func subtitleBlock(in area: TextBox, band: SubtitleBand = SubtitleBand(),
-                              darkInk: ((TextBox) -> Bool)? = nil,
+                              darkInk: ((TextBox) -> Bool)? = nil, english: Bool = true,
                               dropped: ((Reading, String) -> Void)? = nil,
                               notices: ((Reading) -> Void)? = nil,
                               age: ((String) -> Int?)? = nil,
@@ -319,7 +320,7 @@ public struct Reading: Equatable, Sendable {
         // Tabela, tişört, plaka gibi sahne yazısı (`SceneText`) altyazı alanına düşse de altyazı değildir.
         let candidates = blocks.flatMap(Self.withoutSignLines).map { Reading(lines: $0) }.filter { block in
             guard !block.isMenu, !block.isActionLabel else { return false }
-            guard let reason = SceneText.reason(block, in: area, band: band, darkInk: darkInk) else { return true }
+            guard let reason = SceneText.reason(block, in: area, band: band, darkInk: darkInk, english: english) else { return true }
             dropped?(block, reason)
             return false
         }.filter { block in
@@ -332,7 +333,7 @@ public struct Reading: Equatable, Sendable {
             guard let box = reading.box?.placed(in: area) else { return false }
             return abs((box.left + box.right) / 2 - 0.5) <= 0.12
         }
-        let centered = Self.withoutStale(middle, age: age, skipped: stale)
+        let centered = Self.withoutStale(middle, age: age, english: english, skipped: stale)
         // Görev satırı altyazıyla aynı anda belirince ayrı blok olur (aralık ya da yazı boyu farkı): konuşan adı taşıyan
         // blok altyazıdır ("Lucia: …" görevin üstünde de dursa).
         // Aynı anda konuşan kişilerin alt alta duran ayrı blokları (`spokenTogether`) tek altyazıda, her biri kendi satırında.
@@ -583,11 +584,11 @@ public struct Reading: Equatable, Sendable {
     static let staleMs = 5000
 
     /// `centered` blokların sabit olanları (`staleMs`) çıkarılmış hali; satır yaşı bilinmiyorsa olduğu gibi kalır.
-    private static func withoutStale(_ centered: [Reading], age: ((String) -> Int?)?,
+    private static func withoutStale(_ centered: [Reading], age: ((String) -> Int?)?, english: Bool,
                                      skipped: ((Reading) -> Void)?) -> [Reading] {
         guard let age, centered.count >= 2 else { return centered }
         let ages = centered.map { block in block.lines.compactMap { age($0.text) }.min() ?? 0 }
-        let fresh = centered.indices.filter { ages[$0] < staleMs && !OcrNoise.isCrumb(centered[$0].text) }
+        let fresh = centered.indices.filter { ages[$0] < staleMs && !OcrNoise.isCrumb(centered[$0].text, english: english) }
         guard let youngest = fresh.map({ ages[$0] }).min() else { return centered }
         let sentence = fresh.filter { wordCount(centered[$0].text) >= 3 }.map { ages[$0] }.min()
         let stale = Set(centered.indices.filter { index in

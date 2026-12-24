@@ -99,6 +99,9 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
         _speakers.Learn(name);
     }
 
+    public Task<Exception?> TranslatePartsAsync(IReadOnlyList<string> texts, Action<int, string> arrived, CancellationToken cancellationToken = default) =>
+        TranslationParts.OneByOneAsync(this, texts, arrived, cancellationToken);
+
     public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);

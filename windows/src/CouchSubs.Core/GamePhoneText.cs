@@ -368,9 +368,9 @@ internal static partial class GamePhoneText
     /// Telefon ekranının blokları, kendi yerlerinde. Ana ekranda uygulama adları (WhatUp, simge etiketleri) çevrilmez
     /// (<see cref="PhoneChat.WithoutAppNames"/>); saat ve hava harfsiz satır olarak zaten atılır.
     /// </summary>
-    internal static IReadOnlyList<ScreenTranslation.Group> Groups(Reading reading)
+    internal static IReadOnlyList<ScreenTranslation.Group> Groups(Reading reading, bool english = true)
     {
-        if (reading.Lines.Any(line => line.PhoneCard.HasValue)) return CardGroups(reading);
+        if (reading.Lines.Any(line => line.PhoneCard.HasValue)) return CardGroups(reading, english);
         var home = PhoneChat.IsHomeScreen(reading.Lines);
         reading = new Reading(PhoneChat.WithoutAppNames(reading.Lines));
         List<ScreenTranslation.Group> groups = [];
@@ -384,7 +384,7 @@ internal static partial class GamePhoneText
             if (run.Count == 0) return;
             if (flat)
             {
-                var clean = WithoutRepeatedLines(new Reading(run).WithButtonIcons().WithoutButtonPrompts().WithoutOcrNoise(true).Lines
+                var clean = WithoutRepeatedLines(new Reading(run).WithButtonIcons().WithoutButtonPrompts().WithoutOcrNoise(true, english).Lines
                     .Where(l => l.Box.HasValue && ScreenTranslation.IsWords(l.Text)).ToArray());
                 if (clean.Length > 0)
                 {
@@ -402,7 +402,7 @@ internal static partial class GamePhoneText
                     });
                 }
             }
-            else groups.AddRange(ScreenTranslation.Groups(new Reading(run), menuRows: false, keepIdentifiers: true));
+            else groups.AddRange(ScreenTranslation.Groups(new Reading(run), menuRows: false, keepIdentifiers: true, english));
             run.Clear();
         }
         foreach (var line in reading.Lines.Where(l => l.Box.HasValue).OrderBy(l => Layout(l).Top))
@@ -428,14 +428,14 @@ internal static partial class GamePhoneText
     /// (tireyle bölünmüş sözcük boşluksuz). Grubun rolü <see cref="ScreenPhoneCard.Role.Card"/>, düz ekrandaki yeri kartın
     /// satırlarının birleşimi (Mac/iPhone ve Android ile aynı).
     /// </summary>
-    internal static IReadOnlyList<ScreenTranslation.Group> CardGroups(Reading reading)
+    internal static IReadOnlyList<ScreenTranslation.Group> CardGroups(Reading reading, bool english = true)
     {
         var marked = reading.Lines.Where(line => line.PhoneCard.HasValue && line.Box.HasValue && line.PhoneBox.HasValue).ToList();
         var groups = new List<ScreenTranslation.Group>();
         foreach (var number in marked.Select(line => line.PhoneCard!.Value.Card).Distinct().Order())
         {
             var run = marked.Where(line => line.PhoneCard!.Value.Card == number).ToList();
-            var clean = new Reading(run).WithoutOcrNoise(true).Lines
+            var clean = new Reading(run).WithoutOcrNoise(true, english).Lines
                 .Where(line => line.Box.HasValue && line.PhoneBox.HasValue && ScreenTranslation.IsWords(line.Text)).ToList();
             if (clean.Count == 0) continue;
             var mark = run[0].PhoneCard!.Value;

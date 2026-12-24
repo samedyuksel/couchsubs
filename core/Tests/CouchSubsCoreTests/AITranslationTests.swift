@@ -1271,6 +1271,70 @@ final class AITranslationTests: XCTestCase {
         XCTAssertTrue(text.contains("çeviri: gemini günlük kota doldu, yedek motor kullanılıyor (yeniden deneme "), text)
     }
 
+    /// Her satır hizmete gidiyor mu; istek saatin verilen saniyelerinde denenir.
+    private func asks(_ translator: AITranslationCore, _ clock: Clock, at second: TimeInterval) async throws -> Bool {
+        clock.time = Date(timeIntervalSince1970: second)
+        let before = FakeAI.requests.count
+        _ = try await translator.translate("Line at \(second).", fallback: local)
+        return FakeAI.requests.count > before
+    }
+
+    /// Tek zaman aşımı bir dakika boyunca bütün satırları ücretsiz motora düşürmez: 15 sn, art arda sürerse 30 ve en çok
+    /// 60 sn beklenir; hizmet çevirince sıfırlanır. Geçersiz anahtar bir dakika, yerel model 5 sn bekler (değişmedi).
+    /// Windows: TemporaryErrorPausesGrowAndReset, Android: RateLimitTest.temporaryErrorPausesGrowAndReset.
+    func testTemporaryErrorPausesGrowAndReset() async throws {
+        let clock = Clock(Date(timeIntervalSince1970: 0))
+        let translator = make(.gemini)
+        translator.now = { clock.time }
+        FakeAI.timeout = true
+        for (second, expected) in [(0.0, true), (14, false), (15, true), (44, false), (45, true), (104, false), (105, true), (164, false)] {
+            let asked = try await asks(translator, clock, at: second)
+            XCTAssertEqual(asked, expected, "\(second)")
+        }
+        XCTAssertEqual(translator.lastFailure, .busy)
+        FakeAI.timeout = false
+        let recovered = try await asks(translator, clock, at: 165)
+        XCTAssertTrue(recovered)
+        XCTAssertNil(translator.lastFailure)
+        FakeAI.failure = (503, "{}")
+        for (second, expected) in [(166.0, true), (180, false), (181, true), (210, false), (211, true)] {
+            let asked = try await asks(translator, clock, at: second)
+            XCTAssertEqual(asked, expected, "\(second)")
+        }
+
+        FakeAI.failure = (401, "{}")
+        let rejected = make(.openAI)
+        rejected.now = { clock.time }
+        for (second, expected) in [(300.0, true), (315, false), (359, false), (360, true), (419, false), (420, true)] {
+            let asked = try await asks(rejected, clock, at: second)
+            XCTAssertEqual(asked, expected, "\(second)")
+        }
+
+        FakeAI.failure = (503, "{}")
+        let own = make(.local)
+        own.now = { clock.time }
+        for (second, expected) in [(500.0, true), (504, false), (505, true), (509, false), (510, true)] {
+            let asked = try await asks(own, clock, at: second)
+            XCTAssertEqual(asked, expected, "\(second)")
+        }
+    }
+
+    /// Hizmet yanıt vermezken yerel çeviri tek parçada hata verirse öbür parçalar gelir, hata ayrıca döner; `translateAll`
+    /// eskisi gibi hata fırlatır. Windows: PartsSurviveAFailedFallback, Android: RateLimitTest.partsSurviveAFailedFallback.
+    func testPartsSurviveAFailedFallback() async throws {
+        struct Down: Error {}
+        FakeAI.timeout = true
+        let translator = make(.gemini)
+        let fallback: (String) async throws -> String = { if $0 == "Two" { throw Down() }; return "yerel: " + $0 }
+        let (parts, error) = try await translator.translateParts(["One", "Two", "Three"], fallback: fallback)
+        XCTAssertEqual(parts, ["yerel: One", nil, "yerel: Three"])
+        XCTAssertTrue(error is Down)
+        do {
+            _ = try await translator.translateAll(["One", "Two", "Three"], fallback: fallback)
+            XCTFail("hata bekleniyordu")
+        } catch { XCTAssertTrue(error is Down) }
+    }
+
     /// Türü bilinmeyen kota hatasında bekleme artar; ortak bekleme öteki çevirmeni de durdurur.
     func testUnknownQuotaBacksOffAndIsShared() async throws {
         FakeAI.failure = (429, unknownQuota)

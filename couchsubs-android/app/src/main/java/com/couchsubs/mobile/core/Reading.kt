@@ -213,16 +213,16 @@ class Reading(lines: List<TextLine>) {
      */
     fun withoutButtonPrompts() = Reading(lines.filter { !it.icons.isNullOrEmpty() || !ButtonPrompts.isPrompt(it.text) })
 
-    /** Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") ayıklanmış hali. */
-    fun withoutOcrNoise(keepIdentifiers: Boolean = false): Reading {
-        val cleaned = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers)) })
-        return if (keepIdentifiers) cleaned else cleaned.withoutTrailingMarks()
+    /** Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") ayıklanmış hali. [english]: oyunun dili İngilizce mi ([OcrNoise.clean]). */
+    fun withoutOcrNoise(keepIdentifiers: Boolean = false, english: Boolean = true): Reading {
+        val cleaned = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers, english)) })
+        return if (keepIdentifiers) cleaned else cleaned.withoutTrailingMarks(english)
     }
 
     /** Satır sonundaki eşsiz kapanış imi atılmış hali ([OcrNoise.withoutTrailingMark]; #1735). */
-    private fun withoutTrailingMarks() = Reading(lines.mapIndexed { index, line ->
+    private fun withoutTrailingMarks(english: Boolean) = Reading(lines.mapIndexed { index, line ->
         val others = lines.filterIndexed { other, _ -> other != index }.joinToString(" ") { it.text }
-        line.copy(text = OcrNoise.withoutTrailingMark(line.text, others))
+        line.copy(text = OcrNoise.withoutTrailingMark(line.text, others, english))
     })
 
     /**
@@ -231,14 +231,16 @@ class Reading(lines: List<TextLine>) {
      * Windows: WithoutLeadingMarks). Sondaki eşsiz kapanış imi de ([OcrNoise.withoutTrailingMark]; ayrı okunan ")" birleşince
      * "You in? )") atılır.
      */
-    fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) }).withoutTrailingMarks()
+    fun withoutLeadingMarks(english: Boolean = true) =
+        Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text, english)) }).withoutTrailingMarks(english)
 
     /**
      * Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler ([LatinLookalikes.fold]) ve yazı tanımanın harf hataları
      * ("Fuck you'", "VVERE", "-r HE", "Y o!"; [OcrLetters.repair], #1576) düzeltilmiş hali. Altyazı hattı okumanın başında
      * uygular (Mac: withLatinLetters, Windows: WithLatinLetters).
      */
-    fun withLatinLetters() = Reading(lines.map { it.copy(text = OcrLetters.repair(LatinLookalikes.fold(it.text))) })
+    fun withLatinLetters(english: Boolean = true) =
+        Reading(lines.map { it.copy(text = OcrLetters.repair(LatinLookalikes.fold(it.text), english)) })
 
     /**
      * İki kez okunan konuşan adı teke inmiş hali ([SpeakerPrefix.collapsingRepeatedName]). Renkli ad ayrı parça okunup
@@ -371,7 +373,7 @@ class Reading(lines: List<TextLine>) {
     fun subtitleBlock(
         area: TextBox, band: SubtitleBand? = null, notices: ((Reading) -> Unit)? = null,
         age: ((String) -> Long?)? = null, stale: ((Reading) -> Unit)? = null,
-        darkInk: ((TextBox) -> Boolean)? = null,
+        darkInk: ((TextBox) -> Boolean)? = null, english: Boolean = true,
         dropped: ((Reading, String) -> Unit)? = null,
     ): Reading {
         if (lines.isEmpty() || lines.any { it.box == null }) return if (isActionLabel) Empty else this
@@ -384,7 +386,7 @@ class Reading(lines: List<TextLine>) {
         // Tabela, tişört, plaka gibi sahne yazısı ([SceneText]) altyazı alanına düşse de altyazı değildir.
         val candidates = blocks.flatMap { withoutSignLines(it) }.map { Reading(it) }.filter { block ->
             if (block.isMenu || block.isActionLabel) return@filter false
-            val reason = SceneText.reason(block, area, band, darkInk) ?: return@filter true
+            val reason = SceneText.reason(block, area, band, darkInk, english) ?: return@filter true
             dropped?.invoke(block, reason)
             false
         }.filter { block ->
@@ -398,7 +400,7 @@ class Reading(lines: List<TextLine>) {
         }
         // Görev satırı altyazıyla aynı anda belirince ayrı blok olur (aralık ya da yazı boyu farkı): konuşan adı taşıyan
         // blok altyazıdır ("Lucia: …" görevin üstünde de dursa).
-        val centered = withoutStale(middle, age, stale)
+        val centered = withoutStale(middle, age, english, stale)
         // Aynı anda konuşan kişilerin alt alta duran ayrı blokları ([spokenTogether]) tek altyazıda, her biri kendi satırında.
         val spoken = centered.indexOfFirst { isSpoken(it) }
         if (spoken >= 0) return spokenTogether(spoken, centered, area)
@@ -597,10 +599,11 @@ class Reading(lines: List<TextLine>) {
     private fun isHudLine(text: String) = SceneText.isSignLine(text) || SceneText.isNumber(text)
 
     /** [centered] blokların sabit olanları ([STALE_MS]) çıkarılmış hali; satır yaşı bilinmiyorsa olduğu gibi kalır. */
-    private fun withoutStale(centered: List<Reading>, age: ((String) -> Long?)?, skipped: ((Reading) -> Unit)?): List<Reading> {
+    private fun withoutStale(centered: List<Reading>, age: ((String) -> Long?)?, english: Boolean,
+                             skipped: ((Reading) -> Unit)?): List<Reading> {
         if (age == null || centered.size < 2) return centered
         val ages = centered.map { block -> block.lines.mapNotNull { age(it.text) }.minOrNull() ?: 0L }
-        val fresh = centered.indices.filter { ages[it] < STALE_MS && !OcrNoise.isCrumb(centered[it].text) }
+        val fresh = centered.indices.filter { ages[it] < STALE_MS && !OcrNoise.isCrumb(centered[it].text, english) }
         val youngest = fresh.minOfOrNull { ages[it] } ?: return centered
         val sentence = fresh.filter { wordCount(centered[it].text) >= 3 }.minOfOrNull { ages[it] }
         val stale = centered.indices.filter { index ->

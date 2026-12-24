@@ -3,6 +3,7 @@ package com.couchsubs.mobile.translation
 
 import com.couchsubs.mobile.core.SubtitleSegmenter
 import com.couchsubs.mobile.core.TextTranslator
+import com.couchsubs.mobile.core.TranslationParts
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -707,6 +708,9 @@ class FreeLineTranslator(
         name.split(' ').filter { it.length >= 2 }.forEach { names.add(it.lowercase(Locale.ROOT)) }
         speakers.learn(name)
     }
+
+    override fun translateParts(texts: List<String>, arrived: (Int, String) -> Unit): Exception? =
+        TranslationParts.oneByOne(this, texts, arrived)
 
     override fun translate(text: String): String {
         // Kısa cümlenin bağlamı: aynı satırdaki önceki cümle, yoksa bu satırdan önce gösterilen satırın son cümlesi.

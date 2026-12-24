@@ -3358,6 +3358,7 @@ final class AppModel: ObservableObject {
         let memory = screenMemory
         let server = self.server
         let phoneCard = settings.phoneMessagesPanel
+        let sourceLanguage = settings.sourceLanguage
         let panelScale = ScreenPhoneCard.textScale(fontSize: settings.style.fontSize)
         screenTask = Task { [weak self] in
             do {
@@ -3402,7 +3403,8 @@ final class AppModel: ObservableObject {
                 // içindeki kumanda simgeleri okunan kareden kesilip TV'de çevirinin içine konur (ButtonIcons). Çeviriler
                 // özgün yazının stilinde kendi yerlerine çizilir; GTA 6 telefonunun yazıları yanında mesaj kartında.
                 let items = try await ScreenTranslation.translate(reading, using: translator, frame: frame, memory: memory,
-                                                                  phoneCard: phoneCard, panelScale: panelScale) { @MainActor shown in
+                                                                  phoneCard: phoneCard, panelScale: panelScale,
+                                                                  sourceLanguage: sourceLanguage) { @MainActor shown in
                     // Ana iş parçacığında: sonuçlar @Published alanlara yazılır (arka iş parçacığından yazınca SwiftUI uyarıyordu).
                     // İzlemenin yenilemesinde aynı çeviriler yeniden gönderilmez (TV'de kart yeniden çizilmesin).
                     guard !Task.isCancelled, !(refresh && self?.screenItems == shown) else { return }
@@ -3833,7 +3835,8 @@ final class AppModel: ObservableObject {
         let pipeline = SubtitlePipeline(reader: VisionReader(language: settings.sourceLanguage),
                                         translator: makeTranslator(),
                                         server: sender, scheduler: scheduler,
-                                        packOnly: !demoMode && settings.usesPackOnlySubtitles)
+                                        packOnly: !demoMode && settings.usesPackOnlySubtitles,
+                                        sourceLanguage: settings.sourceLanguage)
         // Altyazı alanında konuşan adıyla satır okundu: ekranda menü yok (#1240).
         pipeline.onDialogue = { [weak self] in self?.screenTextDetector?.noteDialogue(now: SubtitleStabilizer.uptimeMs()) }
         // Altyazı alanında menünün geçmiş listesi okundu: menü sürer, listeden bekletilen satır gönderilmez.
@@ -3972,7 +3975,8 @@ final class AppModel: ObservableObject {
 
     /// Ek alanlar aynı dil, motor ve paketlerle okunur; ayrı bir okuyucu ve çevirmenle (altyazının sırasını beklemez).
     private func makeRegionWatcher(packLookup: ((String) -> PackMatch?)?) -> RegionWatcher {
-        let watcher = RegionWatcher(reader: VisionReader(language: settings.sourceLanguage), translator: makeTranslator(), server: server)
+        let watcher = RegionWatcher(reader: VisionReader(language: settings.sourceLanguage), translator: makeTranslator(), server: server,
+                                    sourceLanguage: settings.sourceLanguage)
         watcher.packLookup = packLookup
         watcher.subtitleEcho = .shared
         watcher.phoneAnchor = phoneAnchor

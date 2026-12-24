@@ -83,13 +83,13 @@ public enum ScreenTranslation {
     /// yazısıyla aynı, `TextStyleSampler`) kendi kutusunun yerine çizilir; karede GTA 6 telefonu varsa telefonun yazıları
     /// yanında bir mesaj kartında dizilir (`ScreenPhoneCard`). `memory` verilirse çeviriler (telefon mesajları sohbetin
     /// başlığıyla) saklanır; aynı sohbete dönünce ya da kart yenilenince çevirmene gitmez (`PhoneChatMemory`). `handset`:
-    /// karesiz sınamalar için.
+    /// karesiz sınamalar için. `sourceLanguage`: oyunun dili (İngilizce değilse İngilizceye özgü okuma onarımları kapalı).
     public static func translate(_ reading: Reading, using translate: (String) async throws -> String,
                                  frame: CGImage? = nil, memory: PhoneChatMemory? = nil, handset: ScreenPhoneCard.Handset? = nil,
-                                 phoneCard: Bool = true, panelScale: Double = 1,
+                                 phoneCard: Bool = true, panelScale: Double = 1, sourceLanguage: String = "en",
                                  progress: ([Item]) async -> Void = { _ in }) async throws -> [Item] {
         let phone = handset ?? frame.flatMap { ScreenPhoneCard.phone(in: $0) }
-        let all = withImages(groups(reading, frame: frame, wholeScreen: true, handset: phone), from: frame)
+        let all = withImages(groups(reading, frame: frame, wholeScreen: true, handset: phone, english: sourceLanguage == "en"), from: frame)
         let chat = chatTitle(all)
         var made: [Int: Item] = [:]
         // Telefon listesi kartlarının avatarı, rozeti ve seçim çerçevesi bu kareden (`PhoneListLook`).
@@ -139,14 +139,15 @@ public enum ScreenTranslation {
     /// kerede gelir; yoksa gruplar sırayla çevrilip hazırlandıkça bildirilir. `frame`: bkz. yukarıdaki `translate`.
     public static func translate(_ reading: Reading, using translator: TextTranslator, frame: CGImage? = nil,
                                  memory: PhoneChatMemory? = nil, handset: ScreenPhoneCard.Handset? = nil,
-                                 phoneCard: Bool = true, panelScale: Double = 1,
+                                 phoneCard: Bool = true, panelScale: Double = 1, sourceLanguage: String = "en",
                                  progress: ([Item]) async -> Void = { _ in }) async throws -> [Item] {
         guard translator.translatesTogether else {
             return try await translate(reading, using: { try await translator.translate($0) }, frame: frame, memory: memory,
-                                       handset: handset, phoneCard: phoneCard, panelScale: panelScale, progress: progress)
+                                       handset: handset, phoneCard: phoneCard, panelScale: panelScale,
+                                       sourceLanguage: sourceLanguage, progress: progress)
         }
         let phone = handset ?? frame.flatMap { ScreenPhoneCard.phone(in: $0) }
-        let groups = withImages(groups(reading, frame: frame, wholeScreen: true, handset: phone), from: frame)
+        let groups = withImages(groups(reading, frame: frame, wholeScreen: true, handset: phone, english: sourceLanguage == "en"), from: frame)
         let prepared = groups.map { group in group.paragraphs.map(IconText.protect) }
         let chat = chatTitle(groups)
         // Sözlükteki kısa arayüz etiketleri ("SCROLL", "SEND", "BACK") ve telefondaki kişi adları çevirmene gitmez;
@@ -471,7 +472,7 @@ public enum ScreenTranslation {
     ///
     /// `handset`: karede GTA 6 telefonu varsa ekranındaki satırlar ayrı gruplanır (`PhoneChat`: balon, başlık, liste).
     public static func groups(_ reading: Reading, frame: CGImage? = nil, keepIdentifiers: Bool = false,
-                              wholeScreen: Bool = false, handset: ScreenPhoneCard.Handset? = nil) -> [Group] {
+                              wholeScreen: Bool = false, handset: ScreenPhoneCard.Handset? = nil, english: Bool = true) -> [Group] {
         var marked = (wholeScreen ? Reading(lines: reading.lines.map(repaired)) : reading).withButtonIcons()
         if wholeScreen {
             marked = Reading(lines: marked.lines.flatMap { line -> [TextLine] in
@@ -493,7 +494,7 @@ public enum ScreenTranslation {
                 return wholeScreen && hasShortEdge(line) ? ButtonIcons.markFree(line, frame: frame, monochrome: true) : line
             })
         }
-        let lines = marked.withoutButtonPrompts().withoutOcrNoise(keepIdentifiers: keepIdentifiers).lines
+        let lines = marked.withoutButtonPrompts().withoutOcrNoise(keepIdentifiers: keepIdentifiers, english: english).lines
             .filter { $0.box != nil && isWords($0.text) }
             // Saat ve sayaç ("12:00 pm") çevrilmez.
             .filter { !wholeScreen || !isClock($0.text) }

@@ -705,15 +705,20 @@ public enum AIRequest {
 
 /// Yapay zekâ çevirisinin ortak çekirdeği: önbellek, bağlam, cümle bölme, hata sonrası bekleme ve yerel çeviriye düşme.
 /// Uygulamadaki `AITranslator` bunu çeviri protokolüne bağlar. Hata olursa o satır yerel (ücretsiz) motorla çevrilir ve
-/// bir dakika (yerel modelde 5 sn) hizmet denenmez; her satırda zaman aşımı beklenmez. Yerel çeviriler bu motorun
-/// önbelleğine yazılmaz.
+/// 15 sn (art arda sürerse en çok bir dakika; yerel modelde 5 sn) hizmet denenmez; her satırda zaman aşımı beklenmez.
+/// Yerel çeviriler bu motorun önbelleğine yazılmaz.
 /// Bir altyazının çevrilmemiş bütün cümleleri tek istekte gider. Ücretsiz katmanın dakikalık sınırı için model listesindeki
 /// `requestsPerMinute` kadar istek hakkı vardır; hak bitince o satır sessizce (hata göstermeden) yerel çeviriyle çevrilir.
 public final class AITranslationCore: @unchecked Sendable {
     /// Bağlama giden önceki satır sayısı.
     public static let contextLines = 3
-    /// Hata sonrası bu süre hizmet denenmez (bulut hizmetlerinin kotası için).
+    /// Hata sonrası en uzun bekleme: bu süre hizmet denenmez (geçersiz anahtar, reddedilen model, kota; geçici hata art arda
+    /// sürerse).
     public static let retryAfter: TimeInterval = 60
+    /// Bulutta ilk geçici hatadan (zaman aşımı, bağlantı hatası, 5xx, meşgul yanıtı) sonraki bekleme; art arda sürerse
+    /// ikiye katlanır: 15, 30, en çok `retryAfter`. Tek bir zaman aşımı bir dakika boyunca bütün satırları ücretsiz motora
+    /// düşürüyordu. Hizmet çevirince sıfırlanır. Windows ve Android aynı.
+    public static let temporaryRetryAfter: TimeInterval = 15
     /// Yerel modelde hata sonrası bekleme. Kota yoktur, sunucu çoğunlukla hemen düzelir (zaman aşımı, bozuk JSON, an
     /// meşgul): tek bir hata bir dakika boyunca bütün satırları yerel çeviriye düşürmesin, yalnız birkaç satırı etkilesin.
     /// Askıda kalan sunucuda da bekleme sürer: her satır `localTimeout` kadar beklemez, sıra dolmaz.
@@ -721,7 +726,7 @@ public final class AITranslationCore: @unchecked Sendable {
     /// Dakikalık sınır aşılınca en çok bu kadar beklenir (hizmet bekleme önermezse de bu kadar).
     public static let rateLimitPause: TimeInterval = 20
 
-    /// Hata sonrası hizmetin denenmediği süre: yerel modelde `localRetryAfter`, bulutta `retryAfter` (testler kısaltır).
+    /// Hata sonrası hizmetin denenmediği en uzun süre: yerel modelde `localRetryAfter`, bulutta `retryAfter` (testler kısaltır).
     var errorPause: TimeInterval
     public let provider: AIProvider
     public let model: AIModel
@@ -744,6 +749,8 @@ public final class AITranslationCore: @unchecked Sendable {
     private var pausedUntil = Date.distantPast
     /// Bekleme hizmetin 429 yanıtından mı (dakikalık sınır); öyleyse yerel çeviri olmasa da istek gönderilmez.
     private var pauseRateLimited = false
+    /// Ardışık geçici hata sayısı (`temporaryPause`); hizmet çevirince sıfırlanır.
+    private var temporaryFailures = 0
     private var failure: AIFailure?
     private var rateLimited = false
     /// Oynanan oyunun adı (ör. paket eşleşmesinden); biliniyorsa istemde "Game:" olarak gider.
@@ -983,6 +990,18 @@ public final class AITranslationCore: @unchecked Sendable {
     }
 
     public func translateAll(_ texts: [String], fallback: (String) async throws -> String) async throws -> [String] {
+        let (parts, error) = try await translateParts(texts, fallbackFailures: 1, fallback: fallback)
+        if let error { throw error }
+        return parts.map { $0 ?? "" }
+    }
+
+    /// Yerel çeviri bu kadar parçada hata verirse kalanlar denenmez (motor çalışmıyor).
+    public static let partFailureLimit = 2
+
+    /// `translateAll` gibi; hizmetin ve yerel çevirinin çeviremediği parça nil kalır, ilk hata ayrıca döner: tek parça
+    /// yüzünden kartın bütün çevirisi düşmez (`RegionWatcher`).
+    public func translateParts(_ texts: [String], fallbackFailures: Int = AITranslationCore.partFailureLimit,
+                               fallback: (String) async throws -> String) async throws -> (parts: [String?], error: Error?) {
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
         // Sözlükte tam satır karşılığı olan yazı ("BONFIRE LIT") hizmete gitmez.
         let glossary = glossaryStore.glossary
@@ -1038,11 +1057,20 @@ public final class AITranslationCore: @unchecked Sendable {
                 failed = true
             }
         }
-        for index in texts.indices where results[index] == nil {
+        var firstError: Error?
+        var failures = 0
+        for index in texts.indices where results[index] == nil && failures < fallbackFailures {
             try Task.checkCancellation()
-            results[index] = try await fallback(texts[index])
+            do {
+                results[index] = try await fallback(texts[index])
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failures += 1
+                firstError = firstError ?? error
+            }
         }
-        return results.map { $0 ?? "" }
+        return (results, firstError)
     }
 
     public func spokenLines(for text: String, fallback: (String) -> [SpokenLine]) -> [SpokenLine] {
@@ -1119,15 +1147,29 @@ public final class AITranslationCore: @unchecked Sendable {
         return result
     }
 
-    /// Hata sonrası bekleme: bir dakika (yerel modelde 5 sn); kota dolduysa günlük kotada Pasifik gece yarısına kadar,
-    /// türü bilinmiyorsa artan sürelerle (`QuotaHold`, CS-5KWE5M).
+    /// `failures`. ardışık geçici hatadan sonraki bekleme: 15, 30, 60, 60… sn; `limit`'i aşmaz (yerel modelde 5 sn).
+    static func temporaryPause(forFailures failures: Int, limit: TimeInterval) -> TimeInterval {
+        var pause = temporaryRetryAfter
+        for _ in 1..<max(1, min(failures, 8)) { pause *= 2 }
+        return min(pause, limit)
+    }
+
+    /// Hata sonrası bekleme: geçici hatada artan süre (`temporaryPause`), öbür hatalarda bir dakika (yerel modelde 5 sn);
+    /// kota dolduysa günlük kotada Pasifik gece yarısına kadar, türü bilinmiyorsa artan sürelerle (`QuotaHold`, CS-5KWE5M).
     private func pause(after error: Error) {
         let time = now()
+        let failure = AIFailure.of(error)
         lock.withLock {
-            pausedUntil = time.addingTimeInterval(errorPause)
+            var wait = errorPause
+            if failure == .busy || failure == .unreachable {
+                // Bekleme sürerken düşen istek (aynı anda gitmiş öbür satır) ayrı bir hata sayılmaz.
+                if temporaryFailures == 0 || time >= pausedUntil { temporaryFailures += 1 }
+                wait = Self.temporaryPause(forFailures: temporaryFailures, limit: errorPause)
+            }
+            pausedUntil = time.addingTimeInterval(wait)
             pauseRateLimited = false
         }
-        guard let quotaHold, AIFailure.of(error) == .quotaExceeded else { return }
+        guard let quotaHold, failure == .quotaExceeded else { return }
         let daily = error is AIDailyQuotaExceeded
         let until = quotaHold.noteQuota(daily: daily, now: time)
         lock.withLock { pausedUntil = max(pausedUntil, until) }
@@ -1142,6 +1184,7 @@ public final class AITranslationCore: @unchecked Sendable {
     /// Hizmet çevirdi: hata uyarısı ve ortak kota beklemesi kalkar.
     private func recovered() {
         setFailure(nil)
+        lock.withLock { temporaryFailures = 0 }
         quotaHold?.noteSuccess()
     }
 

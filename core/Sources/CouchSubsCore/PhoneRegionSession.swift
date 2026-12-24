@@ -146,7 +146,11 @@ final class PhoneRegionSession {
         return false
     }
 
-    init(reader: TextReader, translator: TextTranslator, server: RegionSending) {
+    /// Oyunun dili İngilizce mi (`OcrNoise.clean`).
+    private let englishSource: Bool
+
+    init(reader: TextReader, translator: TextTranslator, server: RegionSending, englishSource: Bool = true) {
+        self.englishSource = englishSource
         self.reader = reader
         self.translator = translator
         self.server = server
@@ -232,6 +236,7 @@ final class PhoneRegionSession {
 
     private func read(_ capture: Capture, signature: [UInt8]) async throws -> Page {
         let reader = self.reader, retry = self.retry, anchor = self.anchor, anchored = bubblesAnchored
+        let english = englishSource
         let page = try await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail("telefon", capture.frame)) {
             let region = capture.region
             let raw = try GamePhoneReader.read(capture.frame, region: region, pose: capture.pose, reader: reader, retry: retry)
@@ -245,7 +250,7 @@ final class PhoneRegionSession {
                     .flatMap { $0.isClose(to: region, tolerance: 0.035) ? $0 : nil } ?? region
                 return anchor.place(capture.frame, region: exact, at: capture.time)
             }
-            let bubbles = ScreenTranslation.withImages(GamePhoneText.groups(reading), from: crop).map { group in
+            let bubbles = ScreenTranslation.withImages(GamePhoneText.groups(reading, english: english), from: crop).map { group in
                 let style = GamePhonePalette.sample(crop, box: group.box)
                 var placed = group
                 placed.box = group.box.placed(in: place)

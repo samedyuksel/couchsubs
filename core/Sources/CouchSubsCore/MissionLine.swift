@@ -88,7 +88,10 @@ public struct MissionLine {
     /// hiç çevrilmediler; günlüğe bir kez yazılır.
     public private(set) var dropped: [String] = []
 
-    public init() {}
+    /// Oyunun dili İngilizce mi (`OcrNoise.isCrumb`).
+    private let english: Bool
+
+    public init(english: Bool = true) { self.english = english }
 
     /// Altyazı bloğundan çıkarılan satırlar (yeri `area`'ya oranla). Görev bölgesi değiştiyse true.
     public mutating func observe(_ removed: [TextLine], area: TextBox, at time: Int) -> Bool {
@@ -97,7 +100,7 @@ public struct MissionLine {
             let text = TextMatch.normalize(line.text)
             guard text.count >= 3 else { continue }
             let placed = box.placed(in: area)
-            guard Self.isCandidate(line.text, box: placed) else { continue }
+            guard Self.isCandidate(line.text, box: placed, english: english) else { continue }
             if let index = tracks.firstIndex(where: { Self.sameObjective($0.text, text) }) {
                 tracks[index].lastSeen = time
                 tracks[index].box = placed
@@ -141,8 +144,8 @@ public struct MissionLine {
     /// HUD yazısı (`ScreenNotices.isNotice`: GTA 6'da arama kartının yanındaki küçük yazı) ya da okuma kırıntısı
     /// (`OcrNoise.isCrumb`) görev sayılıp kendi yerinde çevrilmez. Kullanıcı bildirimi (GitHub #882, GTA 6): telefon
     /// araması sürerken arama kartının yanında "kulaklı ar." diye küçük bir çeviri kutusu çıkıyordu.
-    public static func isCandidate(_ text: String, box: TextBox) -> Bool {
-        !ScreenNotices.isNotice(box) && !OcrNoise.isCrumb(text)
+    public static func isCandidate(_ text: String, box: TextBox, english: Bool = true) -> Bool {
+        !ScreenNotices.isNotice(box) && !OcrNoise.isCrumb(text, english: english)
     }
 
     /// Görev sayılmış satırın okumadaki yeni okunuşları: okumadan çıkarılır (`kept`), görev satırı olarak `observe`a verilir

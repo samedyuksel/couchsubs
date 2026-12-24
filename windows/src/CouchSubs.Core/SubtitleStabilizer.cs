@@ -37,7 +37,7 @@ public readonly record struct StabilizerNote(StabilizerNoteKind Kind, string Tex
 /// Temiz satırın da beklemesi kısa görünen satırları hiç göstermiyordu.
 /// </param>
 public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrames = 2,
-    int clearAfterMs = SubtitleStabilizer.ClearAfterMs, Func<long>? clock = null, bool cleanFastPathOnly = false)
+    int clearAfterMs = SubtitleStabilizer.ClearAfterMs, Func<long>? clock = null, bool cleanFastPathOnly = false, bool english = true)
 {
     /// <summary>Bölge bu kadar boş kalırsa altyazı kalkmış sayılır; parlak arka planda kaçan birkaç okuma silmez.</summary>
     public const int ClearAfterMs = 800;
@@ -77,7 +77,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
     /// Okumada çöp parça yok mu: her parça (noktalama ayıklanınca) harf, rakam, kesme ve tireden oluşur; 1–2 harflik
     /// parçalar bilinen kısa sözcüklerdir. Yanlış "kirli" sayılan satır yalnız bir kare gecikir.
     /// </summary>
-    public static bool LooksClean(string raw)
+    public static bool LooksClean(string raw, bool english = true)
     {
         var tokens = raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0) return false;
@@ -86,7 +86,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
             var word = token.Trim('.', ',', '!', '?', '…', ':', ';', '"', '\'', '“', '”', '‘', '’', '(', ')');
             if (word.Length == 0) return false;
             if (!word.All(c => char.IsLetterOrDigit(c) || c is '\'' or '’' or '-')) return false;
-            if (word.Length <= 2 && word.All(char.IsLetter) && !ShortWords.Contains(word)) return false;
+            if (english && word.Length <= 2 && word.All(char.IsLetter) && !ShortWords.Contains(word)) return false;
         }
         return true;
     }
@@ -130,7 +130,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         var text = TextMatch.Normalize(rawText);
         Note = null;
         // 3 karakterden kısa okumalar (gürültü, tek simge) boş kare sayılır.
-        if (text.Length < 3)
+        if (IsTooShort(text, rawText, english))
         {
             DropGarbled();
             candidate = "";
@@ -171,10 +171,10 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         // Noktalamayla biten satır zaten tamamdır; hızlı konuşmada beklemeden ilk karede gider. Çöp gibi okunan satır
         // (altyazılar geçişte üst üste solarken karışan okuma) beklemeden gitmez; geçiş süresinden uzun kararlıysa gider.
         // cleanFastPathOnly (Linux, Tesseract): noktalamayla bitse bile çöp parçalı okuma ilk karede gitmez.
-        var garbled = OcrNoise.LooksGarbled(rawText);
+        var garbled = OcrNoise.LooksGarbled(rawText, english);
         var ready = garbled
             ? candidateCount >= stableFrames && time - candidateSince >= GarbledStableMs
-            : candidateCount >= stableFrames || (EndsSentence(rawText) && (!cleanFastPathOnly || LooksClean(rawText)));
+            : candidateCount >= stableFrames || (EndsSentence(rawText) && (!cleanFastPathOnly || LooksClean(rawText, english)));
         // Gönderilenin gürültülü yeniden okuması yeni satır değildir; TV'de aynı cümle iki kez görünmesin. Adlı gönderilen
         // satırın ("JASON: …") renkli adı bir karede okunamadıysa adsız okuması da aynı satırdır.
         if (IsSame(text, sent) || IsUnnamedReread(rawText, sentRaw))
@@ -190,7 +190,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         garbledPending = "";
         // Aynı cümlenin bir iki sözcüğü başka okunmuş, daha iyi olmayan okuması da yeni satır değildir; çevrilseydi TV'de
         // aynı cümlenin iki üç çevirisi üst üste dururdu. Daha çok sözcük okuyan okuma yeniden çevrilir (TV yerine koyar).
-        if (sentRaw.Length > 0 && TextMatch.IsWorseReread(rawText, sentRaw))
+        if (sentRaw.Length > 0 && TextMatch.IsWorseReread(rawText, sentRaw, english))
         {
             Note = new StabilizerNote(StabilizerNoteKind.WorseReread, rawText.Trim());
             Remember(signature, box);
@@ -253,8 +253,8 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var old = shown.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (correction is not { } candidate || candidate.Count < stableFrames || words.Length != old.Length
-            || OcrNoise.Score(candidate.Raw) <= OcrNoise.Score(sentRaw)
-            || !(candidate.Count > sentReads || RepairsWords(words, old))) return null;
+            || OcrNoise.Score(candidate.Raw, english) <= OcrNoise.Score(sentRaw, english)
+            || !(candidate.Count > sentReads || RepairsWords(words, old, english))) return null;
         sentRaw = candidate.Raw;
         sent = TextMatch.NormalizeRows(sentRaw);
         // Düzeltme kesindir: aynı satır bir daha düzeltilmez (iki okuma arasında gidip gelmesin).
@@ -267,7 +267,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
     /// Okumanın gönderilenden farklı her sözcüğü onun onarılmış hali mi: gönderilendeki sözcük ya sözcük değil
     /// (<see cref="OcrNoise.IsNonWord"/>: "ijz") ya da yenisinin baştan/sondan kesilmiş parçası ("eedboat" → "speedboat").
     /// </summary>
-    internal static bool RepairsWords(IReadOnlyList<string> words, IReadOnlyList<string> old)
+    internal static bool RepairsWords(IReadOnlyList<string> words, IReadOnlyList<string> old, bool english = true)
     {
         var changed = false;
         for (var i = 0; i < Math.Min(words.Count, old.Count); i++)
@@ -277,7 +277,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
             changed = true;
             var fragment = next.Length > previous.Length
                 && (next.EndsWith(previous, StringComparison.Ordinal) || next.StartsWith(previous, StringComparison.Ordinal));
-            if (!fragment && !(OcrNoise.IsNonWord(previous) && !OcrNoise.IsNonWord(next))) return false;
+            if (!fragment && !(OcrNoise.IsNonWord(previous, english) && !OcrNoise.IsNonWord(next, english))) return false;
         }
         return changed;
     }
@@ -348,8 +348,28 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
     public static bool EndsSentence(string raw)
     {
         var text = raw.Trim().TrimEnd('"', '\'', '”', '’', '»', ')', ']');
-        return text.Length > 0 && ".!?…".Contains(text[^1]);
+        return text.Length > 0 && (".!?…".Contains(text[^1]) || EndsJapaneseSentence(text));
     }
+
+    /// <summary>
+    /// Harflerinin çoğu kana ya da kanji olan satırda Japonca noktalama da ("。", "！", "？", ardından "」") cümle sonudur;
+    /// Latin yazılı satır etkilenmez. Mac/iPhone ve Android aynı.
+    /// </summary>
+    private static bool EndsJapaneseSentence(string text)
+    {
+        var last = text.TrimEnd('」', '』', '）', '】');
+        if (last.Length == 0 || !"。！？".Contains(last[^1])) return false;
+        var letters = text.Count(char.IsLetter);
+        return letters > 0 && text.Count(OcrNoise.IsUncased) * 2 >= letters;
+    }
+
+    /// <summary>
+    /// Sadeleştirilmiş okuma (<paramref name="text"/>) altyazı olamayacak kadar kısa: üç harften az. Oyunun dili İngilizce
+    /// değilse kana/kanji yazılmış, noktalamayla biten iki harflik satır ("はい！", "うん。", "行け！") tam bir replik sayılır.
+    /// Mac/iPhone (isTooShort) ve Android aynı.
+    /// </summary>
+    internal static bool IsTooShort(string text, string rawText, bool english) => text.Length < 3
+        && (english || text.Length < 2 || !text.All(OcrNoise.IsUncased) || !EndsSentence(rawText));
 
     /// <summary>Çeviri kaynağıyla neredeyse aynıysa metin zaten hedef dildedir (ör. konsolun Türkçe menüleri).</summary>
     public bool ShouldSend(string source, string translation) =>

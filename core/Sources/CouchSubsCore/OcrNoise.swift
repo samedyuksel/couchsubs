@@ -12,10 +12,13 @@ public enum OcrNoise {
     private static let edgePunctuation = CharacterSet.punctuationCharacters.union(.symbols).subtracting(symbols)
         .union(CharacterSet(charactersIn: "\"'“”‘’«»()[]"))
 
-    public static func clean(_ line: String, keepIdentifiers: Bool = false) -> String {
+    /// `english`: oyunun dili İngilizce mi. Değilse İngilizceye özgü okuma kuralları ("l" → "I", "'Il" → "I'll", baştaki
+    /// sayının ve işaretin atılması, harf-rakam karışık parçanın çöp sayılması) uygulanmaz: Fransızca "2ème", Almanca
+    /// "3 Tage", Japonca "残り3分だ" gerçek yazıdır. Yalnız simge karışmış çöp ("ou$3e") atılır. Windows ve Android aynı.
+    public static func clean(_ line: String, keepIdentifiers: Bool = false, english: Bool = true) -> String {
         // Eşya alma bildirimi (`withoutPickupNotice`) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
         // cümleye yapışık kalıyordu (#1713).
-        if !keepIdentifiers, let spoken = withoutPickupNotice(line) { return clean(spoken) }
+        if english, !keepIdentifiers, let spoken = withoutPickupNotice(line) { return clean(spoken) }
         var kept: [String] = []
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         for (index, token) in tokens.enumerated() {
@@ -30,7 +33,7 @@ public enum OcrNoise {
             }
             let (lead, core, trail) = split(token)
             // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (`isMisreadIll`).
-            if trail.isEmpty, isMisreadIll(lead: lead, core: core),
+            if english, trail.isEmpty, isMisreadIll(lead: lead, core: core),
                index + 1 < tokens.count, tokens[index + 1].first(where: \.isLetter)?.isLowercase == true,
                kept.last.map({ $0.last.map { ":.?!…".contains($0) } ?? false }) ?? true {
                 kept.append(String(lead.dropLast()) + "I'll")
@@ -38,7 +41,7 @@ public enum OcrNoise {
             }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır ("l don't know", "|'ll go"); ardından küçük
             // harfle başlayan sözcük yoksa ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
-            if let pronoun = misreadI(core) {
+            if english, let pronoun = misreadI(core) {
                 let next = index + 1 < tokens.count ? tokens[index + 1].first(where: \.isLetter) : nil
                 let endsQuestionOrExclamation = trail.contains(where: { "?!".contains($0) })
                 if pronoun != "I" || next?.isLowercase == true || endsQuestionOrExclamation {
@@ -49,7 +52,8 @@ public enum OcrNoise {
             // Yalnız "?!", ".", "," gibi işaretlerden oluşan parça: satır başında ya da cümle bittikten sonra yazı
             // tanımanın uydurmasıdır ("?! Where", "car. ?!"); sözcükten ayrı düşmüşse sözcüğe yapışır ("going ?!").
             if core.isEmpty, isStrayPunctuation(token) {
-                if let last = kept.last, let end = last.last, !".?!…,;:".contains(end) {
+                // Fransızcada "?", "!", ":" sözcükten ayrı yazılır ("Quoi... ?"): önceki sözcüğe yapışır, atılmaz.
+                if let last = kept.last, let end = last.last, !english || !".?!…,;:".contains(end) {
                     kept[kept.count - 1] = last + token
                 }
                 continue
@@ -60,7 +64,7 @@ public enum OcrNoise {
                 if !trail.isEmpty, let last = kept.popLast() { kept.append(last + trail) }
                 continue
             }
-            if let fixed = cleanCore(core) {
+            if let fixed = cleanCore(core, english: english) {
                 kept.append(lead + fixed + trail)
             } else if !trail.isEmpty, let last = kept.popLast() {
                 // Atılan çöpün ardındaki noktalama cümleye aittir ("ou$3e," → virgül kalır).
@@ -69,12 +73,12 @@ public enum OcrNoise {
         }
         // Altyazının yanındaki göstergenin sayısı satırın başına yapışıyor ("9? We'll lose", "100. Mac and John").
         // Mesafe işareti de öyle ("23m CESARE: Here!"). Tek başına sayı ve ardından büyük harfle başlayan cümle: sayı atılır.
-        if kept.count >= 3, kept[0].range(of: "^\\d+(?:m|km|ft|yd)?[.?!:;]?$", options: .regularExpression) != nil,
+        if english, kept.count >= 3, kept[0].range(of: "^\\d+(?:m|km|ft|yd)?[.?!:;]?$", options: .regularExpression) != nil,
            kept[1].first?.isUppercase == true {
             kept.removeFirst()
         }
         let cleaned = kept.joined(separator: " ")
-        return keepIdentifiers ? cleaned : withoutLeadingMark(cleaned)
+        return keepIdentifiers ? cleaned : withoutLeadingMark(cleaned, english: english)
     }
 
     /// Satır sonunda yazı tanımanın uydurduğu kapanış imleri (altyazı kutusunun ya da ekran öğesinin kenarı).
@@ -88,7 +92,7 @@ public enum OcrNoise {
     /// `others` onu sayar. Altyazı hattı okumanın satırlarına uygular (`Reading.withoutOcrNoise`, `Reading.withoutLeadingMarks`);
     /// telefon yazısı (keepIdentifiers) bu kuraldan geçmez. Windows (OcrNoise.WithoutTrailingMark) ve Android
     /// (OcrNoise.withoutTrailingMark) aynı kuralı uygular.
-    public static func withoutTrailingMark(_ line: String, others: String = "") -> String {
+    public static func withoutTrailingMark(_ line: String, others: String = "", english: Bool = true) -> String {
         var tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         guard tokens.count >= 2 else { return line }
         var changed = false
@@ -96,7 +100,8 @@ public enum OcrNoise {
             // Tek başına kapanış imleri (" )", " ]", " |").
             tokens.removeLast()
             changed = true
-        } else if let end = tokens[tokens.count - 2].last, ".?!…".contains(end), isTrailingCrumb(tokens[tokens.count - 1]) {
+        } else if let end = tokens[tokens.count - 2].last, ".?!…".contains(end),
+                  isTrailingCrumb(tokens[tokens.count - 1], english: english) {
             // Cümle bittikten sonra tek başına "1", "l", konuşma işaretinin okunuşu ("'Ill", "II") ya da simge harfi ("t").
             tokens.removeLast()
             changed = true
@@ -132,8 +137,10 @@ public enum OcrNoise {
     /// beta.131, GTA 6): "Stranger: Fucking pussy! 'Ill" ve "Caden O: Come on, man! Yeah, whoa... t" aynı replik yeniden
     /// çevrilip TV'de kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Windows (IsTrailingCrumb) ve Android
     /// (isTrailingCrumb) aynı.
-    static func isTrailingCrumb(_ token: String) -> Bool {
+    /// İngilizce değilse yalnız "1" ve "l": "Il" (Fransızca) ve "e" (İspanyolca) gerçek sözcüktür.
+    static func isTrailingCrumb(_ token: String, english: Bool = true) -> Bool {
         if token == "1" || token == "l" { return true }
+        guard english else { return false }
         if token.count == 1, let c = token.first, glyphLetters.contains(c) { return true }
         let core = token.drop(while: { "'’`".contains($0) })
         return (2...3).contains(core.count) && core.allSatisfy({ "Il|1i".contains($0) }) && core.contains(where: { $0 != "i" })
@@ -166,7 +173,14 @@ public enum OcrNoise {
     /// ("Mafia II") dokunulmaz; tek başına "I" ancak renkli adın okunuşuysa atılır (`nameMark`, #1576); "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
     /// işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular (`Reading.withoutLeadingMarks`).
     /// Windows (OcrNoise.WithoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
-    public static func withoutLeadingMark(_ line: String) -> String {
+    /// İngilizce değilse yalnız madde imi ve dik çizgi ("•", "|") atılır: "Il", "e", "y", "M." gibi kısa parçalar gerçek
+    /// sözcüktür.
+    public static func withoutLeadingMark(_ line: String, english: Bool = true) -> String {
+        guard english else {
+            let tokens = line.split(whereSeparator: \.isWhitespace)
+            let rest = tokens.drop(while: { $0.allSatisfy { bullets.contains($0) || $0 == "|" || $0 == "¦" } })
+            return rest.isEmpty || rest.count == tokens.count ? line : rest.joined(separator: " ")
+        }
         if let spoken = withoutPickupNotice(line) { return spoken }
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
@@ -581,31 +595,37 @@ public enum OcrNoise {
 
     /// Bir okumanın ne kadar sözcük gibi göründüğü: düzgün sözcüklerin harfleri artı, çöp ve karışık büyük-küçük
     /// harfli parçalar ("CESAREiVJütt'h") eksi sayılır (Windows: OcrNoise.Score).
-    public static func score(_ text: String) -> Int {
+    /// İngilizce değilse sözcük biçimine bakılmaz, yalnız simge karışmış parça ceza alır.
+    public static func score(_ text: String, english: Bool = true) -> Int {
         var score = 0
         for token in text.split(whereSeparator: \.isWhitespace).map(String.init) {
             let core = split(token).1
             let letters = String(core.filter(\.isLetter))
             guard !letters.isEmpty else { continue }
-            // Sözcük ortasındaki parantez ("the[lil") de okuma karışıklığıdır.
-            let clean = cleanCore(core) == core && normalCase(core) && !core.contains(where: { "[]()".contains($0) })
-                && !vowelless(letters)
+            let clean = isWordlike(core, letters, english: english)
             score += clean ? letters.count : -2 * letters.count
         }
         return score
     }
 
+    /// Parça düzgün bir sözcük mü (`score`, `looksGarbled`). Sözcük ortasındaki parantez ("the[lil") de okuma karışıklığıdır.
+    private static func isWordlike(_ core: String, _ letters: String, english: Bool) -> Bool {
+        guard cleanCore(core, english: english) == core else { return false }
+        return !english || normalCase(core) && !core.contains(where: { "[]()".contains($0) }) && !vowelless(letters)
+    }
+
     /// Okuma çöp gibi mi: harflerinin altıda birinden çoğu bozuk sözcüklerde (karışık büyük-küçük harf, simge, ünlüsüz
     /// "Gtt"). Altyazılar geçişte birbirinin üstüne solarken yazı tanıma iki satırı karıştırıp ("Gtt solkolfege.")
     /// noktayla biten bir çöp okuyordu; nokta yüzünden ilk karede çevriliyor, TV'de anlamsız bir cümle beliriyordu.
-    public static func looksGarbled(_ text: String) -> Bool {
+    /// Sözcük biçimi ölçüsü İngilizceye göredir; başka dilde hiçbir satır çöp sayılmaz.
+    public static func looksGarbled(_ text: String, english: Bool = true) -> Bool {
+        guard english else { return false }
         var good = 0, bad = 0
         for token in text.split(whereSeparator: \.isWhitespace).map(String.init) {
             let core = split(token).1
             let letters = core.filter(\.isLetter)
             guard !letters.isEmpty else { continue }
-            let clean = cleanCore(core) == core && normalCase(core) && !core.contains(where: { "[]()".contains($0) })
-                && !vowelless(letters)
+            let clean = isWordlike(core, String(letters), english: true)
             if clean { good += letters.count } else { bad += letters.count }
         }
         return bad * 6 > good + bad
@@ -616,7 +636,7 @@ public enum OcrNoise {
     /// harfle başlayan sözcüğe yapışık açılış parantezi taşıyan sözcük bozuk sayılır; eşik `looksGarbled` ile aynıdır
     /// (harflerin altıda birinden çoğu bozuk sözcüklerde). Kapanan parantez ("[Laughs] Come here.") etkilenmez. Yalnız
     /// çevirmene gidecek kararlı satırda kullanılır (Windows: OcrNoise.LooksBracketGarbled, Android: looksBracketGarbled).
-    public static func looksBracketGarbled(_ text: String) -> Bool {
+    public static func looksBracketGarbled(_ text: String, english: Bool = true) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var good = 0, bad = 0, bracketed = false
         for token in trimmed.split(whereSeparator: \.isWhitespace).map(String.init) {
@@ -627,8 +647,7 @@ public enum OcrNoise {
             let open = chars.count > 1 && (chars[0] == "[" || chars[0] == "(") && chars[1].isLetter && chars[1].isUppercase
                 && !trimmed.contains(chars[0] == "[" ? "]" : ")")
             if open { bracketed = true }
-            let clean = !open && cleanCore(core) == core && normalCase(core) && !core.contains(where: { "[]()".contains($0) })
-                && !vowelless(letters)
+            let clean = !open && isWordlike(core, String(letters), english: english)
             if clean { good += letters.count } else { bad += letters.count }
         }
         return bracketed && bad * 6 > good + bad
@@ -646,10 +665,12 @@ public enum OcrNoise {
     /// Büyük harfle başlayan kısa konuşma ("Go!", "Okay.") kırıntı değildir. Kırıntı yanındaki uzun konuşmayı "eski"
     /// gösterip altyazıdan attırmaz, görev satırı da sayılmaz (`StickyRows`, `MissionLine`; GitHub #854, #882).
     /// Windows (OcrNoise.IsCrumb) ve Android (OcrNoise.isCrumb) aynı kuralı uygular.
-    public static func isCrumb(_ text: String) -> Bool {
+    /// Büyük/küçük harfi olmayan yazı (Japonca) oyunun dili İngilizce değilse kırıntı sayılmaz.
+    public static func isCrumb(_ text: String, english: Bool = true) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
-        if looksGarbled(trimmed) { return true }
+        if looksGarbled(trimmed, english: english) { return true }
+        if !english, let first = trimmed.first(where: \.isLetter), isUncased(first) { return false }
         let words = trimmed.split(whereSeparator: \.isWhitespace).filter { $0.contains(where: \.isLetter) }
         guard words.count <= 3 else { return false }
         if let first = trimmed.first(where: { $0.isLetter || $0.isNumber }), !(first.isLetter && first.isUppercase) { return true }
@@ -662,13 +683,19 @@ public enum OcrNoise {
     /// Sözcük (harfleri) İngilizcede bir sözcük olamaz: ünlüsüz (`vowelless`), İngilizcede hiç yan yana gelmeyen iki harf
     /// taşıyor ("ijz": "jz") ya da harf-rakam/simge karışık. Yalnız aynı satırın iki okumasından hangisinin bozuk olduğuna
     /// karar verirken kullanılır (`SubtitleStabilizer`); tek başına satır atmaz.
-    public static func isNonWord(_ word: String) -> Bool {
+    public static func isNonWord(_ word: String, english: Bool = true) -> Bool {
         let core = split(word).1
         let letters = String(core.filter(\.isLetter))
         guard letters.count >= 2 else { return false }
+        guard english else { return cleanCore(core, english: false) != core }
         if cleanCore(core) != core || vowelless(letters) { return true }
         let characters = Array(letters.lowercased())
         return zip(characters, characters.dropFirst()).contains { impossiblePairs.contains(String([$0, $1])) }
+    }
+
+    /// Büyük/küçük harfi olmayan harf (kana, kanji).
+    static func isUncased(_ character: Character) -> Bool {
+        character.isLetter && !character.isUppercase && !character.isLowercase
     }
 
     /// İngilizce sözcüklerde yan yana gelmeyen harf çiftleri (yazı tanımanın "lives" → "Ijz" gibi uydurmalarında çıkar).
@@ -730,12 +757,14 @@ public enum OcrNoise {
     }
 
     /// Sözcüğün kendisi; nil ise tamamen çöptür.
-    private static func cleanCore(_ core: String) -> String? {
+    /// İngilizce değilse harf-rakam karışımı olağandır, yalnız Latin harfli parçaya karışan simge çöptür.
+    private static func cleanCore(_ core: String, english: Bool = true) -> String? {
         let letters = core.filter(\.isLetter).count
         let digits = core.filter(\.isNumber).count
         let hasSymbol = core.unicodeScalars.contains { symbols.contains($0) }
         guard letters > 0 else { return core }  // "24", "$500", "…"
         if !hasSymbol && digits == 0 { return core }
+        if !english && (!hasSymbol || core.contains(where: isUncased)) { return core }
         if !hasSymbol && isUsualMix(core) { return core }
         // Gerçek sözcüğe yapışmış çöp: baştaki en az 3 harf korunur ("waters2aljd" → "waters").
         let prefix = core.prefix { $0.isLetter || $0 == "'" || $0 == "’" || $0 == "-" }

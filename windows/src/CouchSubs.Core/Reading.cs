@@ -118,17 +118,18 @@ public sealed class Reading
     /// gibi taşıyıp TV'de anlamsız harfler gösteriyordu.
     /// </summary>
     public Reading WithoutOcrNoise() => WithoutOcrNoise(false);
-    internal Reading WithoutOcrNoise(bool keepIdentifiers)
+    /// <param name="english">Oyunun dili İngilizce mi (<see cref="OcrNoise.Clean(string, bool, bool)"/>).</param>
+    public Reading WithoutOcrNoise(bool keepIdentifiers, bool english = true)
     {
-        var cleaned = new Reading(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers) }));
-        return keepIdentifiers ? cleaned : cleaned.WithoutTrailingMarks();
+        var cleaned = new Reading(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers, english) }));
+        return keepIdentifiers ? cleaned : cleaned.WithoutTrailingMarks(english);
     }
 
     /// <summary>Satır sonundaki eşsiz kapanış imi atılmış hali (<see cref="OcrNoise.WithoutTrailingMark"/>; #1735).</summary>
-    private Reading WithoutTrailingMarks() =>
+    private Reading WithoutTrailingMarks(bool english) =>
         new(Lines.Select((line, index) => line with
         {
-            Text = OcrNoise.WithoutTrailingMark(line.Text, string.Join(' ', Lines.Where((_, other) => other != index).Select(l => l.Text))),
+            Text = OcrNoise.WithoutTrailingMark(line.Text, string.Join(' ', Lines.Where((_, other) => other != index).Select(l => l.Text)), english),
         }));
 
     /// <summary>
@@ -136,16 +137,16 @@ public sealed class Reading
     /// parça okununca <see cref="JoiningRows"/> onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular.
     /// Sondaki eşsiz kapanış imi de (<see cref="OcrNoise.WithoutTrailingMark"/>; ayrı okunan ")" birleşince "You in? )") atılır.
     /// </summary>
-    public Reading WithoutLeadingMarks() =>
-        new Reading(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) })).WithoutTrailingMarks();
+    public Reading WithoutLeadingMarks(bool english = true) =>
+        new Reading(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text, english) })).WithoutTrailingMarks(english);
 
     /// <summary>
     /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (<see cref="LatinLookalikes.Fold"/>) ve yazı tanımanın
     /// harf hataları ("Fuck you'", "VVERE", "-r HE", "Y o!"; <see cref="OcrLetters.Repair"/>, #1576) düzeltilmiş hali.
     /// Altyazı hattı okumanın başında uygular (Mac: Reading.withLatinLetters, Android: Reading.withLatinLetters).
     /// </summary>
-    public Reading WithLatinLetters() =>
-        new(Lines.Select(line => line with { Text = OcrLetters.Repair(LatinLookalikes.Fold(line.Text)) }));
+    public Reading WithLatinLetters(bool english = true) =>
+        new(Lines.Select(line => line with { Text = OcrLetters.Repair(LatinLookalikes.Fold(line.Text), english) }));
 
     /// <summary>
     /// İki kez okunan konuşan adı teke inmiş hali (<see cref="SpeakerPrefix.CollapsingRepeatedName"/>). Renkli ad ayrı parça
@@ -292,7 +293,7 @@ public sealed class Reading
     /// </summary>
     public Reading SubtitleBlock(TextBox area, SubtitleBand? band = null, Action<Reading, string>? dropped = null,
                                  Action<Reading>? notices = null, Func<string, long?>? age = null,
-                                 Action<Reading>? stale = null, Func<TextBox, bool>? darkInk = null)
+                                 Action<Reading>? stale = null, Func<TextBox, bool>? darkInk = null, bool english = true)
     {
         if (Lines.Count == 0 || Lines.Any(line => line.Box is null)) return IsActionLabel ? Empty : this;
         // Menünün konuşma/yardım geçmişi listesi (IsHistoryList) altyazı değildir: hiçbir satırı altyazı seçilmez.
@@ -306,7 +307,7 @@ public sealed class Reading
         var candidates = blocks.SelectMany(WithoutSignLines).Select(block => new Reading(block)).Where(reading =>
         {
             if (reading.IsMenu || reading.IsActionLabel) return false;
-            if (SceneText.Reason(reading, area, band, darkInk) is not { } reason) return true;
+            if (SceneText.Reason(reading, area, band, darkInk, english) is not { } reason) return true;
             dropped?.Invoke(reading, reason);
             return false;
         }).Where(reading =>
@@ -322,7 +323,7 @@ public sealed class Reading
         }).ToList();
         // Görev satırı altyazıyla aynı anda belirince ayrı blok olur (aralık ya da yazı boyu farkı): konuşan adı taşıyan
         // blok altyazıdır ("Lucia: …" görevin üstünde de dursa).
-        centered = WithoutStale(centered, age, stale);
+        centered = WithoutStale(centered, age, stale, english);
         // Aynı anda konuşan kişilerin alt alta duran ayrı blokları (SpokenTogether) tek altyazıda, her biri kendi satırında.
         if (centered.FirstOrDefault(IsSpoken) is { } spoken) return SpokenTogether(spoken, centered, area);
         if (centered.Count > 0)
@@ -490,13 +491,13 @@ public sealed class Reading
     public const int StaleMs = 5000;
 
     /// <summary>Ortalı blokların sabit olanları (<see cref="StaleMs"/>) çıkarılmış hali; satır yaşı bilinmiyorsa aynen kalır.</summary>
-    private static List<Reading> WithoutStale(List<Reading> centered, Func<string, long?>? age, Action<Reading>? skipped)
+    private static List<Reading> WithoutStale(List<Reading> centered, Func<string, long?>? age, Action<Reading>? skipped, bool english)
     {
         if (age is null || centered.Count < 2) return centered;
         var ages = centered.Select(block => block.Lines.Select(line => age(line.Text)).Where(value => value is not null)
             .Select(value => value!.Value).DefaultIfEmpty(0).Min()).ToList();
         var fresh = Enumerable.Range(0, centered.Count)
-            .Where(i => ages[i] < StaleMs && !OcrNoise.IsCrumb(centered[i].Text)).ToList();
+            .Where(i => ages[i] < StaleMs && !OcrNoise.IsCrumb(centered[i].Text, english)).ToList();
         if (fresh.Count == 0) return centered;
         long youngest = fresh.Min(i => ages[i]);
         var sentences = fresh.Where(i => WordCount(centered[i].Text) >= 3).ToList();

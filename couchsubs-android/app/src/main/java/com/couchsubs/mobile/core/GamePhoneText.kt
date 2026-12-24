@@ -340,10 +340,11 @@ object GamePhoneText {
     /** Balonlar: düzleştirilmiş ekranda ([TextLine.phoneBox]) alt alta ve hizalı satırlar tek balondur. */
     /**
      * Telefon ekranının blokları, kendi yerlerinde. Ana ekranda uygulama adları (WhatUp, simge etiketleri) çevrilmez
-     * ([PhoneChat.withoutAppNames]); saat ve hava harfsiz satır olarak zaten atılır.
+     * ([PhoneChat.withoutAppNames]); saat ve hava harfsiz satır olarak zaten atılır. [english]: oyunun dili İngilizce mi
+     * ([OcrNoise.clean]).
      */
-    fun groups(source: Reading): List<ScreenTranslation.Group> {
-        if (source.lines.any { it.phoneCard != null }) return cardGroups(source)
+    fun groups(source: Reading, english: Boolean = true): List<ScreenTranslation.Group> {
+        if (source.lines.any { it.phoneCard != null }) return cardGroups(source, english)
         val home = PhoneChat.isHomeScreen(source.lines)
         val reading = Reading(PhoneChat.withoutAppNames(source.lines))
         val flat = reading.lines.all { it.phoneBox != null }
@@ -356,11 +357,11 @@ object GamePhoneText {
             if (run.isEmpty()) return
             try {
                 if (!flat) {
-                    groups += ScreenTranslation.groups(Reading(run.toList()), keepIdentifiers = true)
+                    groups += ScreenTranslation.groups(Reading(run.toList()), keepIdentifiers = true, english = english)
                     return
                 }
                 val clean = withoutRepeatedLines(Reading(run.toList()).withButtonIcons().withoutButtonPrompts()
-                    .withoutOcrNoise(keepIdentifiers = true).lines.filter { it.box != null && ScreenText.isWords(it.text) })
+                    .withoutOcrNoise(keepIdentifiers = true, english = english).lines.filter { it.box != null && ScreenText.isWords(it.text) })
                 val first = clean.firstOrNull()?.box ?: return
                 val place = clean.drop(1).fold(first) { total, line -> total.union(line.box!!) }
                 val heights = run.map { box(it).bottom - box(it).top }.sorted()
@@ -393,13 +394,13 @@ object GamePhoneText {
      * kartın başlığı ayrı paragraf (kalın çizilir), gövdesi tek paragraf; alt satıra sarılmış cümle birleşir (tireyle
      * bölünmüş sözcük boşluksuz). Grubun rolü [ScreenPhoneCard.Role.CARD], düz ekrandaki yeri kartın satırlarının birleşimi.
      */
-    fun cardGroups(reading: Reading): List<ScreenTranslation.Group> {
+    fun cardGroups(reading: Reading, english: Boolean = true): List<ScreenTranslation.Group> {
         val marked = reading.lines.filter { it.phoneCard != null && it.box != null && it.phoneBox != null }
         val numbers = marked.map { it.phoneCard!!.card }.toSet().sorted()
         val groups = mutableListOf<ScreenTranslation.Group>()
         for (number in numbers) {
             val run = marked.filter { it.phoneCard!!.card == number }
-            val clean = Reading(run).withoutOcrNoise(keepIdentifiers = true).lines
+            val clean = Reading(run).withoutOcrNoise(keepIdentifiers = true, english = english).lines
                 .filter { it.box != null && it.phoneBox != null && ScreenText.isWords(it.text) }
             if (clean.isEmpty()) continue
             val mark = run[0].phoneCard!!

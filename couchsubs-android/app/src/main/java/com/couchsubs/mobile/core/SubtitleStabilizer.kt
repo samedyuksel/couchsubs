@@ -27,6 +27,8 @@ class SubtitleStabilizer(
     private val stableFrames: Int = 2,
     private val clearAfterMs: Int = CLEAR_AFTER_MS,
     clock: (() -> Long)? = null,
+    /** Oyunun dili İngilizce mi: değilse İngilizce sözcük biçimine dayanan çöp ölçüsü ([OcrNoise]) kullanılmaz. */
+    private val english: Boolean = true,
 ) {
     companion object {
         /** Bölge bu kadar boş kalırsa altyazı kalkmış sayılır; parlak arka planda kaçan birkaç okuma silmez. */
@@ -74,23 +76,43 @@ class SubtitleStabilizer(
         const val GARBLED_STABLE_MS = 700
         private const val HISTORY_SIZE = 5
 
-        /** Satır nokta, ünlem, soru ya da üç noktayla bitiyor mu (kapanan tırnak ve parantezler yok sayılır). */
+        /**
+         * Sadeleştirilmiş okuma ([text]) altyazı olamayacak kadar kısa: üç harften az. Oyunun dili İngilizce değilse
+         * kana/kanji yazılmış, noktalamayla biten iki harflik satır ("はい！", "うん。", "行け！") tam bir replik sayılır.
+         */
+        fun isTooShort(text: String, rawText: String, english: Boolean): Boolean {
+            if (text.length >= 3) return false
+            return english || text.length < 2 || !text.all(OcrNoise::isUncased) || !endsSentence(rawText)
+        }
+
+        /**
+         * Satır nokta, ünlem, soru ya da üç noktayla bitiyor mu (kapanan tırnak ve parantezler yok sayılır). Harflerinin
+         * çoğu kana ya da kanji olan satırda Japonca noktalama da ("。", "！", "？", ardından "」") cümle sonudur; Latin
+         * yazılı satır etkilenmez.
+         */
         fun endsSentence(raw: String): Boolean {
             val text = raw.trim().trimEnd('"', '\'', '”', '’', '»', ')', ']')
-            return text.isNotEmpty() && text.last() in ".!?…"
+            return text.isNotEmpty() && (text.last() in ".!?…" || endsJapaneseSentence(text))
+        }
+
+        private fun endsJapaneseSentence(text: String): Boolean {
+            val last = text.lastOrNull { it !in "」』）】" } ?: return false
+            if (last !in "。！？") return false
+            val letters = text.filter { it.isLetter() }
+            return letters.isNotEmpty() && letters.count(OcrNoise::isUncased) * 2 >= letters.length
         }
 
         /**
          * Okumanın gönderilenden farklı her sözcüğü onun onarılmış hali mi: gönderilendeki sözcük ya sözcük değil
          * ([OcrNoise.isNonWord]: "ijz") ya da yenisinin baştan/sondan kesilmiş parçası ("eedboat" → "speedboat").
          */
-        fun repairsWords(words: List<String>, old: List<String>): Boolean {
+        fun repairsWords(words: List<String>, old: List<String>, english: Boolean = true): Boolean {
             var changed = false
             for ((next, previous) in words.zip(old)) {
                 if (next == previous) continue
                 changed = true
                 val fragment = next.length > previous.length && (next.endsWith(previous) || next.startsWith(previous))
-                if (!fragment && !(OcrNoise.isNonWord(previous) && !OcrNoise.isNonWord(next))) return false
+                if (!fragment && !(OcrNoise.isNonWord(previous, english) && !OcrNoise.isNonWord(next, english))) return false
             }
             return changed
         }
@@ -130,7 +152,7 @@ class SubtitleStabilizer(
         val time = now()
         val text = TextMatch.normalize(rawText)
         // 3 karakterden kısa okumalar (gürültü, tek simge) boş kare sayılır.
-        if (text.length < 3) {
+        if (isTooShort(text, rawText, english)) {
             candidate = ""
             candidateCount = 0
             val since = emptySince ?: time.also { emptySince = it }
@@ -156,7 +178,7 @@ class SubtitleStabilizer(
         }
         // Daktilo efektinde metin büyürken aday değişir; noktalamayla biten satır ilk karede gider. Çöp gibi okunan satır
         // (altyazılar geçişte üst üste solarken karışan okuma) beklemeden gitmez; geçiş süresinden uzun kararlıysa gider.
-        val ready = if (OcrNoise.looksGarbled(rawText)) candidateCount >= stableFrames && time - candidateSince >= GARBLED_STABLE_MS
+        val ready = if (OcrNoise.looksGarbled(rawText, english)) candidateCount >= stableFrames && time - candidateSince >= GARBLED_STABLE_MS
             else candidateCount >= stableFrames || endsSentence(rawText)
         // Gönderilenin gürültülü yeniden okuması yeni satır değildir. Adlı gönderilen satırın ("JASON: …") renkli adı bir
         // karede okunamadıysa adsız okuması da aynı satırdır.
@@ -167,7 +189,7 @@ class SubtitleStabilizer(
         if (!ready) return StabilizerAction.None
         // Aynı cümlenin bir iki sözcüğü başka okunmuş, daha iyi olmayan okuması da yeni satır değildir; çevrilseydi TV'de
         // aynı cümlenin iki üç çevirisi üst üste dururdu. Daha çok sözcük okuyan okuma yeniden çevrilir (TV yerine koyar).
-        if (sentRaw.isNotEmpty() && TextMatch.isWorseReread(rawText, sentRaw)) {
+        if (sentRaw.isNotEmpty() && TextMatch.isWorseReread(rawText, sentRaw, english)) {
             remember(signature, box)
             return StabilizerAction.None
         }
@@ -225,8 +247,9 @@ class SubtitleStabilizer(
         correction = candidate
         val words = text.split(' ').filter { it.isNotEmpty() }
         val old = shown.split(' ').filter { it.isNotEmpty() }
-        if (candidate.count < stableFrames || words.size != old.size || OcrNoise.score(candidate.raw) <= OcrNoise.score(sentRaw) ||
-            !(candidate.count > sentReads || repairsWords(words, old))) return null
+        if (candidate.count < stableFrames || words.size != old.size ||
+            OcrNoise.score(candidate.raw, english) <= OcrNoise.score(sentRaw, english) ||
+            !(candidate.count > sentReads || repairsWords(words, old, english))) return null
         sentRaw = candidate.raw
         sent = TextMatch.normalizeRows(sentRaw)
         // Düzeltme kesindir: aynı satır bir daha düzeltilmez (iki okuma arasında gidip gelmesin).

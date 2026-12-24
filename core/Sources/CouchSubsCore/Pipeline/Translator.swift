@@ -11,6 +11,9 @@ public protocol TextTranslator {
     func spokenLines(for text: String) -> [SpokenLine]
     /// Birbirinden bağımsız metinleri ("ekranı çevir"deki menü satırları, görev yazıları) aynı sırada çevirir.
     func translateAll(_ texts: [String]) async throws -> [String]
+    /// `translateAll` gibi, ama hata hazır parçaları düşürmez: çevrilemeyen parça nil kalır, ilk hata ayrıca döner
+    /// (kart ve menüler, `RegionWatcher`). Yalnız iptalde hata fırlatır.
+    func translateParts(_ texts: [String]) async throws -> (parts: [String?], error: Error?)
     /// `translateAll` hepsini tek istekte çevirir (yapay zekâ); öyleyse ekran çevirisi parça parça istek göndermez.
     var translatesTogether: Bool { get }
     /// Hat satır başındaki konuşan adını ("PRICE: …") ayırıp çevirmene yalnız cümleyi verir; ad buradan öğrenilir ve
@@ -31,6 +34,18 @@ extension TextTranslator {
         var result: [String] = []
         for text in texts { result.append(try await translate(text)) }
         return result
+    }
+
+    /// Varsayılan: `translateAll` hata verirse hiçbir parça gelmemiştir.
+    public func translateParts(_ texts: [String]) async throws -> (parts: [String?], error: Error?) {
+        do {
+            return (try await translateAll(texts), nil)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            return (texts.map { _ in nil }, error)
+        }
     }
 
     public var translatesTogether: Bool { false }

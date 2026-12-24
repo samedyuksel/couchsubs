@@ -53,7 +53,11 @@ public final class SpeakerLabels {
     /// İki noktayla okunmuş temiz etiketler: bu adların küçük harfli devamı etiket sayılmaz ("Lucia and Jason…").
     private var colonNames: Set<String> = []
 
-    public init() {}
+    /// Oyunun dili İngilizce mi: değilse İngilizce sözcük listesiyle ayrılan kurallar (iki noktasız ad öğrenme, küçük harfli
+    /// etiketi atma) uygulanmaz; Almancada her isim büyük harfle başlar ("Das Haus ist leer.").
+    private let english: Bool
+
+    public init(english: Bool = true) { self.english = english }
 
     public func reset() {
         known = [:]
@@ -90,7 +94,7 @@ public final class SpeakerLabels {
         if let fixed = semicolonLabel(tokens) { return fixed }
         // Etiket en çok üç parça ("Dre Quan:", "IDI VQ)uan:"); ilk iki noktayla biten parçada biter.
         guard let end = tokens.indices.prefix(3).first(where: { tokens[$0].last == ":" || tokens[$0].last == "：" }) else {
-            guard let found = bareLabel(tokens) else { return (line, nil) }
+            guard english, let found = bareLabel(tokens) else { return (line, nil) }
             return (found.text, (found.name, found.name))
         }
         guard end + 1 < tokens.count else { return (line, nil) }
@@ -120,7 +124,7 @@ public final class SpeakerLabels {
         guard letters.count >= 3 else { return (line, nil) }
         if let name = nearest(label, cut: true, minCount: 1) { return ("\(name): \(body)", (label, name)) }
         let marked = label.contains { !$0.isLetter && !"'’- ".contains($0) }
-        let lower = label.first?.isLowercase == true && !OcrNoise.commonWords.contains(label.lowercased())
+        let lower = english && label.first?.isLowercase == true && !OcrNoise.commonWords.contains(label.lowercased())
         // Atma yalnız tek parçalı etikette: çok parçalı olan ("you know what:", "Wait, listen:") cümlenin kendisi olabilir.
         guard end == 0, marked || lower else { return (line, nil) }
         return (body, (label, nil))

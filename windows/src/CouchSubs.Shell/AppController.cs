@@ -2931,7 +2931,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 screenItems = shown;
                 screenShownUntil = DateTime.UtcNow.AddMilliseconds(milliseconds);
             }, work.Token, frame, memory, phoneCard: settings.PhoneMessagesPanel,
-                panelScale: ScreenPhoneCard.TextScale(settings.Style.FontSize));
+                panelScale: ScreenPhoneCard.TextScale(settings.Style.FontSize), sourceLanguage: settings.SourceLanguage);
             if (!refresh) SubtitleLog.Write(ScreenTranslateLog.Done(items.Count, Elapsed(), reader.GetType().Name));
             if (!refresh) server.Clear();
             if (items.Count == 0)
@@ -4373,7 +4373,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         // menü sayılır (RegionWatcher.MapRecentlyRead, #1735): yer adları altyazıya karışmaz.
         var sender = new MenuPausedSender(server, () => Volatile.Read(ref screenText)?.InMenu == true
             || Volatile.Read(ref regionWatcher)?.MapRecentlyRead == true, SubtitleLog.Write);
-        var built = new SubtitlePipeline(reader, MakeTranslator(), sender, scheduler)
+        var built = new SubtitlePipeline(reader, MakeTranslator(), sender, scheduler, sourceLanguage: settings.SourceLanguage)
         {
             // "Yalnızca Oyun Paketi" (#1431): deneme modunda kapalı (Mac ile aynı).
             PackOnly = !demoMode && settings.UsesPackOnlySubtitles(),
@@ -4672,7 +4672,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     watcherRequested = phoneArea is not null || autoAreas.Count > 0 || missionArea is not null || noticeAreas.Count > 0;
                     return;
                 }
-                regionWatcher = new RegionWatcher(reader, MakeTranslator(), server) { Log = SubtitleLog.Write, TimingLog = SubtitleLog.Write, SubtitleEcho = SubtitleEcho };
+                regionWatcher = new RegionWatcher(reader, MakeTranslator(), server, sourceLanguage: settings.SourceLanguage) { Log = SubtitleLog.Write, TimingLog = SubtitleLog.Write, SubtitleEcho = SubtitleEcho };
             }
             // Okunup yazısız ya da gürültülü çıkan otomatik alan dedektöre bildirilir (o görüntüde yeniden önerilmez).
             var detector = screenText;

@@ -108,14 +108,14 @@ object TextMatch {
      * her karede bir iki sözcüğü başka okunan cümle, GTA V, #26). Daha çok sözcük okuyan (puanı belirgin yüksek) okuma
      * kötü sayılmaz, yeniden çevrilir (Mac: TextMatch.isWorseReread).
      */
-    fun isWorseReread(reread: String, sent: String): Boolean {
+    fun isWorseReread(reread: String, sent: String, english: Boolean = true): Boolean {
         val a = normalize(reread)
         val b = normalize(sent)
         val x = cleanWords(a)
         val y = cleanWords(b)
         if (x.size < 5 || y.isEmpty() || isGrowth(reread, sent) || isGrowth(sent, reread) || addsMeaning(reread, sent)) return false
         val reads = similarity(x, y) >= 0.65 || isSimilar(a, b, 0.75)
-        return reads && OcrNoise.score(reread) < OcrNoise.score(sent) + 4
+        return reads && OcrNoise.score(reread, english) < OcrNoise.score(sent, english) + 4
     }
 
     /** Olumsuzluk sözcükleri; kesme işaretini kaçıran okumalar ("dont", "cant") da sayılır. */
@@ -238,20 +238,23 @@ object TextMatch {
      * ekleyen ya da düşüren, gerçek sözcükle uzayan, cümle sonuyla biten kısa ve bozuk sözcüğü onaran okuma
      * (SubtitleStabilizer düzeltmesi, #854) farklıdır, yeniden çevrilir. Yalnız uzun satırlarda ([JITTER_LETTERS])
      * geçerlidir (Mac: TextMatch.isJitter, Windows: TextMatch.IsJitterOf).
+     * [english] false: kısa sözcük listesi ve sözcük biçimi İngilizceye göre olduğundan eklenen parça çöp sayılmaz
+     * ("…je ne sais pas" / "…je ne sais pas où"), uzayan satır yeniden çevrilir.
      */
-    fun isJitterOf(reread: String, shown: String): Boolean {
+    fun isJitterOf(reread: String, shown: String, english: Boolean = true): Boolean {
         val x = normalize(reread).split(' ').filter { it.isNotEmpty() }
         val y = normalize(shown).split(' ').filter { it.isNotEmpty() }
         val a = x.joinToString("")
         val b = y.joinToString("")
         if (minOf(a.length, b.length) < JITTER_LETTERS) return false
         if (addsMeaning(reread, shown) || addsMeaning(shown, reread)) return false
-        if (x.size == y.size) return isSimilar(a, b, 0.9) && !SubtitleStabilizer.repairsWords(x, y)
+        if (x.size == y.size) return isSimilar(a, b, 0.9) && !SubtitleStabilizer.repairsWords(x, y, english)
         // Cümle ortasında kesilen okuma (satırın bir bölümü okunamadı): gösterilen tamamı kalır. Cümle sonuyla biten kısa
         // okuma aynı sözlerle başlayan ayrı bir söz olabilir; ona dokunulmaz.
         if (x.size < y.size) {
             return !SubtitleStabilizer.endsSentence(reread) && (isLooseGrowth(shown, reread) || isSimilar(a, b, 0.9))
         }
+        if (!english) return false
         // Uzayan okuma ancak eklenen parçalar çöpse aynı satırdır; gerçek sözcükle uzayan satır yeniden çevrilir.
         val prefix = startsWith(x, y)
         val suffix = endsWith(x, y)

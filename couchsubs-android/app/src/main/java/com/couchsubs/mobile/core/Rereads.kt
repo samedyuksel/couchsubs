@@ -10,9 +10,11 @@ object Rereads {
     /**
      * Okuma bozuk mu (OCR izi taşıyor mu). Satır başındaki konuşan adı denetlenmez, yalnız cümle: adın harfi ("César:",
      * "Andrés:") temiz satırı 800 ms bekletiyordu (#1735 g1033; Windows: SubtitlePipeline.LooksMisread, Mac:
-     * Rereads.looksMisread).
+     * Rereads.looksMisread). OCR izi İngilizceye göredir (ASCII dışı harf, tek harfli sözcük, 14 harften uzun sözcük);
+     * [english] false ise satır hiç bozuk sayılmaz: Fransızca, İspanyolca, Almanca ve Japonca altyazılar boşuna
+     * bekletiliyor, kısa kalanlar çevrilmeden atılıyordu.
      */
-    fun looksMisread(text: String): Boolean = PackFuzzy.damaged(PackFuzzy.withoutNames(text))
+    fun looksMisread(text: String, english: Boolean = true): Boolean = english && PackFuzzy.damaged(PackFuzzy.withoutNames(text))
 
     /**
      * Bekleyen bozuk okuma, yerine başka satır gelince ya da bölge boşalınca atılır mı. Yalnız addaki harf ("Andrés:")
@@ -20,8 +22,8 @@ object Rereads {
      * ([PackFuzzy.readable]), çöp değil, en az üç sözcük ve puanı harflerinin en az yarısı. Gerçek çöp ("Dre'Quan:
      * Alight, a)ght,", "Gb tb f.he.") yine atılır (#1735 g1335; Windows: SubtitlePipeline.Discards, Mac: Rereads.discards).
      */
-    fun discards(text: String): Boolean {
-        if (!looksMisread(text)) return false
+    fun discards(text: String, english: Boolean = true): Boolean {
+        if (!looksMisread(text, english)) return false
         val body = PackFuzzy.withoutNames(text)
         if (!PackFuzzy.readable(body) || OcrNoise.looksGarbled(body)) return true
         // İspanyolca karışık ("mi amor, espérate", "Cabrön! What's your deal?") ya da kısa ünlemli replik ("Gimme a boop!",
@@ -58,16 +60,19 @@ object Rereads {
     }
 
     /** Okumanın puanı: daha çok gerçek sözcük, daha uzun. */
-    fun score(text: String): Int = OcrNoise.score(text)
+    fun score(text: String, english: Boolean = true): Int = OcrNoise.score(text, english)
 
     private fun words(text: String) = TextMatch.normalize(text).split(' ').filter { it.isNotEmpty() }
 
-    /** Her satırı büyük harfle başlayıp nokta, soru, ünlem ya da üç noktayla biten okuma. */
-    fun looksComplete(text: String): Boolean {
+    /**
+     * Her satırı büyük harfle başlayıp nokta, soru, ünlem ya da üç noktayla biten okuma. Oyunun dili İngilizce değilse
+     * büyük harfi olmayan yazı (Japonca) da satır başı sayılır.
+     */
+    fun looksComplete(text: String, english: Boolean = true): Boolean {
         val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         return lines.isNotEmpty() && lines.all { line ->
             val first = line.firstOrNull { it.isLetter() }
-            first != null && first.isUpperCase() && SubtitleStabilizer.endsSentence(line)
+            first != null && (first.isUpperCase() || (!english && OcrNoise.isUncased(first))) && SubtitleStabilizer.endsSentence(line)
         }
     }
 
@@ -104,7 +109,7 @@ object Rereads {
      * [newer], [older]'ın yeniden okuması mı: biri bozuksa ortak sözcükler yeter; ikisi de temizse yeni okuma eskinin
      * kesilmiş bir parçası olmalı ve cümle sonu işareti taşımamalı ("Get Franklin close to the").
      */
-    fun isRereadOf(newer: String, older: String): Boolean {
+    fun isRereadOf(newer: String, older: String, english: Boolean = true): Boolean {
         // Eskide olmayan olumsuzluk ya da sayı taşıyan okuma yeniden okuma değil, düzeltmedir.
         if (TextMatch.addsMeaning(newer, older)) return false
         val normNewer = TextMatch.normalize(newer)
@@ -114,10 +119,12 @@ object Rereads {
         if (normNewer.length >= 4 && x.size == y.size && TextMatch.isSimilar(normNewer, normOlder, 0.75)) return true
         if (x.size >= 2 && x.size == y.size) {
             val differing = x.indices.filter { x[it] != y[it] }
-            if (differing.isNotEmpty() && differing.size * 2 <= x.size && differing.all { looksMisread(x[it]) }) return true
+            if (differing.isNotEmpty() && differing.size * 2 <= x.size && differing.all { looksMisread(x[it], english) }) return true
         }
         // Bölünmüş ya da birleşmiş sözcüklü bozuk okuma ("That smo e...") harf harf aynı satırdır (#296).
-        if (looksMisread(newer) || looksMisread(older)) return TextMatch.sameLetters(normNewer, normOlder) || related(newer, older)
+        if (looksMisread(newer, english) || looksMisread(older, english)) {
+            return TextMatch.sameLetters(normNewer, normOlder) || related(newer, older)
+        }
         if (x.isEmpty() || x.size > y.size) return false
         if (x.size >= 2 && x.size < y.size && isGappedSubsequence(x, y)) return true
         val head = newer.trimStart().firstOrNull()
@@ -127,11 +134,11 @@ object Rereads {
         return false
     }
 
-    private fun covered(line: String, previous: String): Boolean {
+    private fun covered(line: String, previous: String, english: Boolean): Boolean {
         val norm = TextMatch.normalize(line)
         if (norm.isEmpty()) return true
-        if (isRereadOf(line, previous.replace('\n', ' '))) return true
-        return previous.split('\n').any { old -> TextMatch.normalize(old) == norm || isRereadOf(line, old) }
+        if (isRereadOf(line, previous.replace('\n', ' '), english)) return true
+        return previous.split('\n').any { old -> TextMatch.normalize(old) == norm || isRereadOf(line, old, english) }
     }
 
     /** Okumanın her satırı az önce çevrilenin (aynı ya da yeniden okunmuş) bir satırı mı. */
@@ -142,9 +149,11 @@ object Rereads {
      * okunuş ayrı çevrilip Geçmiş bozuk varyantlarla doluyordu. Bozuk sayılan okuma [looksMisread] ya da sözcüklerinin en
      * az yarısı (en az iki) bilinen sözcük listesinde ([OcrLetters.knownWords]) olmayan okumadır. İki okunuşun harf sayısı
      * birbirine yakın olmalı (kısası uzunun en az %75'i): kesilmiş ya da uzamış okuma ayrı satırdır. Olumsuzluk ya da sayı
-     * ekleyen okuma düzeltmedir, sayılmaz. Mac/iPhone ve Windows aynı.
+     * ekleyen okuma düzeltmedir, sayılmaz. Mac/iPhone ve Windows aynı. Ölçü İngilizce sözcük listesi olduğundan başka
+     * dilde uygulanmaz ([english] false).
      */
-    fun isMisreadVariant(a: String, b: String): Boolean {
+    fun isMisreadVariant(a: String, b: String, english: Boolean = true): Boolean {
+        if (!english) return false
         if (!looksMisread(a) && !looksMisread(b) && !garbled(a) && !garbled(b)) return false
         if (TextMatch.addsMeaning(a, b) || TextMatch.addsMeaning(b, a)) return false
         val x = TextMatch.normalize(a).replace(" ", "")
@@ -166,10 +175,10 @@ object Rereads {
      * Aynı satırın iki bozuk okunuşundan hangisi iyi: daha çok bilinen sözcük, eşitse [score]. Uzun çöp okuma ("Conmion.
      * Corns on Lers gjo.") puanda kısa temiz okumayı geçebiliyor.
      */
-    fun readsBetter(a: String, than: String): Boolean {
-        val x = knownWords(a)
-        val y = knownWords(than)
-        return if (x != y) x > y else score(a) > score(than)
+    fun readsBetter(a: String, than: String, english: Boolean = true): Boolean {
+        val x = if (english) knownWords(a) else 0
+        val y = if (english) knownWords(than) else 0
+        return if (x != y) x > y else score(a, english) > score(than, english)
     }
 
     private fun letterWords(text: String) = text.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 2 }
@@ -179,19 +188,19 @@ object Rereads {
     /** İki kutu aynı yerde mi (dikeyde örtüşüyor); yeri bilinmeyen okuma aynı yerde sayılır. */
     fun sameSpot(a: TextBox?, b: TextBox?): Boolean = a == null || b == null || (a.top < b.bottom && b.top < a.bottom)
 
-    fun allLinesCovered(reading: String, previous: String): Boolean {
+    fun allLinesCovered(reading: String, previous: String, english: Boolean = true): Boolean {
         val lines = reading.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        return lines.isNotEmpty() && lines.all { covered(it, previous) }
+        return lines.isNotEmpty() && lines.all { covered(it, previous, english) }
     }
 
     /**
      * Daha iyi okuma bekleyenin yerine geçerken bekleyende olup yenisinde olmayan temiz satırlar korunur (iki satırlı
      * altyazının ikinci satırı bir okumada çıkıp ötekinde kaçabiliyor).
      */
-    fun keepMissingLines(better: String, older: String): String {
+    fun keepMissingLines(better: String, older: String, english: Boolean = true): String {
         val correctedLines = better.split('\n')
         val extra = older.split('\n').map { it.trim() }
-            .filter { it.isNotEmpty() && !looksMisread(it) && !covered(it, better) }
+            .filter { it.isNotEmpty() && !looksMisread(it, english) && !covered(it, better, english) }
             .filter { line ->
                 correctedLines.none { TextMatch.addsMeaning(it, line) && TextMatch.isSimilar(TextMatch.normalize(it), TextMatch.normalize(line)) }
             }

@@ -327,8 +327,9 @@ enum GamePhoneText {
 
     /// Telefon ekranının blokları, kendi yerlerinde. Ana ekranda uygulama adları (WhatUp, simge etiketleri) çevrilmez
     /// (`PhoneChat.withoutAppNames`); saat ve hava harfsiz satır olarak zaten atılır.
-    static func groups(_ reading: Reading) -> [ScreenTranslation.Group] {
-        if reading.lines.contains(where: { $0.phoneCard != nil }) { return cardGroups(reading) }
+    /// `english`: oyunun dili İngilizce mi (`OcrNoise.clean`).
+    static func groups(_ reading: Reading, english: Bool = true) -> [ScreenTranslation.Group] {
+        if reading.lines.contains(where: { $0.phoneCard != nil }) { return cardGroups(reading, english: english) }
         let home = PhoneChat.isHomeScreen(reading.lines)
         let reading = Reading(lines: PhoneChat.withoutAppNames(reading.lines))
         let flat = reading.lines.allSatisfy { $0.phoneBox != nil }
@@ -340,11 +341,11 @@ enum GamePhoneText {
             guard !run.isEmpty else { return }
             defer { run.removeAll(keepingCapacity: true) }
             if !flat {
-                groups += ScreenTranslation.groups(Reading(lines: run), keepIdentifiers: true)
+                groups += ScreenTranslation.groups(Reading(lines: run), keepIdentifiers: true, english: english)
                 return
             }
             let clean = withoutRepeatedLines(Reading(lines: run).withButtonIcons().withoutButtonPrompts()
-                .withoutOcrNoise(keepIdentifiers: true).lines.filter { $0.box != nil && ScreenTranslation.isWords($0.text) })
+                .withoutOcrNoise(keepIdentifiers: true, english: english).lines.filter { $0.box != nil && ScreenTranslation.isWords($0.text) })
             guard let first = clean.first?.box else { return }
             let place = clean.dropFirst().reduce(first) { $0.union($1.box!) }
             let heights = run.map { box($0).bottom - box($0).top }.sorted()
@@ -376,13 +377,13 @@ enum GamePhoneText {
     /// Sohbet dışı ekranın kartları (`forTranslation` işaretledi): her kart bir grup, telefondaki sırasıyla. Başlıklı
     /// kartın başlığı ayrı paragraf (kalın çizilir), gövdesi tek paragraf; alt satıra sarılmış cümle birleşir (tireyle
     /// bölünmüş sözcük boşluksuz). Grubun rolü `card`, düz ekrandaki yeri kartın satırlarının birleşimi.
-    static func cardGroups(_ reading: Reading) -> [ScreenTranslation.Group] {
+    static func cardGroups(_ reading: Reading, english: Bool = true) -> [ScreenTranslation.Group] {
         let marked = reading.lines.filter { $0.phoneCard != nil && $0.box != nil && $0.phoneBox != nil }
         let numbers = Array(Set(marked.map { $0.phoneCard!.card })).sorted()
         var groups: [ScreenTranslation.Group] = []
         for number in numbers {
             let run = marked.filter { $0.phoneCard!.card == number }
-            let clean = Reading(lines: run).withoutOcrNoise(keepIdentifiers: true).lines
+            let clean = Reading(lines: run).withoutOcrNoise(keepIdentifiers: true, english: english).lines
                 .filter { $0.box != nil && $0.phoneBox != nil && ScreenTranslation.isWords($0.text) }
             guard !clean.isEmpty else { continue }
             let mark = run[0].phoneCard!

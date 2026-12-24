@@ -2,6 +2,7 @@
 
 using System.Collections.Concurrent;
 using System.Net;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -558,7 +559,7 @@ internal sealed class AiRateLimitedException(AiRateLimit limit) : Exception("AI 
 /// İsteğe bağlı yapay zekâ çevirisi: kullanıcının kendi Gemini, OpenAI ya da Claude anahtarıyla (Mac'teki
 /// AITranslationCore ile aynı). Altyazı cümle cümle, konuşmacı adları çevrilmeden gönderilir; son gösterilen 3 satır ve
 /// çevirileri bağlam olarak eklenir. Hizmete ulaşılamazsa, kota biterse ya da zaman aşımı olursa o satır cihaz üstü
-/// modelle çevrilir ve bir dakika hizmet denenmez. Yerel çeviriler bu motorun önbelleğine yazılmaz.
+/// modelle çevrilir ve 15 sn (art arda sürerse en çok bir dakika) hizmet denenmez. Yerel çeviriler bu motorun önbelleğine yazılmaz.
 /// Bir altyazının çevrilmemiş bütün cümleleri tek istekte gider. Ücretsiz katmanın dakikalık sınırı için model listesindeki
 /// <c>requestsPerMinute</c> kadar istek hakkı vardır; hak bitince o satır sessizce (hata göstermeden) yerel çeviriyle çevrilir.
 /// </summary>
@@ -566,15 +567,24 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
 {
     /// <summary>Bağlama giden önceki satır sayısı.</summary>
     internal const int ContextLines = 3;
-    /// <summary>Hata sonrası bu süre hizmet denenmez (bulut hizmetlerinin kotası için).</summary>
+    /// <summary>
+    /// Hata sonrası en uzun bekleme: bu süre hizmet denenmez (geçersiz anahtar, reddedilen model, kota; geçici hata art arda
+    /// sürerse).
+    /// </summary>
     private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
+    /// <summary>
+    /// Bulutta ilk geçici hatadan (zaman aşımı, bağlantı hatası, 5xx, meşgul yanıtı) sonraki bekleme; art arda sürerse ikiye
+    /// katlanır: 15, 30, en çok <see cref="RetryAfter"/>. Tek bir zaman aşımı bir dakika boyunca bütün satırları ücretsiz
+    /// motora düşürüyordu. Hizmet çevirince sıfırlanır. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static readonly TimeSpan TemporaryRetryAfter = TimeSpan.FromSeconds(15);
     /// <summary>
     /// Yerel modelde hata sonrası bekleme. Kota yoktur, sunucu çoğunlukla hemen düzelir (zaman aşımı, bozuk JSON, an
     /// meşgul): tek bir hata bir dakika boyunca bütün satırları yedek çeviriye düşürmesin, yalnız birkaç satırı etkilesin.
     /// Askıda kalan sunucuda da bekleme sürer: her satır <see cref="LocalTimeout"/> kadar beklemez, sıra dolmaz.
     /// </summary>
     internal static readonly TimeSpan LocalRetryAfter = TimeSpan.FromSeconds(5);
-    /// <summary>Hata sonrası hizmetin denenmediği süre: yerel modelde <see cref="LocalRetryAfter"/>, bulutta bir dakika (testler kısaltır).</summary>
+    /// <summary>Hata sonrası hizmetin denenmediği en uzun süre: yerel modelde <see cref="LocalRetryAfter"/>, bulutta bir dakika (testler kısaltır).</summary>
     internal TimeSpan ErrorPause { get; init; }
     /// <summary>Dakikalık sınır aşılınca en çok bu kadar beklenir (hizmet bekleme önermezse de bu kadar).</summary>
     public static readonly TimeSpan RateLimitPause = TimeSpan.FromSeconds(20);
@@ -634,6 +644,8 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     private DateTimeOffset _pausedUntil = DateTimeOffset.MinValue;
     /// <summary>Bekleme hizmetin 429 yanıtından mı (dakikalık sınır); öyleyse yerel yedek olmasa da istek gönderilmez.</summary>
     private bool _pauseRateLimited;
+    /// <summary>Ardışık geçici hata sayısı (<see cref="TemporaryPause"/>); hizmet çevirince sıfırlanır.</summary>
+    private int _temporaryFailures;
     private OnlineKeyState? _failure;
     /// <summary>Kota doldu beklemesi (yalnız bulut; CS-5KWE5M); uygulama hizmet ve anahtar başına ortak olanı verir.</summary>
     private readonly QuotaHold? _quotaHold;
@@ -877,6 +889,24 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     /// </summary>
     public async Task<IReadOnlyList<string>> TranslateAllAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
     {
+        var results = new string[texts.Count];
+        Array.Fill(results, "");
+        var error = await PartsAsync(texts, 1, (i, text) => results[i] = text, cancellationToken).ConfigureAwait(false);
+        if (error is not null) ExceptionDispatchInfo.Throw(error);
+        return results;
+    }
+
+    /// <summary>
+    /// <see cref="TranslateAllAsync"/> gibi; hizmetin ve yerel çevirinin çeviremediği parça gelmez, ilk hata döner: tek
+    /// parça yüzünden kartın bütün çevirisi düşmez (<see cref="RegionWatcher"/>).
+    /// </summary>
+    public Task<Exception?> TranslatePartsAsync(IReadOnlyList<string> texts, Action<int, string> arrived, CancellationToken cancellationToken = default) =>
+        PartsAsync(texts, TranslationParts.FailureLimit, arrived, cancellationToken);
+
+    /// <param name="fallbackFailures">Yerel çeviri bu kadar parçada hata verirse kalanlar denenmez (motor çalışmıyor).</param>
+    private async Task<Exception?> PartsAsync(IReadOnlyList<string> texts, int fallbackFailures, Action<int, string> arrived,
+                                              CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(texts);
         var game = _game?.Invoke()?.Trim();
         // Sözlükte tam satır karşılığı olan yazı ("BONFIRE LIT") hizmete gitmez.
@@ -933,13 +963,21 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
                 failed = true;
             }
         }
-        for (var i = 0; i < texts.Count; i++)
+        for (var i = 0; i < texts.Count; i++) if (results[i] is { } ready) arrived(i, ready);
+        Exception? first = null;
+        var failures = 0;
+        for (var i = 0; i < texts.Count && failures < fallbackFailures; i++)
         {
             if (results[i] is not null) continue;
             cancellationToken.ThrowIfCancellationRequested();
-            results[i] = await FallbackAsync(texts[i], cancellationToken).ConfigureAwait(false);
+            try { arrived(i, await FallbackAsync(texts[i], cancellationToken).ConfigureAwait(false)); }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+            {
+                failures++;
+                first ??= error;
+            }
         }
-        return [.. results.Select(result => result ?? "")];
+        return first;
     }
 
     public IReadOnlyList<SpokenLine> SpokenLines(string text)
@@ -983,12 +1021,30 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     }
 
     /// <summary>
-    /// Hata sonrası bekleme: bir dakika (yerel modelde 5 sn); kota dolduysa günlük kotada Pasifik gece yarısına kadar,
-    /// türü bilinmiyorsa artan sürelerle (<see cref="QuotaHold"/>, CS-5KWE5M).
+    /// <paramref name="failures"/>. ardışık geçici hatadan sonraki bekleme: 15, 30, 60, 60… sn; <paramref name="limit"/>'i
+    /// aşmaz (yerel modelde 5 sn).
+    /// </summary>
+    internal static TimeSpan TemporaryPause(int failures, TimeSpan limit)
+    {
+        var pause = TemporaryRetryAfter * (1 << Math.Clamp(failures - 1, 0, 7));
+        return pause < limit ? pause : limit;
+    }
+
+    /// <summary>
+    /// Hata sonrası bekleme: geçici hatada artan süre (<see cref="TemporaryPause"/>), öbür hatalarda bir dakika (yerel modelde
+    /// 5 sn); kota dolduysa günlük kotada Pasifik gece yarısına kadar, türü bilinmiyorsa artan sürelerle
+    /// (<see cref="QuotaHold"/>, CS-5KWE5M).
     /// </summary>
     private void PauseAfter(Exception error)
     {
-        _pausedUntil = Now() + ErrorPause;
+        var wait = ErrorPause;
+        if (StateOf(error) is OnlineKeyState.Busy or OnlineKeyState.Unreachable)
+        {
+            // Bekleme sürerken düşen istek (aynı anda gitmiş öbür satır) ayrı bir hata sayılmaz.
+            if (_temporaryFailures == 0 || Now() >= _pausedUntil) _temporaryFailures++;
+            wait = TemporaryPause(_temporaryFailures, ErrorPause);
+        }
+        _pausedUntil = Now() + wait;
         _pauseRateLimited = false;
         if (_quotaHold is not { } hold || error is not AiException { State: OnlineKeyState.QuotaExceeded } quota) return;
         var until = hold.NoteQuota(quota.DailyQuota, Now());
@@ -1004,6 +1060,7 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
     private void Recovered()
     {
         Report(null);
+        _temporaryFailures = 0;
         _quotaHold?.NoteSuccess();
     }
 

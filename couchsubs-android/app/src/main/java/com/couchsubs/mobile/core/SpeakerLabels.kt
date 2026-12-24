@@ -33,7 +33,13 @@ import kotlin.math.max
  * okunuş ad değildir; aynı sözcüğün OCR varyantları ("Master", "Mast", "Mastek"; "Beach", "Leacher") ayrı ilk sözcük
  * sayılmaz; iki noktayla öğrenilen ad en az iki ayrı cümlede okunmuş olmalı.
  */
-class SpeakerLabels {
+class SpeakerLabels(
+    /**
+     * Oyunun dili İngilizce mi: değilse İngilizce sözcük listesiyle ayrılan kurallar (iki noktasız ad öğrenme, küçük harfli
+     * etiketi atma) uygulanmaz; Almancada her isim büyük harfle başlar ("Das Haus ist leer.").
+     */
+    private val english: Boolean = true,
+) {
     data class Fix(val label: String, val name: String?)
     data class Result(val text: String, val fix: Fix?)
 
@@ -74,7 +80,10 @@ class SpeakerLabels {
         semicolonLabel(tokens)?.let { return it }
         // Etiket en çok üç parça ("Dre Quan:", "IDI VQ)uan:"); ilk iki noktayla biten parçada biter.
         val end = tokens.take(3).indexOfFirst { it.endsWith(':') || it.endsWith('：') }
-        if (end < 0) return bareLabel(tokens)?.let { Result(it, Fix(it.substringBefore(':'), it.substringBefore(':'))) } ?: unchanged
+        if (end < 0) {
+            if (!english) return unchanged
+            return bareLabel(tokens)?.let { Result(it, Fix(it.substringBefore(':'), it.substringBefore(':'))) } ?: unchanged
+        }
         if (end + 1 >= tokens.size) return unchanged
         val label = tokens.take(end + 1).joinToString(" ").dropLast(1)
         if (isClean(label) && label.length <= SpeakerPrefix.MAX_NAME_LENGTH) {
@@ -100,7 +109,7 @@ class SpeakerLabels {
         if (letters.length < 3) return unchanged
         nearest(label, cut = true, minCount = 1)?.let { return Result("$it: $body", Fix(label, it)) }
         val marked = label.any { !it.isLetter() && it !in "'’- " }
-        val lowerStart = label[0].isLowerCase() && label.lowercase(Locale.ROOT) !in OcrNoise.commonWords
+        val lowerStart = english && label[0].isLowerCase() && label.lowercase(Locale.ROOT) !in OcrNoise.commonWords
         // Atma yalnız tek parçalı etikette: çok parçalı olan ("you know what:", "Wait, listen:") cümlenin kendisi olabilir.
         if (end != 0 || (!marked && !lowerStart)) return unchanged
         return Result(body, Fix(label, null))

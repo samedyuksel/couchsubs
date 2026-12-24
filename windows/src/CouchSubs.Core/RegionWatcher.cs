@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.ExceptionServices;
+
 namespace CouchSubs.Core;
 
 /// <summary>Ek alanların çevirisini TV'ye ileten taraf (gerçekte <see cref="SubtitleServer"/>).</summary>
@@ -181,6 +183,11 @@ public sealed partial class RegionWatcher
         public PhoneSteady.PageKind? PhoneShownList;
         public string PhoneShownKindText = "";
         public int PhoneKindVotes;
+        /// <summary>Gösterilen çeviride motorun çeviremediği parça var: yazının anahtarı (<see cref="TranslationKey"/>) ve gelen parçalar.</summary>
+        public (string Key, string?[] Result)? Partial;
+        /// <summary>Eksik parçalar için motora yeniden ne zaman sorulacak ve art arda kaç kez alınamadı (<see cref="PartialRetryMs"/>).</summary>
+        public long? EngineRetryAt;
+        public int EngineFailures;
     }
 
     /// <summary>Alanda ayrı duran bir yazı grubu: <see cref="Candidate.Paragraphs"/> içinde <paramref name="Start"/>'tan
@@ -379,9 +386,15 @@ public sealed partial class RegionWatcher
     public int Reads => Volatile.Read(ref reads);
     public bool IsBusy => Volatile.Read(ref busy) == 1;
 
+    /// <summary>Oyunun dili İngilizce mi; değilse İngilizceye özgü okuma onarımı ve süzgeçleri kapalıdır.</summary>
+    private readonly bool english;
+
+    /// <param name="sourceLanguage">Oyunun dili ("en", "fr", "ja"…); İngilizce değilse harf onarımı, okunurluk ve kısa sözcük
+    /// süzgeci uygulanmaz. Dil değişince izleyici yeniden kurulur. Mac/iPhone ve Android aynı.</param>
     public RegionWatcher(ITextReader reader, ITextTranslator translator, IRegionSender server, int intervalMs = DefaultIntervalMs,
-                         Func<long>? clock = null)
+                         Func<long>? clock = null, string sourceLanguage = "en")
     {
+        english = sourceLanguage == "en";
         this.reader = reader;
         this.translator = translator;
         this.server = server;
@@ -1306,7 +1319,7 @@ public sealed partial class RegionWatcher
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Mac ve Android aynı.
         var paintBegun = System.Diagnostics.Stopwatch.GetTimestamp();
         var made = MakeCandidate(reading, area.Region, image, SplitsMenuRows(Game?.Invoke()), auto: area.Auto, menu: area.Menu,
-                                 styled: true, kind: ScreenTextKinds.Of(area), screen: frame, beside: WritesBeside, tally: tally);
+                                 styled: true, kind: ScreenTextKinds.Of(area), screen: frame, beside: WritesBeside, tally: tally, english: english);
         // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (MapText).
         // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
         // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
@@ -1395,7 +1408,7 @@ public sealed partial class RegionWatcher
     /// alandır; #1339).</param>
     internal static Candidate MakeCandidate(Reading reading, CropRegion region, Frame? frame = null, bool menuRows = false, bool phone = false,
                                             bool auto = false, bool menu = false, bool styled = false, ScreenTextKind? kind = null,
-                                            Frame? screen = null, bool beside = true, ReadTally? tally = null)
+                                            Frame? screen = null, bool beside = true, ReadTally? tally = null, bool english = true)
     {
         styled = (auto || styled) && !phone;
         // Süzgeçlerin attığı satırlar sayılır (#1774 tanısı); çağıran okumadan önceki süzgeçleri (telefon, altyazı, tuş
@@ -1410,7 +1423,7 @@ public sealed partial class RegionWatcher
         // Otomatik alanda (menü, kontrol şeması) tuşlu etiketler ("HOLSTER (L1)", "SELECT (✕)") yazının kendisidir, atılmaz.
         // Otomatik alanda ürün/ambalaj yazısı (bira kutusu, süt kartonu; sahnede, desenli zeminde) ekran yazısı değildir
         // (PackageText, Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
-        var unpacked = (auto ? marked : marked.WithoutButtonPrompts()).WithoutOcrNoise(phone);
+        var unpacked = (auto ? marked : marked.WithoutButtonPrompts()).WithoutOcrNoise(phone, english);
         tally.Dropped("çöp", marked.Lines, unpacked.Lines);
         var cleaned = (auto && !phone && kind != ScreenTextKind.Phone
             ? PackageText.Filter(unpacked, new TextBox(region.Left, region.Top, region.Right, region.Bottom), PackageText.Sampler(frame)).Kept
@@ -1483,7 +1496,7 @@ public sealed partial class RegionWatcher
         var cards = !phone && lines.Count > 0 && boxes.Count == lines.Count
             ? CouchSubs.Core.MissionCard.Find(lines, place) : [];
         var groups = (phone || styled || lines.Count > 1) && boxes.Count == lines.Count
-            ? (phone ? GamePhoneText.Groups(reading) : styled ? AutoGroups(lines, menuRows, menu, cards) : CardGroups(lines, menuRows, cards)) : [];
+            ? (phone ? GamePhoneText.Groups(reading, english) : styled ? AutoGroups(lines, menuRows, menu, cards) : CardGroups(lines, menuRows, cards)) : [];
         if (((phone || styled) && groups.Count > 0) || groups.Count is > 1 and < ScreenTranslation.MaxGroups)
         {
             paragraphs = [.. groups.SelectMany(group => group.Paragraphs)];
@@ -2298,7 +2311,12 @@ public sealed partial class RegionWatcher
             if (Volatile.Read(ref session) == started) Rejected?.Invoke(area.Id);
             return;
         }
-        if (state.Shown == candidate.Key)
+        // Eksik parçalı kart: süresi gelince (EngineRetryAt) motora yeniden sorulur; o zamana dek aday korunur, görüntü
+        // değişmese de sonraki tur yeniden bakar.
+        var incomplete = state.Shown == candidate.Key && state.Partial is { } partial && partial.Key == TranslationKey(candidate);
+        var retries = incomplete && now() >= (state.EngineRetryAt ?? 0);
+        if (incomplete && !retries) state.Candidate = candidate;
+        if (state.Shown == candidate.Key && !retries)
         {
             if (state.RenderedKey != candidate.Key || string.IsNullOrEmpty(state.RenderedText)) return;
             if (state.RenderedBox == candidate.Box && state.RenderedLineHeight == candidate.LineHeight
@@ -2383,23 +2401,28 @@ public sealed partial class RegionWatcher
         lock (translations) translations.TryGetValue(key, out cached);
         Translation translation;
         var waited = false;
+        // Motor bu alanda az önce hata verdiyse hazır parçası olan kart onu beklemeden çizilir (EngineRetryAt).
+        var resting = now() < (state.EngineRetryAt ?? 0);
         using var cancel = new CancellationTokenSource();
         try
         {
             if (cached is not null) translation = cached;
             else
             {
-                var request = TranslateAsync(candidate.Paragraphs, labelsFirst: area.Auto, cancel.Token);
+                var progress = new Progress();
+                var request = TranslateAsync(candidate.Paragraphs, area.Auto, state.Partial is { } known && known.Key == key ? known.Result : null,
+                                             resting, progress, cancel.Token);
                 waited = !request.IsCompleted;
-                // Yeni komut doğrulandı; yavaş motor yanıtını beklerken eski Türkçe onun üstünde kalmasın.
-                if (waited && !string.IsNullOrEmpty(state.RenderedText) && Volatile.Read(ref session) == started)
+                // Yeni komut doğrulandı; yavaş motor yanıtını beklerken eski Türkçe onun üstünde kalmasın. Eksik parçası
+                // yeniden istenen kart aynı yazıdır, yerinde kalır.
+                if (waited && !retries && !string.IsNullOrEmpty(state.RenderedText) && Volatile.Read(ref session) == started)
                 {
                     Emit(area.Id, "", null);
                     state.RenderedText = null;
                     state.RenderedKey = null;
                     previous = ("", "", 0);
                 }
-                translation = await Deadline(request, cancel).ConfigureAwait(false);
+                translation = await Deadline(request, progress, cancel).ConfigureAwait(false);
             }
         }
         catch (Exception error)
@@ -2418,11 +2441,34 @@ public sealed partial class RegionWatcher
         lock (translations)
         {
             if (Volatile.Read(ref session) != started || state.Shown != candidate.Key) return;
-            if (cached is null)
+            if (cached is null && translation.Failure is null)
             {
                 if (translations.Count >= RenderedLimit) translations.Clear();
                 translations[key] = translation;
             }
+        }
+        if (translation.Failure is { } failure)
+        {
+            // Eksik çeviri saklanmaz; hazır parçalar çizilir, kalanlar artan aralıkla yeniden istenir.
+            var before = state.Partial;
+            state.Partial = (key, translation.Result);
+            state.Candidate = candidate;
+            if (!resting)
+            {
+                state.EngineFailures++;
+                var retry = PartialRetry(state.EngineFailures);
+                state.EngineRetryAt = now() + retry;
+                Log?.Invoke($"ek alan {area.Name}: {translation.Result.Count(part => part is null)} parça çevrilemedi ({failure}), "
+                            + $"hazır parçalar gösteriliyor; {retry / 1000} sn sonra yeniden denenecek");
+            }
+            // Yeniden deneme yeni parça getirmedi: ekrandaki kart aynıdır, yeniden gönderilmez.
+            if (retries && before is { } earlier && earlier.Key == key && earlier.Result.SequenceEqual(translation.Result)) return;
+        }
+        else
+        {
+            state.Partial = null;
+            // Motor çevirdi: bekleme kalkar. Bütünüyle hazır kart motorun düzeldiğini göstermez.
+            if (cached is null && translation.ReadyCount < candidate.Paragraphs.Count) (state.EngineRetryAt, state.EngineFailures) = (null, 0);
         }
         // Motor çalışırken araya giren kareler kuyruğa alınmaz. Yalnız en son karede bu alan değiştiyse
         // tekrar oku: arka plandaki hareket geçerli bir çeviriyi silemez, eski menü komutu da geri dönmez.
@@ -2960,7 +3006,32 @@ public sealed partial class RegionWatcher
     }
 
     /// <summary>Paragrafların çevirisi (çevrilmeyen parça null) ve kaçının paket veya komut sözlüğünde bulunduğu.</summary>
-    private sealed record Translation(string?[] Result, int ReadyCount);
+    /// <param name="Failure">Motor kalan parçaları çeviremedi, hazır olanlar gösterilir (<see cref="State.Partial"/>); nedeni.</param>
+    private sealed record Translation(string?[] Result, int ReadyCount, string? Failure = null);
+
+    /// <summary>Çevirinin o ana kadarki hâli: motor hata verince ya da süre dolunca hazır parçalar buradan alınır (<see cref="Deadline"/>).</summary>
+    private sealed class Progress
+    {
+        public volatile IReadOnlyList<string> Paragraphs = [];
+        public volatile Translation? Current;
+    }
+
+    /// <summary>Motor az önce hata verdi, yeniden sorma süresi gelmedi (<see cref="State.EngineRetryAt"/>).</summary>
+    private sealed class EngineRestingException() : Exception("motor beklemede");
+
+    /// <summary>
+    /// Motorun çeviremediği parçalar kartta eksikken yeniden sorma aralığı: ilk hatadan sonra bu kadar, her ardışık hatada
+    /// iki katı, en çok <see cref="PartialRetryMaxMs"/>. Hazır parçası olmayan kart eskisi gibi her turda yeniden denenir.
+    /// </summary>
+    internal const int PartialRetryMs = 5000;
+    internal const int PartialRetryMaxMs = 60_000;
+
+    internal static int PartialRetry(int failures) => Math.Min(PartialRetryMaxMs, PartialRetryMs << Math.Clamp(failures - 1, 0, 8));
+
+    /// <summary>Kartta gösterilecek hazır Türkçe parça var mı (aslıyla aynı kalan ad ve sayı hazır parça sayılmaz).</summary>
+    internal static bool HasReady(IReadOnlyList<string?> result, IReadOnlyList<string> paragraphs) =>
+        result.Zip(paragraphs).Any(part => !string.IsNullOrWhiteSpace(part.First)
+            && !TurkishText.IsUnchanged(IconText.Plain(part.Second), IconText.Plain(part.First)));
 
     // Yalnız kararlı okumaların başarılı çevirileri saklanır.
     private readonly Dictionary<string, Translation> translations = [];
@@ -2971,30 +3042,45 @@ public sealed partial class RegionWatcher
     /// </summary>
     private static string TranslationKey(Candidate candidate) => string.Join('\n', candidate.Paragraphs);
 
+    /// <summary>
+    /// Çeviri <see cref="TranslationTimeoutMs"/> içinde bitmezse <see cref="TimeoutException"/> (aday korunur, sonraki turda
+    /// yeniden denenir). İptali dinlemeyen motorun görevi beklenmez; hatası gözlenmiş sayılır. Motor hata verir ya da süre
+    /// dolarsa ve kartın hazır parçası varsa (<see cref="HasReady"/>) o parçalar döner (<see cref="Translation.Failure"/>);
+    /// önceden tek çevrilemeyen parça yüzünden paketten ve sözlükten gelenler de atılıyor, kart hiç çizilmiyordu.
+    /// </summary>
+    private async Task<Translation> Deadline(Task<Translation> request, Progress progress, CancellationTokenSource cancel)
+    {
+        Translation? Ready(Exception error) => progress.Current is { } ready && HasReady(ready.Result, progress.Paragraphs)
+            ? ready with { Failure = error.Message } : null;
+        async Task<Translation> Finished()
+        {
+            try { return await request.ConfigureAwait(false); }
+            catch (Exception error) when (Ready(error) is not null) { return Ready(error)!; }
+        }
+        if (request.IsCompleted) return await Finished().ConfigureAwait(false);
+        var limit = Task.Delay(TranslationTimeoutMs);
+        if (await Task.WhenAny(request, limit).ConfigureAwait(false) == request) return await Finished().ConfigureAwait(false);
+        cancel.Cancel();
+        _ = request.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+        var timeout = new TimeoutException($"çeviri {TranslationTimeoutMs / 1000.0:0.#} sn'de bitmedi");
+        return Ready(timeout) ?? throw timeout;
+    }
+
     /// <param name="labelsFirst">
     /// Otomatik bulunan ekran yazısı: kısa arayüz etiketi ("OFF", "Back") paket ve motordan önce, anında sözlükten
     /// (<see cref="UiCommands.TranslateLabel"/>) çevrilir; büyük/küçük harf biçimi korunur.
     /// </param>
-    /// <summary>
-    /// Çeviri <see cref="TranslationTimeoutMs"/> içinde bitmezse <see cref="TimeoutException"/> (aday korunur, sonraki turda
-    /// yeniden denenir). İptali dinlemeyen motorun görevi beklenmez; hatası gözlenmiş sayılır.
-    /// </summary>
-    private async Task<Translation> Deadline(Task<Translation> request, CancellationTokenSource cancel)
-    {
-        if (request.IsCompleted) return await request.ConfigureAwait(false);
-        var timeout = Task.Delay(TranslationTimeoutMs);
-        if (await Task.WhenAny(request, timeout).ConfigureAwait(false) == request) return await request.ConfigureAwait(false);
-        cancel.Cancel();
-        _ = request.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
-        throw new TimeoutException($"çeviri {TranslationTimeoutMs / 1000.0:0.#} sn'de bitmedi");
-    }
-
-    private async Task<Translation> TranslateAsync(IReadOnlyList<string> paragraphs, bool labelsFirst = false, CancellationToken cancellationToken = default)
+    /// <param name="known">Aynı yazının önceki denemesinde gelen parçalar (yeniden istenmez).</param>
+    /// <param name="resting">Motor az önce hata verdi: hazır parça varsa ona sorulmaz (<see cref="EngineRestingException"/>).</param>
+    /// <param name="progress">Motora gitmeden hazır olan ve gelen parçalar.</param>
+    private async Task<Translation> TranslateAsync(IReadOnlyList<string> paragraphs, bool labelsFirst, string?[]? known, bool resting,
+                                                   Progress progress, CancellationToken cancellationToken)
     {
         // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
         // edilmedi" çıkıyordu, #1576). Mac/iPhone ve Android aynı.
-        paragraphs = [.. paragraphs.Select(OcrLetters.RepairCaps)];
-        if (labelsFirst) return await TranslateLabelsAsync(paragraphs, cancellationToken).ConfigureAwait(false);
+        if (english) paragraphs = [.. paragraphs.Select(OcrLetters.RepairCaps)];
+        progress.Paragraphs = paragraphs;
+        if (labelsFirst) return await TranslateLabelsAsync(paragraphs, resting, progress, cancellationToken).ConfigureAwait(false);
         // Simgeler paket aramasında yok sayılır, çeviride uydurma adlarla korunur (IconText).
         var prepared = paragraphs.Select(IconText.Protect).ToList();
         string?[] result = [.. paragraphs.Select(paragraph =>
@@ -3008,17 +3094,25 @@ public sealed partial class RegionWatcher
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
         // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
         for (var i = 0; i < result.Length; i++)
-            if (result[i] is null && ((SkipsTurkish && TurkishText.LooksTurkish(paragraphs[i])) || StrayWord.IsStray(paragraphs[i])))
+            if (result[i] is null && ((SkipsTurkish && TurkishText.LooksTurkish(paragraphs[i])) || (english && StrayWord.IsStray(paragraphs[i]))))
                 result[i] = paragraphs[i];
         // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
         for (var i = 0; i < result.Length; i++)
             if (result[i] is null && Implausible(IconText.Plain(paragraphs[i]))) result[i] = paragraphs[i];
+        if (known is not null && known.Length == result.Length)
+            for (var i = 0; i < result.Length; i++) result[i] ??= known[i];
         var missing = Enumerable.Range(0, result.Length).Where(i => result[i] is null).ToList();
+        progress.Current = new Translation([.. result], readyCount);
         if (missing.Count > 0)
         {
+            if (resting && HasReady(result, paragraphs)) throw new EngineRestingException();
             var texts = missing.Select(i => prepared[i].Text).ToList();
-            var translated = await translator.TranslateAllAsync(texts, cancellationToken).ConfigureAwait(false);
-            for (var i = 0; i < missing.Count && i < translated.Count; i++) result[missing[i]] = translated[i];
+            var error = await translator.TranslatePartsAsync(texts, (i, text) =>
+            {
+                result[missing[i]] = text;
+                progress.Current = new Translation([.. result], readyCount);
+            }, cancellationToken).ConfigureAwait(false);
+            if (error is not null) ExceptionDispatchInfo.Throw(error);
         }
         return new Translation(result, readyCount);
     }
@@ -3136,12 +3230,13 @@ public sealed partial class RegionWatcher
     /// <summary>Parça yazı tanımada bozulmuş mu (<see cref="ReadPlausibility"/>); öyleyse günlüğe seyreltilmiş tek satır yazılır.</summary>
     private bool Implausible(string text)
     {
-        if (ReadPlausibility.Reason(text) is not { } reason) return false;
+        if (!english || ReadPlausibility.Reason(text) is not { } reason) return false;
         if (implausibleLog.Line(text, reason) is { } line) Log?.Invoke("ek alan: " + line);
         return true;
     }
 
-    private async Task<Translation> TranslateLabelsAsync(IReadOnlyList<string> paragraphs, CancellationToken cancellationToken = default)
+    private async Task<Translation> TranslateLabelsAsync(IReadOnlyList<string> paragraphs, bool resting, Progress progress,
+                                                         CancellationToken cancellationToken)
     {
         var parts = paragraphs.Select(paragraph => SplitLabel(paragraph).Select(part => new LabelPart(part.Prefix, part.Core, part.Suffix)).ToList()).ToList();
         var pending = new List<LabelPart>();
@@ -3160,28 +3255,37 @@ public sealed partial class RegionWatcher
             known ??= PackLookup?.Invoke(IconText.Plain(core))?.Text;
             if (known is not null) part.Translation = known;
             // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
-            else if (StrayWord.IsStray(core)) part.Translation = part.Core;
+            else if (english && StrayWord.IsStray(core)) part.Translation = part.Core;
             // Yazı tanımanın bozuk okuması (sözlükte ve pakette yok, harflerinin çoğu tuhaf): çevrilmez, aslı kalır.
-            else if (ScreenTextNoise.IsGarbled(core)) part.Translation = part.Core;
+            else if (english && ScreenTextNoise.IsGarbled(core)) part.Translation = part.Core;
             // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (#1293).
             else if (Implausible(IconText.Plain(core))) part.Translation = part.Core;
             else pending.Add(part);
         }
+        progress.Current = Labels(parts, pending);
         var unique = pending.Select(part => part.Core.Trim()).Distinct().ToList();
         if (unique.Count > 0)
         {
-            var protectedTexts = unique.Select(text => IconText.Protect(text)).ToList();
-            var translated = await translator.TranslateAllAsync([.. protectedTexts.Select(item => item.Text)], cancellationToken).ConfigureAwait(false);
-            var map = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (var i = 0; i < unique.Count && i < translated.Count; i++)
-                if (translated[i]?.Trim() is { Length: > 0 } text) map[unique[i]] = text;
-            lock (terms)
+            if (resting && HasReady(progress.Current.Result, paragraphs)) throw new EngineRestingException();
+            lock (terms) if (terms.Count + unique.Count > TermLimit) terms.Clear();
+            var error = await translator.TranslatePartsAsync([.. unique.Select(text => IconText.Protect(text).Text)], (i, translated) =>
             {
-                if (terms.Count + map.Count > TermLimit) terms.Clear();
-                foreach (var (source, text) in map) terms[source] = text;
-            }
-            foreach (var part in pending) part.Translation = map.GetValueOrDefault(part.Core.Trim());
+                if (translated.Trim() is not { Length: > 0 } text) return;
+                lock (terms) terms[unique[i]] = text;
+                foreach (var part in pending) if (part.Core.Trim() == unique[i]) part.Translation = text;
+                progress.Current = Labels(parts, pending);
+            }, cancellationToken).ConfigureAwait(false);
+            if (error is not null) ExceptionDispatchInfo.Throw(error);
         }
+        return Labels(parts, pending);
+    }
+
+    /// <summary>
+    /// <see cref="TranslateLabelsAsync"/>'in sonucu: her paragraf parçalarının bilinen çevirisinden kurulur; bir parçası
+    /// eksik paragraf null kalır.
+    /// </summary>
+    private Translation Labels(IReadOnlyList<List<LabelPart>> parts, List<LabelPart> pending)
+    {
         // Paket ya da motor görev başlığını olduğu gibi döndürdü ("Hit Kingpin Bowling"): yalnız fiil çevrilir, ad kalır (#1365).
         if (TranslatesUiCommands)
             foreach (var part in parts.SelectMany(list => list))

@@ -50,6 +50,52 @@ public interface ITextTranslator
         foreach (var text in texts) result.Add(await TranslateAsync(text, cancellationToken).ConfigureAwait(false));
         return result;
     }
+
+    /// <summary>
+    /// <see cref="TranslateAllAsync"/> gibi, ama hata hazır parçaları düşürmez: gelen her parça <paramref name="arrived"/>'a
+    /// verilir, çevrilemeyen parça için çağrılmaz, ilk hata döner (kart ve menüler, <see cref="RegionWatcher"/>). Yalnız
+    /// iptalde hata fırlatır. Varsayılan: <see cref="TranslateAllAsync"/> hata verirse hiçbir parça gelmemiştir; tek tek
+    /// çeviren motor <see cref="TranslationParts.OneByOneAsync"/> ile gelenleri korur.
+    /// </summary>
+    async Task<Exception?> TranslatePartsAsync(IReadOnlyList<string> texts, Action<int, string> arrived, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var all = await TranslateAllAsync(texts, cancellationToken).ConfigureAwait(false);
+            for (var i = 0; i < texts.Count && i < all.Count; i++) if (all[i] is { } part) arrived(i, part);
+            return null;
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+        {
+            return error;
+        }
+    }
+}
+
+/// <summary>Birbirinden bağımsız parçaların tek tek çevrilmesi (<see cref="ITextTranslator.TranslatePartsAsync"/>).</summary>
+public static class TranslationParts
+{
+    /// <summary>Çevirmen bu kadar parçada hata verirse kalanlar denenmez (motor çalışmıyor). Mac/iPhone ve Android aynı.</summary>
+    public const int FailureLimit = 2;
+
+    /// <summary>Parçaları sırayla çevirir; çevrilemeyen atlanır, ilk hata döner. Yalnız iptalde hata fırlatır.</summary>
+    public static async Task<Exception?> OneByOneAsync(ITextTranslator translator, IReadOnlyList<string> texts, Action<int, string> arrived,
+                                                       CancellationToken cancellationToken)
+    {
+        Exception? first = null;
+        var failures = 0;
+        for (var i = 0; i < texts.Count && failures < FailureLimit; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try { arrived(i, await translator.TranslateAsync(texts[i], cancellationToken).ConfigureAwait(false)); }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+            {
+                failures++;
+                first ??= error;
+            }
+        }
+        return first;
+    }
 }
 
 public enum TranslatorStatus

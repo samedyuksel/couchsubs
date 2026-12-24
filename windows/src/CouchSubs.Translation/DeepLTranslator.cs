@@ -121,6 +121,9 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         _fallback?.NoteSpeaker(name);
     }
 
+    public Task<Exception?> TranslatePartsAsync(IReadOnlyList<string> texts, Action<int, string> arrived, CancellationToken cancellationToken = default) =>
+        TranslationParts.OneByOneAsync(this, texts, arrived, cancellationToken);
+
     public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
