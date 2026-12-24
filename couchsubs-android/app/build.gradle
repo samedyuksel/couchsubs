@@ -368,6 +368,10 @@ dependencies {
     // öncesinde yarı saydam zemin (Apache-2.0).
     implementation 'dev.chrisbanes.haze:haze:1.1.1'
 
+    // Ayarlar'daki "Uygulama Sürümü" satırı: Google Play'e yalnız yeni sürüm olup olmadığı sorulur (AppUpdate.kt), kurma Play
+    // sayfasında. Play Core SDK koşulları (kapalı kaynak, ML Kit ve Firebase gibi); Play'den kurulmamış uygulamada çağrılmaz.
+    implementation 'com.google.android.play:app-update:2.1.0'
+
     // Firebase: google-services.json yoksa da derlenir; çalışırken Backend.kt Firebase'in açılıp açılmadığına bakar.
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-analytics'

@@ -259,6 +259,7 @@ Text recognition (Vision) and translation (Translation framework) are provided b
 | Component | License | Source |
 |---|---|---|
 | ZXing core 3.5.3 (`com.google.zxing:core`; QR code of the "Show on another device" address) | Apache-2.0 | https://github.com/zxing/zxing |
+| Google Play In-App Updates 2.1.0 (`com.google.android.play:app-update`; only asks whether a newer version is on Google Play) | Play Core Software Development Kit Terms of Service | https://developer.android.com/guide/playcore/license |
 
 The Mac and iPhone apps draw the same QR code with the system's Core Image (`CIQRCodeGenerator`).
 

@@ -221,7 +221,7 @@ fun StatusChip(text: String, tone: ChipTone = ChipTone.MUTED, dot: Boolean = tru
             dot -> Box(Modifier.size(7.dp).background(foreground, CircleShape))
         }
         Text(text, style = Tokens.Type.small.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), color = foreground,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.shrinkToFit(0.75f))
     }
 }
 

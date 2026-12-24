@@ -337,8 +337,7 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
             is AndroidState.Failed -> {
                 // Eskiden yalnız genel "TV yanıt vermedi" yazısı vardı; 5555 kapalı TV'de çözüm kablosuz hata ayıklamadır.
                 val wirelessFix = !current.notResponding && AdbMode.offersWireless(wireless, current.error)
-                InstallErrorBox(if (wirelessFix) stringResource(R.string.tvinstall_android_err_legacy_closed) else androidFailureText(current),
-                    onShareLog = { shareLog(context, logFile) }) {
+                InstallErrorBox(if (wirelessFix) stringResource(R.string.tvinstall_android_err_legacy_closed) else androidFailureText(current)) {
                     if (wirelessFix) SecondaryButton(stringResource(R.string.tvinstall_android_try_wireless), Modifier.fillMaxWidth()) { switchToWireless() }
                     // TV'deki başka imzalı kopya yalnız kullanıcı isterse kaldırılır (TV uygulamasının ayarları da silinir).
                     if (current.error == AndroidInstallError.REPLACE_NEEDED)

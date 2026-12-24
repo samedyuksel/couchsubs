@@ -55,7 +55,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -408,13 +408,13 @@ enum class TileStyle { NORMAL, ACTIVE, WARNING, DANGER }
 
 /** e1 · kart yükseltisi: yüzey + kıl çizgi + koyu temada üst kenar parlaması (açıkta çok hafif gölge). */
 fun Modifier.perdeCard(shape: Shape, fill: Color = Tokens.Color.surface, border: Color = Tokens.Color.border): Modifier =
-    this.background(fill, shape).border(1.dp, border, shape).then(topHighlight(shape))
+    this.background(fill, shape).border(1.dp, border, shape).topHighlight(shape)
 
 /** e2 · yükseltilmiş: yükseltilmiş yüzey + güçlü kıl çizgi + derin gölge (hesap kartı, açılır menü). */
 fun Modifier.perdeRaised(shape: Shape): Modifier =
     this.shadow(if (Tokens.dark) 14.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = if (Tokens.dark) 0.45f else 0.16f),
         spotColor = Color.Black.copy(alpha = if (Tokens.dark) 0.45f else 0.16f))
-        .background(Tokens.Color.raised, shape).border(1.dp, Tokens.Color.hairStrong, shape).then(topHighlight(shape))
+        .background(Tokens.Color.raised, shape).border(1.dp, Tokens.Color.hairStrong, shape).topHighlight(shape)
 
 /** Koyu temada yüzeyin üst kenarındaki ince ışık (inset 0 1 0 topHighlight); açık temada yok. */
 fun Modifier.topHighlight(shape: Shape): Modifier {
@@ -575,15 +575,13 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, color: Color = Toke
 
 /**
  * Düğme yazısı tek satırda kalır (iki satıra bölünmez): sığmazsa %80'e kadar küçülür (iPhone'daki minimumScaleFactor gibi).
- * Sistem yazı boyu büyükken (1,3 ve üstü) küçültülmez, satıra bölünebilir.
+ * Sistem yazı boyu büyükken (1,3 ve üstü) satıra bölünür, sözcük ortadan bölünmez.
  */
 @Composable
 private fun ButtonLabel(text: String, color: Color, style: TextStyle) {
     val large = LocalDensity.current.fontScale >= 1.3f
-    var scale by remember(text) { mutableFloatStateOf(1f) }
-    Text(text, style = style.copy(fontSize = style.fontSize * scale), color = color, textAlign = TextAlign.Center,
-        maxLines = if (large) 3 else 1, softWrap = large, overflow = if (large) TextOverflow.Ellipsis else TextOverflow.Clip,
-        onTextLayout = { if (!large && it.didOverflowWidth && scale > 0.8f) scale = (scale - 0.05f).coerceAtLeast(0.8f) })
+    Text(text, style = style, color = color, textAlign = TextAlign.Center, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.shrinkToFit(if (large) 1f else 0.8f, wrap = large))
 }
 
 /** Tehlikeli (Sil, Kaldır, Temizle): soluk kırmızı zemin, kırmızı yazı, kırmızı ince halka. */
@@ -671,6 +669,8 @@ fun Field(
     secret: Boolean = false, keyboard: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     // Çok satırlı alan (ör. ek talimat): en az bu kadar satır; 1 ise tek satır.
     lines: Int = 1, placeholder: String? = null, mono: Boolean = false, trailing: (@Composable () -> Unit)? = null,
+    // Verilirse alan açılınca odaklanabilir (ör. "Gemini Anahtarı Ekle").
+    focus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val ring by animateColorAsState(if (focused) Tokens.Color.accent else Tokens.Color.border, tween(Tokens.Motion.short), label = "ring")
@@ -680,7 +680,8 @@ fun Field(
         Text(label, style = Tokens.Type.label, color = Tokens.Color.text)
         BasicTextField(
             value, onChange,
-            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+            modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = label },
             singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines * 2,
             textStyle = style, keyboardOptions = keyboard, cursorBrush = SolidColor(Tokens.Color.accentText),

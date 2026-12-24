@@ -5,7 +5,7 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * Telefondaki "Günlükleri paylaş" (Profil › Hakkında): uygulamanın günlükleri tek bir metin dosyasında birleştirilir;
+ * Telefondaki "Günlüğü Gönder" (dosya olarak da paylaşılır): uygulamanın günlükleri tek bir metin dosyasında birleştirilir;
  * dosyada kişisel veri kalmaz. Yerel ağ adresleri (IP) sorunu anlamak için kalır; PSN hesap kimliği, e-posta, jetonlar,
  * eşleştirme anahtarları (RegistKey, RP key, morning), oturum kimliği ve uzun kimlik dizileri `***` olur. iPhone'daki
  * core LogShare.swift ile aynı kurallar; ikisi de ortak deneme dosyası log-redaction.json ile sınanır.

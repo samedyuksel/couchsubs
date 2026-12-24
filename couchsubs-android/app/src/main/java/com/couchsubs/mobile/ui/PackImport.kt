@@ -154,7 +154,7 @@ private fun readSelection(context: Context, uri: Uri): ImportSelection {
         buffer.toByteArray()
     } ?: throw IOException("cannot open $uri")
     val preview = GamePackImporter.parse(data, name)
-    // Kaç satırın kabul edildiği, kaçının neden atlandığı günlükte de (Günlükleri paylaş; #1355).
+    // Kaç satırın kabul edildiği, kaçının neden atlandığı günlükte de (Günlüğü Gönder; #1355).
     Log.i(LOG_TAG, preview.logLine(name))
     return ImportSelection(name, preview)
 }

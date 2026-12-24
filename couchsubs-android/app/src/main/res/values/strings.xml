@@ -53,10 +53,13 @@
     <string name="error_model_storage">Çeviri modeli için telefonda yeterli boş alan yok. Yer açıp yeniden dene.</string>
     <string name="error_model_unavailable">Çeviri modeli hizmeti şu anda kullanılamıyor. Google Play Hizmetleri güncellemelerini kontrol edip yeniden dene.</string>
     <string name="error_model_timeout">Çeviri modeli indirmesi zaman aşımına uğradı. Bağlantını kontrol edip yeniden dene.</string>
-    <string name="screen_translate">Ekranı çevir</string>
+    <string name="screen_translate">Ekranı Çevir</string>
+    <string name="screen_translate_short">Çevir</string>
     <string name="screen_rotate">Ekranı döndür</string>
     <string name="screen_working">Ekran çevriliyor…</string>
+    <string name="screen_working_short">Çevriliyor…</string>
     <string name="screen_remove">Çevirileri kaldır</string>
+    <string name="screen_remove_short">Kaldır</string>
     <string name="screen_translating">Ekran çevriliyor…</string>
     <string name="screen_none">Ekranda yazı bulunamadı.</string>
     <string name="screen_no_picture">Ekran alınamadı: PS5\'ten henüz görüntü gelmedi.</string>
@@ -135,7 +138,8 @@
     <string name="target_tvs_none">Ağda TV görülmedi (TV kapalı olabilir; sorun değil).</string>
     <string name="target_tvs_none_help">Ağda TV görülmedi. TV açık ve aynı Wi-Fi\'da mı? TV\'de CouchSubs uygulaması yoksa aşağıdaki “TV uygulamasını bu telefondan kur”a dokun. Monitör ya da akıllı olmayan TV kullanıyorsan “Bu telefonda”yı seç.</string>
 
-    <string name="main_phone_view">Altyazı ekranı</string>
+    <string name="main_phone_view">Altyazı Ekranı</string>
+    <string name="main_phone_view_short">Altyazı</string>
     <string name="main_target">Altyazı</string>
     <string name="main_target_tv">TV</string>
     <string name="main_target_phone">Bu telefon</string>
@@ -278,7 +282,10 @@
     <string name="subtitle_off_tip">Oyunun kendi altyazısını açın: CouchSubs sesi değil, ekrandaki İngilizce altyazıyı okur.</string>
     <string name="game_phone_hint">Telefon çevirisi kapalı, açmak ister misiniz?</string>
     <string name="game_phone_hint_turn_on">Aç</string>
-    <string name="psn_main_account_steps">Bağlantı kopmadan oynamak için: 1. PS5\'te önce ANA hesabınla oyuna gir. 2. Sonra çeviriyi başlat. 3. Oyun sırasında kullanıcı değiştirme; kolu açınca ANA hesabını seç. CouchSubs\'ın giriş yaptığı ikinci hesapla oynama, yoksa kol kendiliğinden kapanır ya da oyunda çalışmaz.</string>
+    <string name="main_account_title">Bağlantı kopmasın diye</string>
+    <string name="main_account_1">PS5\'te önce ana hesabınızla oyuna girin, sonra çeviriyi başlatın.</string>
+    <string name="main_account_2">Oyun sırasında kullanıcı değiştirmeyin. Kolu açınca ana hesabınızı seçin.</string>
+    <string name="main_account_3">CouchSubs\'ın giriş yaptığı ikinci hesapla oynamayın: kol kapanır ya da oyunda çalışmaz.</string>
     <string name="psn_main_account">Oynarken kolu açınca PS5\'te ANA hesabınızı seçin. CouchSubs\'ın giriş yaptığı ikinci hesapla oynamayın, yoksa kol kendiliğinden kapanır ya da oyunda çalışmaz.</string>
     <string name="pair_found">%1$s bulundu</string>
     <string name="pair_same_wifi">%1$s · aynı Wi-Fi</string>
@@ -407,9 +414,10 @@
     <string name="settings_engine_note">Hazır paketi olan oyunlarda bu motor yalnız eksik satırlar için çalışır.</string>
     <string name="settings_color_white">Beyaz</string>
     <string name="settings_color_yellow">Sarı</string>
-    <string name="settings_background_area">Arka plan alanı</string>
-    <string name="settings_background_fit">Yazı kadar</string>
-    <string name="settings_background_band">Tam genişlik bant</string>
+    <string name="settings_background_area">Zemin Genişliği</string>
+    <string name="ss_applies_tv_obs">Altyazı TV\'de ya da OBS\'te gösterilirken geçerlidir.</string>
+    <string name="settings_background_fit">Yazı Kadar</string>
+    <string name="settings_background_band">Tam Genişlik Bant</string>
     <string name="settings_corners">Köşe</string>
     <string name="settings_corners_round">Yuvarlak</string>
     <string name="settings_corners_square">Köşeli</string>
@@ -423,6 +431,7 @@
     <string name="settings_position_height">Ekrandaki yükseklik</string>
     <string name="settings_placement_fixed_note">Kaydırıcıyı bırakınca TV\'de örnek altyazı çıkar. Sabit yerdeyken altyazıyı TV kumandasının ▲ ve ▼ tuşlarıyla da taşıyabilirsiniz.</string>
     <string name="settings_ps5">PS5 ve bağlantı</string>
+    <string name="settings_ps5_ip">PS5\'in IP Adresi</string>
     <string name="settings_passcode">PS5 giriş şifresi</string>
     <string name="settings_passcode_field">4 hane</string>
     <string name="settings_passcode_note">Yalnız ikinci hesabın PS5\'te giriş şifresi varsa gerekir. PS5 isteyince CouchSubs girer; şifre telefonda şifreli saklanır.</string>
@@ -430,9 +439,8 @@
     <string name="settings_copyright">© 2026 Enmera · AGPL-3.0</string>
     <string name="about_body">CouchSubs ücretsiz ve açık kaynaklıdır (AGPL-3.0). Remote Play için chiaki-ng (AGPL-3.0) kullanılır.</string>
     <string name="about_source">Kaynak kodu</string>
-    <string name="share_logs">Günlükleri paylaş</string>
-    <string name="share_logs_note">Sorun bildirirken bu dosyayı GitHub\'a ekleyin ya da bize gönderin.</string>
-    <string name="log_send">Günlüğü gönder</string>
+    <string name="log_send">Günlüğü Gönder</string>
+    <string name="log_share_file">Dosya Olarak Paylaş</string>
     <string name="log_send_title">Günlük gönderilsin mi?</string>
     <string name="log_send_body">Günlük CouchSubs sunucusuna gönderilir ve 30 gün sonra silinir. İçinde cihaz ve ağ bilgileri (yerel adresler, PS5/Xbox adı), ayarlar ve ekrandan okunan oyun yazıları var. Hesap şifresi, PSN/Xbox oturum anahtarları ve çeviri motoru anahtarları gönderilmez.</string>
     <string name="log_send_confirm">Gönder</string>
@@ -457,8 +465,11 @@
     <string name="tvapp_update_title">TV uygulamasının yeni sürümü var</string>
     <string name="tvapp_update_body">%1$s TV\'deki CouchSubs %2$s, bu telefondaki %3$s. Güncelleme bir dakika kadar sürer; TV açık ve aynı Wi-Fi\'da kalsın.</string>
     <string name="tvapp_update_play_body">TV\'deki CouchSubs %1$s ve Google Play\'den kurulmuş. TV\'de Play Store\'u açıp “CouchSubs”u arat ve Güncelle\'ye bas.</string>
-    <string name="tvapp_update_button">TV uygulamasını güncelle</string>
-    <string name="tvapp_update_short">Güncelleme var: %1$s</string>
+    <string name="tvapp_update_button">TV Uygulamasını Güncelle</string>
+    <string name="tv_app">TV Uygulaması</string>
+    <string name="tv_app_not_installed">Kurulu değil</string>
+    <string name="tv_app_install">Kur</string>
+    <string name="tv_app_reinstall">Yeniden Kur</string>
     <string name="tvapp_stale_running">TV\'deki CouchSubs eski sürümde çalışıyor (%1$s). TV\'de CouchSubs\'ı kapatıp yeniden açın.</string>
     <string name="tvinstall_title">TV uygulamasını kur</string>
     <string name="tvinstall_body">CouchSubs TV uygulamasını Samsung TV\'ne bilgisayar olmadan, bu telefondan kurar. Telefon ve TV aynı Wi-Fi\'da olmalı.</string>
@@ -498,7 +509,6 @@
     <string name="tvinstall_go_home">Ana ekrana geç</string>
     <string name="tvinstall_up_to_date">TV\'de CouchSubs %1$s zaten kurulu; açılıyor.</string>
     <string name="tvinstall_details">Ayrıntı: %1$s</string>
-    <string name="tvinstall_share_log">Kurulum günlüğünü paylaş</string>
     <string name="tvinstall_signin_title">Samsung girişi</string>
     <string name="tvinstall_signin_browser">Tarayıcıda aç</string>
     <string name="tvinstall_signin_loading">Samsung\'un giriş sayfası açılıyor…</string>
@@ -617,7 +627,7 @@
     <string name="area_custom">Özel</string>
     <string name="area_position">Dikey konum</string>
     <string name="area_height">Yükseklik</string>
-    <string name="area_keep_centered">Ortada tut</string>
+    <string name="area_keep_centered">Ortada Tut</string>
     <string name="area_drag_note">Çerçeveyi sürükleyerek taşı, kenarından ya da köşesinden sürükleyerek boyutlandır; altyazı alanı ortalı kalır.</string>
     <string name="area_drag_note_free">Çerçeveyi sürükleyerek taşı, kenarından ya da köşesinden sürükleyerek boyutlandır.</string>
     <string name="area_preview_empty">Çeviri başlayınca oyun görüntüsü burada görünür.</string>
@@ -656,7 +666,8 @@
     <string name="metrics_pack">Hazır paket</string>
     <string name="metrics_translation">Çeviri %1$d ms</string>
     <string name="metrics_delay">Gecikme %1$d ms</string>
-    <string name="settings_test_subtitle">TV\'de test et</string>
+    <string name="settings_test_subtitle">TV\'de Dene</string>
+    <string name="settings_test_subtitle_short">Dene</string>
     <string name="settings_test_needs_start">Deneme altyazısı için önce çeviriyi başlatın; TV uygulaması telefona bağlanınca yazı görünür.</string>
     <string name="settings_test_tv_not_connected">Deneme yazısı TV\'ye gitmedi, çünkü TV uygulaması bağlı değil. TV\'de CouchSubs\'ı açın. TV\'de 6 haneli bir kod çıkarsa onu bir yere yazmayın: bu telefonda açılan “Bu TV eşleşsin mi?” penceresinde onaylayın, sonra yeniden deneyin.</string>
     <string name="settings_pair_tv_note">Eşleşme 2 dakika açık. TV\'de CouchSubs\'ı aç; TV eşleşmenin bitmediğini söylerse kumandada Tamam\'a bas. TV kod gösterince bu telefonda açılan pencerede onayla.</string>
@@ -914,6 +925,8 @@
     <string name="hdmi_note">Seçim hatırlanır. Daha sonra Ayarlar › Cihazlar\'dan değiştirebilirsiniz.</string>
     <string name="set_free_gemini">Daha iyi çeviri için ücretsiz Gemini anahtarı alın.</string>
     <string name="set_free_gemini_button">Ücretsiz Anahtar Al</string>
+    <string name="set_add_gemini_key">Gemini Anahtarı Ekle</string>
+    <string name="set_add_deepl_key">DeepL Anahtarı Ekle</string>
     <string name="url_gemini_key" translatable="false">https://aistudio.google.com/apikey</string>
     <!-- Perde tasarım dili (iPhone ile aynı metinler) -->
     <string name="tab_home">Ana Ekran</string>
@@ -968,7 +981,7 @@
     <string name="ss_subtitles">Altyazı</string>
     <string name="ss_subtitles_hint">Yer, Görünüm</string>
     <string name="ss_reading">Okuma</string>
-    <string name="ss_reading_hint">Alan, Ekran Yazıları</string>
+    <string name="ss_reading_hint">Alan, Menü ve Görev Yazıları</string>
     <string name="ss_devices">Cihazlar</string>
     <string name="ss_devices_hint">Konsol, TV, OBS</string>
     <string name="ss_app">Uygulama</string>
@@ -977,6 +990,10 @@
     <string name="ss_notice_title">Ayarlar yenilendi</string>
     <string name="ss_notice_body">Her şey artık beş bölümde: Çeviri, Altyazı, Okuma, Cihazlar ve Uygulama. Teknik ayarlar Uygulama › Gelişmiş\'te.</string>
     <string name="ss_notice_ok">Anladım</string>
+    <string name="app_version">Uygulama Sürümü</string>
+    <string name="app_up_to_date">Güncel</string>
+    <string name="app_update_available">Güncelleme Var</string>
+    <string name="app_update">Güncelle</string>
     <string name="ss_engine">Çeviri Motoru</string>
     <string name="ss_engine_note">Ücretsiz motor anahtarsız çalışır; Gemini ve DeepL kendi anahtarınızla daha iyi çevirir.</string>
     <string name="ss_pace_custom">Özel (Eski Ayarınız)</string>
@@ -1013,6 +1030,7 @@
     <string name="ss_reading_area">Okuma Alanı</string>
     <string name="ss_reading_area_note">Oyunun altyazıyı gösterdiği görüntü bölümü.</string>
     <string name="ss_screen_text">Ekran Yazıları</string>
+    <string name="ss_screen_text_note">Menü, harita ve görev yazılarını çevirir.</string>
     <string name="ss_objectives">Görev ve İpuçları</string>
     <string name="ss_all">Tümü</string>
     <string name="ss_st_off_note">Yalnız altyazılar çevrilir.</string>
@@ -1033,6 +1051,9 @@
     <string name="ss_console">Konsol</string>
     <string name="ss_console_note">Görüntünün geldiği PS5, PS4 ya da Xbox.</string>
     <string name="ss_hdmi_note">Konsolun takılı olduğu TV girişi; TV uygulaması bu girişi açar.</string>
+    <string name="ss_hdmi_applies_tv">Altyazı TV\'de gösterilirken geçerlidir.</string>
+    <string name="ss_hdmi_needs_tv">TV eşleştirilince kullanılır.</string>
+    <string name="ss_hdmi_android_tv">Android TV\'de konsolun girişini TV uygulaması kendisi bulur.</string>
     <string name="ss_obs">Yayın (OBS)</string>
     <string name="ss_obs_note">Altyazıyı tarayıcı kaynağı olarak yayınınıza ekleyin.</string>
     <string name="ss_theme">Tema</string>
@@ -1067,8 +1088,9 @@
     <string name="ss_other_engine_note">Kendi anahtarınızla OpenAI, Claude ya da DeepSeek.</string>
     <string name="ss_placement_note">TV\'de ve OBS\'te Türkçe satırın İngilizce altyazıya göre yeri.</string>
     <string name="dim_screen">Ekranı Karart</string>
+    <string name="dim_screen_short">Karart</string>
     <string name="dim_screen_hint">Dokununca açılır</string>
-    <string name="ss_screen">Ekran</string>
+    <string name="ss_screen">Ekran ve Arka Plan</string>
     <string name="set_dim_on_start">Çeviri Başlayınca Ekranı Karart</string>
     <string name="set_dim_on_start_note">Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun.</string>
 </resources>

@@ -71,7 +71,9 @@
       "This is a test subtitle. Can you see it on top of the game?": "iPhone deneme altyazısı metnini PhoneModel.sendTestSubtitle içinde kurar.",
       "Close": "Android Hakkında penceresinin kapatma düğmesi; iPhone Hakkında ekranı geri düğmesiyle kapanır.",
       "© 2026 Enmera · AGPL-3.0": "Ayarlar'ın künye satırı; iPhone aynı bilgiyi Text(verbatim:) ile verir (sürüm numarası çalışırken eklenir).",
-      "HDMI %1$d": "Aynı metin: iPhone sekme ve rozette ara değerle yazar (\"HDMI \\(n)\"), katalog anahtarı yok; Android'de biçim metni."
+      "HDMI %1$d": "Aynı metin: iPhone sekme ve rozette ara değerle yazar (\"HDMI \\(n)\"), katalog anahtarı yok; Android'de biçim metni.",
+      "CouchSubs on the TV is %@ and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update.": "'TV Uygulaması' satırının altındaki not; iPhone aynı satırda aynı metni TVText.updatePlay'den alır (TVText.swift, taranan ekran dosyası değil).",
+      "CouchSubs on the TV is still running an old version (%@). On the TV, close CouchSubs and open it again.": "'TV Uygulaması' satırının altındaki not (eski ana ekran notuyla aynı metin); iPhone aynı metni ana ekranda ve çeviri ekranında gösterir (Home.swift, taranan ekran dosyası değil)."
     }
   },
   "style_fields": {

@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.test.core.app.ApplicationProvider
 import com.couchsubs.mobile.Services
 import com.couchsubs.mobile.core.ShownPair
 import com.couchsubs.mobile.service.LiveStatus
 import com.couchsubs.mobile.settings.AppAppearance
-import com.couchsubs.mobile.settings.AppSettings
 import com.couchsubs.mobile.tv.TvBrand
 import com.couchsubs.mobile.ui.AdCatalog
 import com.couchsubs.mobile.ui.ScreenDimContent
@@ -55,48 +53,21 @@ class PerdeScreenshots {
     private val out = File(System.getProperty("couchsubs.screenshotDir") ?: "build/outputs/roborazzi")
 
     @Before
-    fun setUp() {
-        FakeAndroidKeyStore.install()
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        // Services.init ağ, Firebase ve Meta'yı da kurar; ekran görüntüsü için yalnız ayarlar ve klasörler yeter.
-        setField("settings", AppSettings(app))
-        setField("importedPacksDirectory", File(app.filesDir, "packs-imported"))
-        setField("application", app)
-        runCatching {
-            val server = Services::class.java.getDeclaredMethod("getPackServer").apply { isAccessible = true }.invoke(Services)
-            setField("packStore", com.couchsubs.mobile.packs.PackStore(File(app.filesDir, "packs-remote"),
-                server as com.couchsubs.mobile.packs.PackServer, bundledHashes = { emptyMap() }))
-        }
-        val settings = Services.settings
-        settings.tourShown = true
-        settings.welcomeSeen = true
-        settings.startupSound = false
-        settings.console = com.couchsubs.mobile.remoteplay.RegisteredConsole("192.168.1.103", "PS5-002", ByteArray(16), ByteArray(16))
-        settings.accountId = ByteArray(8) { 1 }
-        settings.tvName = "Salon TV"
-        settings.tvInstallBrand = TvBrand.LG
-        Tokens.forcedMotion = false
-        Tokens.blur = false
-
-    }
-
-    private fun setField(name: String, value: Any) {
-        val field = Services::class.java.getDeclaredField(name)
-        field.isAccessible = true
-        field.set(Services, value)
-    }
+    fun setUp() = ScreenshotServices.install()
 
     private fun shoot(name: String, tab: PhoneTab? = PhoneTab.HOME, ad: Boolean = true, content: @Composable () -> Unit) {
-        val sizes = listOf("kucuk" to "tr-w360dp-h740dp-xhdpi", "buyuk" to "tr-w430dp-h932dp-xxhdpi")
+        val sizes = listOf("kucuk" to "tr-w360dp-h640dp-xhdpi", "buyuk" to "tr-w412dp-h915dp-xxhdpi")
         for ((size, qualifiers) in sizes) for (dark in listOf(true, false)) {
             RuntimeEnvironment.setQualifiers("+$qualifiers")
             RuntimeEnvironment.setFontScale(1f)
             render(name, size, dark, tab, ad, content)
         }
-        // Büyük yazı (Dinamik yazı karşılığı, %130) koyu görünümde.
-        RuntimeEnvironment.setQualifiers("+tr-w430dp-h932dp-xxhdpi")
-        RuntimeEnvironment.setFontScale(1.3f)
-        render(name, "buyukyazi", true, tab, ad, content)
+        // Büyük yazı (Dinamik yazı karşılığı) koyu görünümde: %130 iki telefonda, %200 (Android'in en büyüğü) iki telefonda.
+        for ((size, qualifiers) in sizes) for (scale in listOf(1.3f, 2f)) {
+            RuntimeEnvironment.setQualifiers("+$qualifiers")
+            RuntimeEnvironment.setFontScale(scale)
+            render(name, "$size-yazi${(scale * 100).toInt()}", true, tab, ad, content)
+        }
         RuntimeEnvironment.setFontScale(1f)
     }
 
@@ -118,14 +89,29 @@ class PerdeScreenshots {
 
     @Test fun ana() = shoot("ana") { home()() }
 
-    @Test fun canli() = shoot("canli", ad = false) {
-        val now = System.currentTimeMillis()
-        home(LiveStatus(running = true, streaming = true, startedAt = now - 250_000, connectedTvs = 1, engineLabel = "Ücretsiz",
-            packInUse = "GTA V", recent = listOf(
-                ShownPair("You forgot a thousand things every day, pal.", "Her gün bin şeyi unutuyorsun dostum.", "paket", totalMs = 420, ocrMs = 38),
-                ShownPair("Make sure this is one of 'em.", "Bunun da onlardan biri olduğundan emin ol.", "motor"),
-                ShownPair("Let's go.", "Gidelim.", "paket"),
-            ), packLines = 2, shownLines = 3))()
+    private fun live(connectedTvs: Int = 1) = LiveStatus(running = true, streaming = true, startedAt = System.currentTimeMillis() - 250_000,
+        connectedTvs = connectedTvs, engineLabel = "Ücretsiz", packInUse = "GTA V", recent = listOf(
+            ShownPair("You forgot a thousand things every day, pal.", "Her gün bin şeyi unutuyorsun dostum.", "paket", totalMs = 420, ocrMs = 38),
+            ShownPair("Make sure this is one of 'em.", "Bunun da onlardan biri olduğundan emin ol.", "motor"),
+            ShownPair("Let's go.", "Gidelim.", "paket"),
+        ), packLines = 2, shownLines = 3)
+
+    @Test fun canli() = shoot("canli", ad = false) { home(live())() }
+
+    /** Altyazı hem TV'de hem telefonda: alt bölümde bütün yardımcı düğmeler. */
+    @Test fun canliIkisi() {
+        Services.settings.target = com.couchsubs.mobile.settings.SubtitleTarget.BOTH
+        shoot("canli-ikisi", ad = false) { home(live())() }
+    }
+
+    /** TV uygulaması bağlı değil: uyarı ekranın üstünde. */
+    @Test fun canliTvYok() = shoot("canli-tv-yok", ad = false) { home(live(connectedTvs = 0))() }
+
+    /** Bağlantı gelmedi: yeniden bağlanma durdu, hata ve günlük düğmesi. */
+    @Test fun canliHata() = shoot("canli-hata", ad = false) {
+        home(LiveStatus(running = true, streaming = false, startedAt = System.currentTimeMillis() - 250_000, gaveUp = true,
+            notLiveSince = System.currentTimeMillis() - 200_000, phase = "PS5'e bağlanılıyor…",
+            error = "PS5'e ulaşılamıyor. PS5'in açık ve aynı ağda olduğunu denetleyin."))()
     }
 
     /** "Ekranı Karart" (#1584): karartılmış ekran (çok soluk "Dokununca açılır" yazısı). */
@@ -158,8 +144,44 @@ class PerdeScreenshots {
 
     @Composable private fun page(item: SettingsPageId) = SettingsPage(item, onBack = {}, onOpen = {}, actions = SettingsActions())
 
+    /** Altyazı telefonda: Türkçenin Yeri ve Zemin Genişliği soluk, nedeni altında; TV girişi de öyle. */
+    @Test fun telefondaGecersizAyarlar() {
+        Services.settings.target = com.couchsubs.mobile.settings.SubtitleTarget.PHONE
+        tall("tam-subtitles-telefonda") { page(SettingsPageId.SUBTITLES) }
+        tall("tam-devices-telefonda") { page(SettingsPageId.DEVICES) }
+        Services.settings.target = com.couchsubs.mobile.settings.SubtitleTarget.TV
+        Services.settings.tvName = null
+        Services.settings.installedTv = null
+        tall("tam-devices-tv-yok") { page(SettingsPageId.DEVICES) }
+        Services.settings.console = null
+        tall("tam-devices-konsol-yok") { page(SettingsPageId.DEVICES) }
+    }
+
+    /** Sürüm satırlarının bütün hâlleri: uygulama sürümü ve TV uygulaması. */
+    @Test fun surumSatirlari() = shoot("surum-satirlari", PhoneTab.SETTINGS, ad = false) {
+        com.couchsubs.mobile.ui.ScreenScaffold(top = { com.couchsubs.mobile.ui.TopBar("Ayarlar") }) {
+            for (state in com.couchsubs.mobile.update.AppUpdateState.entries) com.couchsubs.mobile.ui.AppVersionTile("beta.135", state)
+            com.couchsubs.mobile.ui.Tile {
+                com.couchsubs.mobile.ui.VersionRow("TV Uygulaması", "0.9.150", com.couchsubs.mobile.ui.VersionStatus.UP_TO_DATE, "Yeniden Kur")
+                com.couchsubs.mobile.ui.VersionRow("TV Uygulaması", "0.9.140", com.couchsubs.mobile.ui.VersionStatus.UPDATE, "Güncelle")
+                com.couchsubs.mobile.ui.VersionRow("TV Uygulaması", null, com.couchsubs.mobile.ui.VersionStatus.NOT_INSTALLED, "Kur")
+            }
+        }
+    }
+
+    /** Aynı sayfalar en büyük yazı boyunda (%200): kesilme, taşma ve üst üste binme denetimi. */
+    @Test fun ayarlarTamBoyBuyukYazi() {
+        for ((name, content) in listOf<Pair<String, @Composable () -> Unit>>("kok" to { SettingsScreen(onBack = null, actions = SettingsActions()) }) +
+            SettingsPageId.entries.map { item -> item.name.lowercase() to @Composable { page(item) } }) {
+            RuntimeEnvironment.setQualifiers("+tr-w360dp-h7000dp-hdpi")
+            RuntimeEnvironment.setFontScale(2f)
+            render("tam-$name", "uzun-yazi200", true, PhoneTab.SETTINGS, false, content)
+        }
+        RuntimeEnvironment.setFontScale(1f)
+    }
+
     private fun tall(name: String, content: @Composable () -> Unit) {
-        RuntimeEnvironment.setQualifiers("+tr-w430dp-h2600dp-xxhdpi")
+        RuntimeEnvironment.setQualifiers("+tr-w412dp-h3600dp-xhdpi")
         RuntimeEnvironment.setFontScale(1f)
         render(name, "uzun", true, PhoneTab.SETTINGS, false, content)
     }

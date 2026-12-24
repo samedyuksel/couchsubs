@@ -10,7 +10,7 @@ import java.net.URL
 import java.util.zip.GZIPOutputStream
 
 /**
- * "Günlüğü gönder" (Profil › Hakkında, Günlükleri paylaş'ın yanında): maskelenmiş günlük metni ([LogShare.combined])
+ * "Günlüğü Gönder" (ana ekran, çeviri ekranı, Ayarlar › Uygulama): maskelenmiş günlük metni ([LogShare.combined])
  * gzip'lenip CouchSubs günlük sunucusuna (server/logs) gönderilir; sunucu kısa bir kod döner (CS-7F3K9Q). Günlük 30 gün
  * sonra silinir. Kimlik, IP ya da hesap bilgisi gönderilmez; yalnız platform ve sürüm başlıkta gider. iPhone/Mac
  * core LogUpload.swift ve Windows LogUpload.cs ile aynı kurallar; yanıtlar ortak deneme dosyası log-upload.json ile sınanır.

@@ -31,7 +31,7 @@ Windows Güvenlik Duvarı'nda kontrol edin; güvenlik duvarını bütünüyle ka
 **Bilgisayarsız: telefondan kurulum ve güncelleme.** Bilgisayarınız yoksa TV uygulamasını CouchSubs telefon
 uygulamasından ([Google Play](https://play.google.com/store/apps/details?id=com.couchsubs.mobile) ya da iPhone) da
 kurabilirsiniz; Android telefon da iPhone da Samsung, LG ve Android TV'ye kurar:
-**Ayarlar › TV uygulaması › TV uygulamasını bu telefondan kur** (aynı giriş ilk kurulumdaki altyazı hedefi adımında da
+**Ayarlar › Cihazlar › TV Uygulaması** satırındaki **Kur** (güncellemede **Güncelle**, sonra **Yeniden Kur**; aynı giriş ilk kurulumdaki altyazı hedefi adımında da
 var). Telefon ağdaki TV'yi bulup markayı kendisi seçer; her markanın adımları aşağıdaki "Telefondan kurulum"
 bölümlerindedir. Bilgisayar uygulaması gibi telefon da uygulama açılınca ve TV her bağlandığında TV'deki CouchSubs'ın
 sürümüne bakar; telefondaki sürüm daha yeniyse ana ekranda **TV uygulamasını güncelle** çıkar, tek dokunuşla
@@ -78,7 +78,7 @@ Modu kapatıp yeniden açarsanız TV yeni anahtar üretir ve parola bir kez daha
 ### Telefondan kurulum
 
 1. Yukarıdaki 1. ve 2. adımlarla geliştirici modunu açın.
-2. Telefonda **Ayarlar › TV uygulaması › TV uygulamasını bu telefondan kur**'a basın; LG seçili değilse üstten
+2. Telefonda **Ayarlar › Cihazlar › TV Uygulaması** satırında **Kur**'a basın; LG seçili değilse üstten
    **LG**'yi seçin. Listeden TV'yi seçin (geliştirici modu açıksa "Geliştirici modu açık" yazar) ya da adresini yazın.
 3. TV'de Developer Mode uygulamasında **Key Server**'ı açın, ekrandaki 6 karakterli **Passphrase**'i telefona yazıp
    **Kur ve aç**'a basın. Telefon anahtarı alır, uygulamayı kurar ve açar. Parola yalnız ilk kurulumda gerekir.
@@ -155,7 +155,7 @@ tam yeniden başlamadığını, Host PC IP başka bir cihazınsa hangi adresin y
 
 Samsung TV ve akıllı monitörler için (Android TV için aşağıdaki Android TV bölümüne bakın):
 
-1. Telefonda **Ayarlar › TV uygulaması › TV uygulamasını bu telefondan kur**'a basın; Samsung seçili değilse üstten
+1. Telefonda **Ayarlar › Cihazlar › TV Uygulaması** satırında **Kur**'a basın; Samsung seçili değilse üstten
    **Samsung**'u seçin.
 2. TV'de geliştirici modunu yukarıdaki gibi açın; **Host PC IP** olarak ekranda yazan **telefonun** adresini girin ve
    TV'yi yeniden başlatın.
@@ -368,7 +368,7 @@ CouchSubs TV'yi ağda bulamazsa (bazı TV'ler ağdan hata ayıklamaya izin verme
 
 ### Telefondan kurulum
 
-1. Telefonda **Ayarlar › TV uygulaması › TV uygulamasını bu telefondan kur**'a basın; Android TV seçili değilse üstten
+1. Telefonda **Ayarlar › Cihazlar › TV Uygulaması** satırında **Kur**'a basın; Android TV seçili değilse üstten
    **Android TV**'yi seçin.
 2. TV'de hata ayıklamayı yukarıdaki gibi açın ve iki yoldan birini seçin:
    - **USB/ağ hata ayıklama:** Listeden TV'yi seçin (5555 portu açıksa "Ağ hata ayıklaması açık" yazar) ya da adresini

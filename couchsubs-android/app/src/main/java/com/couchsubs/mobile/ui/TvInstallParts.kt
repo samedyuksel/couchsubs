@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // TV kurulumunun ortak Perde parçaları (iPhone TVInstallParts.swift ile aynı): liste başlığı + arama halkası, aranıyor
 // kartı, TV kartı, numaralı adım listesi, canlı adım çizelgesi, başarı anı ("Kurulum Tamam") ve hata kutusu (neden,
-// numaralı çözüm, ayrıntı, Günlüğü Paylaş; belirince hata titreşimi). Üç marka (Samsung, LG, Android TV) aynı parçaları kullanır.
+// numaralı çözüm, ayrıntı, Günlüğü Gönder; belirince hata titreşimi). Üç marka (Samsung, LG, Android TV) aynı parçaları kullanır.
 package com.couchsubs.mobile.ui
 
 import androidx.compose.foundation.background
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -141,11 +140,11 @@ internal fun InstallDone(text: String) {
 
 /**
  * Hata kutusu (iPhone InstallErrorBox): kırmızı ince çerçeve; üstte "Kurulum Tamamlanamadı", ilk cümle başlık (neden),
- * kalan cümleler numaralı çözüm adımları, sonraki paragraflar (TV'nin yanıtı) gri; altta Günlüğü Paylaş. "Yeniden Dene"
- * kutunun altındaki ana düğmedir. Kutu belirince hata titreşimi.
+ * kalan cümleler numaralı çözüm adımları, sonraki paragraflar (TV'nin yanıtı) gri; altta Günlüğü Gönder (kurulum günlüğü de
+ * içinde). "Yeniden Dene" kutunun altındaki ana düğmedir. Kutu belirince hata titreşimi.
  */
 @Composable
-internal fun InstallErrorBox(text: String, onShareLog: () -> Unit, actions: (@Composable () -> Unit)? = null) {
+internal fun InstallErrorBox(text: String, actions: (@Composable () -> Unit)? = null) {
     val view = LocalView.current
     LaunchedEffect(text) { Haptics.error(view) }
     val (title, steps, extra) = InstallErrorText.parse(text)
@@ -158,8 +157,7 @@ internal fun InstallErrorBox(text: String, onShareLog: () -> Unit, actions: (@Co
         steps.forEachIndexed { index, step -> NumberedStep(index + 1, step) }
         extra.forEach { Text(it, style = Tokens.Type.muted, color = Tokens.Color.secondary) }
         actions?.invoke()
-        PerdeButton(stringResource(R.string.tvinstall_share_log), ButtonKind.SECONDARY, fullWidth = false,
-            leading = { Icon(Icons.Filled.Share, null, tint = Tokens.Color.text, modifier = Modifier.size(16.dp)) }, onClick = onShareLog)
+        LogSendButton()
     }
 }
 

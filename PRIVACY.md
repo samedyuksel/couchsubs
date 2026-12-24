@@ -108,7 +108,7 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
 - **Çevrimiçi çeviri (yalnız siz seçerseniz):** kendi anahtarınızla DeepL, Gemini (Google), OpenAI, Claude
   (Anthropic) ya da DeepSeek seçerseniz okunan İngilizce satır ve bağlam için son birkaç satır doğrudan o servise gönderilir. Görüntü,
   ses ve hesap bilgisi gönderilmez; o servisin kendi gizlilik koşulları geçerlidir.
-- **Kullanım istatistikleri (Profil › Kullanım verisi'nden kapatılabilir, varsayılan açık):** Google Firebase Analytics
+- **Kullanım istatistikleri (Ayarlar › Uygulama › Kullanım Verisi'nden kapatılabilir, varsayılan açık):** Google Firebase Analytics
   ve Meta App Events uygulamanın nasıl kullanıldığını, kimliğinize bağlanmadan ölçer; çökmeler Firebase Crashlytics ile
   bildirilir. Giden: açılan ekranlar, kurulumun bitmesi ve seçilen altyazı hedefi (TV ya da telefon), çevirinin
   başlaması (hedef, çeviri motoru, paketlerin açık olup olmadığı) ve bitmesi (süre, satır sayısı, hazır paketten gelen
@@ -116,12 +116,15 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
   kimliği, cihaz modeli, Android sürümü ve IP'den çıkan ülke. Meta'ya olayların yalnız adı (ayrıntısız) ve uygulamanın
   açılışı gider, karşılama ekranı geçildikten sonra. Altyazı metni, görüntü, PSN hesabı ya da anahtarlar gönderilmez.
   Kapatınca Firebase ve Meta'ya hiçbir şey gitmez. Google'ın ve Meta'nın kendi gizlilik koşulları geçerlidir.
-- **Ortak havuz (Ayarlar › Oyun Paketleri › Okunan İngilizce Altyazıları Ortak Havuza Gönder'den kapatılabilir, varsayılan açık):** yukarıda anlatıldığı gibi; işletim
+- **Ortak havuz (Ayarlar › Uygulama › Okunan İngilizce Altyazıları Ortak Havuza Gönder'den kapatılabilir, varsayılan açık):** yukarıda anlatıldığı gibi; işletim
   sistemi "android" olarak gider.
 - **TV'de gösterme:** telefon ev ağında küçük bir altyazı sunucusu açar (port 8787) ve TV'yi yerel ağda arar; altyazılar
   yalnız aynı ağdaki CouchSubs TV uygulamasına gider.
 - Oyun paketleri uygulama açılınca, günde bir ve PS5'te yeni bir oyun başlayınca, hesap ya da kimlik bilgisi
   gönderilmeden indirilir.
+- **Sürüm denetimi:** uygulama Google Play'den kurulduysa Ayarlar açılınca yeni sürüm olup olmadığı telefondaki Google Play
+  Store'a sorulur (Google Play In-App Updates). Google bunun için cihaz bilgisini ve uygulamanın sürümünü işler; CouchSubs bir
+  şey göndermez. Güncelleme kendiliğinden başlamaz, "Güncelle" Play Store sayfasını açar.
 
 Sorularınız ve silme talepleriniz için: info@enmera.com.tr ya da https://github.com/yorulmazsinan/couchsubs/issues
 
@@ -214,17 +217,19 @@ downloaded once from Google on first use, and ML Kit may send Google performance
 operation, which do not include subtitle text or pictures. If you choose DeepL, Gemini (Google), OpenAI, Claude
 (Anthropic) or DeepSeek with your own key, the English line that was read and the last few lines for context are sent directly to
 that service; no picture, audio or account data, and that service's own privacy terms apply. Usage statistics (on by
-default, turn off in Profile › Usage data) are measured with Google Firebase Analytics and Meta App Events without being
+default, turn off in Settings › App › Usage Data) are measured with Google Firebase Analytics and Meta App Events without being
 linked to you, and crashes are reported with Firebase Crashlytics. What is sent: opened screens, finishing setup and the
 chosen subtitle target (TV or phone), translation start (target, engine, whether packs are on) and stop (duration,
 number of lines, lines from a ready-made pack), number of connected TVs, the name of the game pack used, plus these
 services' random app-specific ID, device model, Android version and the country derived from the IP address. Meta
 receives only event names (without details) and app launches, after the welcome screen. No subtitle text, picture, PSN
 account or keys are sent; when turned off nothing goes to Firebase or Meta. Google's and Meta's own privacy terms apply.
-The shared pool works as described above (can be turned off in Settings › Contribute to the shared pool, on by default;
+The shared pool works as described above (can be turned off in Settings › App, on by default;
 the operating system is sent as "android"). To show subtitles on a TV, the phone runs a small subtitle server on your
 home network (port 8787) and looks for TVs on the local network; subtitles go only to the CouchSubs TV app on the same
 network. Game packs are downloaded when the app opens, once a day and when a new game starts on the PS5,
-without sending any account or identifying data.
+without sending any account or identifying data. If the app was installed from Google Play, opening Settings asks the Google Play
+Store on the phone whether a newer version exists (Google Play In-App Updates); Google processes device details and the app
+version for this, CouchSubs sends nothing. Updates never start by themselves: "Update" opens the Play Store page.
 
 Contact and deletion requests: info@enmera.com.tr or https://github.com/yorulmazsinan/couchsubs/issues

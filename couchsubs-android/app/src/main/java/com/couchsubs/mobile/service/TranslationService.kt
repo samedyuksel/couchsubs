@@ -869,7 +869,7 @@ class TranslationService : Service() {
         settings = AppSettings(this)
         current = this
         // Kendi günlüğü olmayan bileşenlerin (ScreenPresence, translateAll) düşen satır notları logcat'e (Mac/iPhone
-        // ve Windows'ta altyazı günlüğü); "Günlükleri paylaş" bunları da toplar.
+        // ve Windows'ta altyazı günlüğü); "Günlüğü Gönder" bunları da toplar.
         com.couchsubs.mobile.core.DropLog.sink = { Log.i(TAG, it) }
     }
 
