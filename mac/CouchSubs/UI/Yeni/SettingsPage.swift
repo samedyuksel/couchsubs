@@ -1061,7 +1061,9 @@ struct SubtitlePreviewBox: View {
                 VStack(spacing: DS.space("unitHint")) {
                     Spacer(minLength: 0)
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        sample(line, index: index, current: index == lines.count - 1, style: style, size: CGFloat(display) * 0.5)
+                        // Aynı konuşan her satırda aynı renkte.
+                        sample(line, index: lines.firstIndex { $0.who == line.who } ?? index, current: index == lines.count - 1, style: style,
+                               size: CGFloat(display) * 0.5)
                     }
                 }
                 .padding(DS.space("m"))

@@ -40,7 +40,7 @@ final class StoreScreenshotTests: XCTestCase {
         defer { frames.cancel() }
 
         func save(_ name: String, _ image: CGImage, store: CGImage? = nil) throws {
-            try write(image, to: folder.appendingPathComponent("\(name)-\(language).png"))
+            try write(store == nil ? roundedCorners(image) : image, to: folder.appendingPathComponent("\(name)-\(language).png"))
             try write(store ?? onBackdrop(image), to: folder.appendingPathComponent("appstore/\(name)-\(language).png"))
         }
 
@@ -241,6 +241,22 @@ final class StoreScreenshotTests: XCTestCase {
         return try XCTUnwrap(context.makeImage())
     }
 
+    private static func windowShape(_ frame: CGRect) -> CGPath {
+        CGPath(roundedRect: frame, cornerWidth: 12 * scale, cornerHeight: 12 * scale, transform: nil)
+    }
+
+    /// README görüntüsü: pencerenin köşeleri saydam (çizimde köşede pencere çerçevesinin gri zemini kalıyor).
+    private func roundedCorners(_ image: CGImage) throws -> CGImage {
+        let frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.addPath(Self.windowShape(frame))
+        context.clip()
+        context.draw(image, in: frame)
+        return try XCTUnwrap(context.makeImage())
+    }
+
     /// Düz koyu marka zemini üstünde pencere: köşeleri yuvarlak, altında yumuşak gölge.
     private func onBackdrop(_ image: CGImage) throws -> CGImage {
         let context = try context(Self.store)
@@ -249,7 +265,7 @@ final class StoreScreenshotTests: XCTestCase {
         let size = CGSize(width: image.width, height: image.height)
         let frame = CGRect(x: ((Self.store.width - size.width) / 2).rounded(), y: ((Self.store.height - size.height) / 2).rounded(),
                            width: size.width, height: size.height)
-        let shape = CGPath(roundedRect: frame, cornerWidth: 12 * Self.scale, cornerHeight: 12 * Self.scale, transform: nil)
+        let shape = Self.windowShape(frame)
         context.saveGState()
         context.setShadow(offset: CGSize(width: 0, height: -24), blur: 80, color: CGColor(gray: 0, alpha: 0.6))
         context.addPath(shape)

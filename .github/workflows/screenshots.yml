@@ -116,6 +116,14 @@ jobs:
           ./scripts/make-cchiaki-xcframework.sh 2>&1 | grep -v "has no symbols"
           "./$SCRIPT" "$OUT"
 
+      # GEÇİCİ: son commit'te kalkar.
+      - name: Mac testleri
+        if: ${{ !cancelled() && steps.script.outputs.found == 'true' && matrix.platform == 'mac' }}
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project mac/CouchSubs.xcodeproj -scheme CouchSubs -destination 'platform=macOS' \
+            -derivedDataPath build/screenshots/derived-mac -only-testing:CouchSubsTests 2>&1 | grep -E "Executed|error:|failed|SUCCEEDED|FAILED"
+
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.script.outputs.found == 'true' }}
         with:
