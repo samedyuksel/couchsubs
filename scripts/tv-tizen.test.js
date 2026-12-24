@@ -77,6 +77,13 @@ function load(innerWidth, innerHeight, opts = {}) {
   const listeners = [];
   tvwindow.addVideoResolutionChangeListener = (callback) => { listeners.push(callback); return listeners.length; };
   tvwindow.getVideoResolution = (ok) => ok({ width: 1920, height: 1080, frequency: 60, type: 'HDMI' });
+  // opts.video: getVideoResolution(tür) sonucu doğrudan döndürür (Samsung belgesi); null: görüntü yok.
+  if (opts.video !== undefined) tvwindow.getVideoResolution = (type) => {
+    if (type !== 'MAIN') throw new Error('TypeMismatchError');
+    return opts.video;
+  };
+  // opts.source: TVWindow'un o anki kaynağı (signal: Tizen 5.5+).
+  if (opts.source) tvwindow.getSource = () => opts.source;
   let timers = [];
   let intervals = [];
   const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
@@ -96,7 +103,8 @@ function load(innerWidth, innerHeight, opts = {}) {
       },
       getPropertyValue(name, ok, fail) {
         if (name === 'DISPLAY') return opts.display ? ok(opts.display) : fail && fail(new Error('none'));
-        ok({ connected: [{ type: 'HDMI', number: 1 }], disconnected: [] });
+        // opts.sources: TV'nin bağlı/bağlı olmayan kaynak listesi (VIDEOSOURCE).
+        ok(opts.sources || { connected: [{ type: 'HDMI', number: 1 }], disconnected: [] });
       },
     },
     tvwindow,
@@ -776,4 +784,32 @@ test('Anynet+ ipucunun menü yolu Tizen sürümüne göre', () => {
   assert.equal(load(1920, 1080, { version: '6.5' }).platform.sourceSwitchMenu, 'new');
   assert.equal(load(1920, 1080, { version: '9.0' }).platform.sourceSwitchMenu, 'new');
   assert.equal(load(1920, 1080).platform.sourceSwitchMenu, 'both');
+});
+
+// #1934: Samsung boş girişi de hatasız açar; girişte cihaz olup olmadığı bağlı giriş listesinden, kaynağın sinyalinden
+// (Tizen 5.5+) ve bildirilen görüntü ölçüsünden anlaşılır.
+test('inputLinks: bağlı girişler ve gösterilen girişin canlı olup olmadığı', () => {
+  const hdmi = (number, signal) => Object.assign({ type: 'HDMI', number }, signal === undefined ? {} : { signal });
+  const ask = (port, opts) => {
+    let answer;
+    load(1920, 1080, opts).platform.inputLinks(port, (links) => { answer = links && { ...links, connected: [...links.connected] }; });
+    return answer;
+  };
+  const sources = { connected: [{ type: 'TV', number: 1 }, hdmi(3)], disconnected: [hdmi(1), hdmi(2), hdmi(4)] };
+  assert.deepEqual(ask(3, { sources, source: hdmi(3), video: null }), { connected: [3], live: true, text: '3 signal ? video 0' });
+  assert.deepEqual(ask(1, { sources, source: hdmi(1), video: null }), { connected: [3], live: false, text: '3 signal ? video 0' });
+  // Bağlı listesinde yok ama sinyal ya da görüntü var: çalışan görüntü boş sayılmaz.
+  assert.equal(ask(1, { sources, source: hdmi(1, true), video: null }).live, true);
+  assert.equal(ask(1, { sources, source: hdmi(1), video: { width: 3840, height: 2160 } }).live, true);
+  // Geri çağrıyla yanıt veren sürüm (sahte düzeneğin varsayılanı).
+  assert.equal(ask(1, { sources, source: hdmi(1) }).live, true);
+  // TV sinyal olmadığını söylüyorsa eski görüntü ölçüsüne güvenilmez.
+  assert.deepEqual(ask(1, { sources, source: hdmi(1, false), video: { width: 1920, height: 1080 } }),
+    { connected: [3], live: false, text: '3 signal no video 1920' });
+  // Pencerede başka kaynak var: onun sinyali ve ölçüsü bu girişin değildir.
+  assert.equal(ask(1, { sources, source: hdmi(3, true), video: { width: 1920, height: 1080 } }).live, false);
+  assert.equal(ask(1, { sources, source: { type: 'TV', number: 1, signal: true }, video: { width: 1920, height: 1080 } }).live, false);
+  // Giriş listesi yok: bilinmiyor.
+  assert.equal(ask(1, { sources: { connected: [], disconnected: [] }, video: null }), null);
+  assert.equal(ask(1, { sources: {}, video: null }), null);
 });

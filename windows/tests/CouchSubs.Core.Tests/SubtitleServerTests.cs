@@ -164,6 +164,25 @@ public class SubtitleServerTests
         Assert.Equal(4, SubtitleServer.ParseHdmiPort("4"));
     }
 
+    /// Yalnız kumandayla seçilen giriş (hdmiBy=tv) uygulamaya bildirilir; TV'nin kendi açtığı giriş ve OBS bildirilmez.
+    [Fact]
+    public async Task ReportsOnlyTheInputChosenOnTheTv()
+    {
+        Assert.Equal(2, SubtitleServer.ParseChosenInput("2", "tv"));
+        Assert.Null(SubtitleServer.ParseChosenInput("2", null));
+        Assert.Null(SubtitleServer.ParseChosenInput("2", "auto"));
+        Assert.Null(SubtitleServer.ParseChosenInput("7", "tv"));
+        Assert.Null(SubtitleServer.ParseChosenInput(null, "tv"));
+        using var server = new SubtitleServer(0);
+        var chosen = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        server.TvInputChosen += (input, _) => chosen.Enqueue(input);
+        var port = await server.StartAsync();
+        foreach (var query in new[] { "hdmi=1", "viewer=obs&hdmi=4&hdmiBy=tv", "hdmi=3&hdmiBy=tv" })
+            using (await Http.GetAsync($"http://127.0.0.1:{port}/events?{query}", HttpCompletionOption.ResponseHeadersRead)) { }
+        await WaitUntil(() => !chosen.IsEmpty);
+        Assert.Equal(new[] { 3 }, chosen);
+    }
+
     /// TV uygulaması sürümünü akışla bildirir; bildirmeyen TV (0.9.69'den eski) eski sayılır, OBS sayılmaz (#884, #891).
     [Fact]
     public async Task RemembersTheTvAppVersionAndTreatsSilentTvsAsOld()

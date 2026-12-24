@@ -666,6 +666,13 @@ final class PhoneModel: ObservableObject {
         if isRunning { startKeeper() }
     }
 
+    /// TV'de elle seçilen giriş (yalnız kayıtlı TV'den) "TV girişi" ayarına yazılır. Dört platformda aynı.
+    func tvInputChosen(_ port: Int, from host: String) {
+        guard SubtitleServer.isFromSavedTV(reporter: host, saved: tv?.host), settings.style.hdmiInput != port else { return }
+        settings.style.hdmiInput = port
+        SubtitleLog.write("TV girişi TV'de seçildi: HDMI \(port), ayara yazıldı")
+    }
+
     private func attachServer() {
         // Bekçi TV'nin listesinde CouchSubs'ın silindiğini gördü (#1158): telefondaki "kurulu" kaydı da silinir.
         SamsungAppKnowledge.onMissing = { [weak self] host in
@@ -690,6 +697,10 @@ final class PhoneModel: ObservableObject {
         server.onTVAppVersion = { [weak self, weak server = self.server] version, host in
             let fromPlay = server?.tvAppFromPlay ?? false
             Task { @MainActor [weak self] in self?.tvAppReported(version, from: host, fromPlay: fromPlay) }
+        }
+        // Kullanıcı girişi TV'de kumandayla düzeltti: "TV girişi" ayarı da değişir, otomatik denemeler yazılmaz.
+        server.onTVInputChosen = { [weak self] port, host in
+            Task { @MainActor [weak self] in self?.tvInputChosen(port, from: host) }
         }
         shareLatestTVAppVersion()
 

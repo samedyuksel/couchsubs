@@ -52,7 +52,7 @@ function element() {
     children: [],
     appendChild(child) { el.children.push(child); },
     removeChild(child) { el.children = el.children.filter((c) => c !== child); },
-    addEventListener() {}, setAttribute() {}, getAttribute: () => null,
+    addEventListener() {}, setAttribute() {}, getAttribute: () => null, getElementsByTagName: () => [],
     getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 })
   };
   return el;
@@ -70,7 +70,7 @@ function element() {
 // labels: platform.inputLabel'ın verdiği giriş adları. reconnectOnRelaunch: yeniden açılışta bağlantı yeniden kurulur (Samsung).
 function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePort, savedHdmi, resolution, closeWhenHidden, reconnectOnRelaunch, panelTips, hello, savedId, params,
                    auth = null, storedKeys = null, identities = null, noPicture = [], noPictureHelp = false, labels = null,
-                   subtitleBand = 0, inputs = null, sourceSwitchMenu = null, storage: seeded = null }) {
+                   subtitleBand = 0, inputs = null, links = null, sourceSwitchMenu = null, storage: seeded = null }) {
   const clock = makeClock();
   const storage = new Map();
   if (saved) storage.set('couchsubs.server', saved);
@@ -99,7 +99,10 @@ function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePor
       this.hdmi = parsed.searchParams.get('hdmi');
       // TV uygulamasının sürümü (?v=0.9.69) de ayrı tutulur (GitHub #884, #891).
       this.version = parsed.searchParams.get('v');
+      // Girişin TV'de elle seçildiği işareti (&hdmiBy=tv).
+      this.hdmiBy = parsed.searchParams.get('hdmiBy');
       parsed.searchParams.delete('hdmi');
+      parsed.searchParams.delete('hdmiBy');
       parsed.searchParams.delete('v');
       url = parsed.toString().replace(/\/events\?$/, '/events');
       this.url = url;
@@ -189,6 +192,12 @@ function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePor
   // inputs: platform.inputStatus'un yanıtı (LG giriş listesi; dizi ya da her soruda çağrılan işlev).
   if (inputs) platform.inputStatus = (cb) => clock.setTimeout(() => cb(typeof inputs === 'function' ? inputs() : inputs), 10);
 
+  // links: platform.inputLinks'in yanıtı (Samsung; port → {connected, live} ya da liste okunamıyorsa null).
+  if (links) platform.inputLinks = (port, cb) => clock.setTimeout(() => {
+    const state = links(port);
+    cb(state && Object.assign({ text: state.connected.join(',') || '-' }, state));
+  }, 10);
+
   const document = {
     hidden: false,
     documentElement: { clientHeight: 1080, clientWidth: 1920 },
@@ -242,6 +251,8 @@ function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePor
     lastOpened: () => opened[opened.length - 1],
     // Son açılan akışın bildirdiği HDMI girişi (yoksa null).
     lastHdmi: () => streams[streams.length - 1].hdmi,
+    // Son açılan akış girişin TV'de elle seçildiğini bildirdi mi ('tv' ya da null).
+    lastHdmiBy: () => streams[streams.length - 1].hdmiBy,
     // Son açılan akışın bildirdiği TV uygulaması sürümü (?v=).
     lastVersion: () => streams[streams.length - 1].version,
     streamCount: () => streams.length,
@@ -1167,12 +1178,13 @@ test('eşleştirmeye kapalı sunucu (409): yönlendirme gösterilir, kendiliğin
   const auth = { key: secureKey, id: secureId, reject: true };
   const tv = startTv({ saved: secureAddress, alive: new Set([secureAddress]), auth });
   tv.clock.advance(1000);
-  assert.match(tv.element('pairing').textContent, /Çeviriyi başlat/);
-  assert.doesNotMatch(tv.element('pairing').textContent, /Tamam/);
+  assert.match(tv.element('pairing').textContent, /çeviriyi başlatın; kod burada çıkar/);
+  // Uygulamalarda "TV eşleştir" adında düğme yok.
+  assert.doesNotMatch(tv.element('pairing').textContent, /Tamam|TV eşleştir/);
   assert.strictEqual(tv.lastOpened(), undefined);
   tv.clock.advance(6000);
   assert(tv.requests.filter(r => r.method === 'POST').length >= 2);
-  assert.match(tv.element('pairing').textContent, /Çeviriyi başlat/);
+  assert.match(tv.element('pairing').textContent, /çeviriyi başlatın; kod burada çıkar/);
   auth.reject = false;
   tv.clock.advance(6000);
   assert.match(tv.element('pairing').textContent, /123456/);
@@ -1488,6 +1500,258 @@ test('LG #1598: kullanıcı bırakılan girişi kumandayla yeniden seçerse orad
   tv.key(51);
   tv.clock.advance(200000);
   assert.deepStrictEqual(tv.shownPorts(), [2, 1, 2, 3, 1]);
+});
+
+// #1934 (Samsung): boş HDMI girişi de "oynatılıyor" bildiriyor; kayıtlı giriş yokken ya da yanlışken ekran siyah
+// kalıyor, kutu çıkmıyor, konsol sonradan uyanınca girişlere yeniden bakılmıyordu.
+const PC = 'http://192.168.1.42:8787';
+const samsungTv = (connected, more = {}) => {
+  // connected: bağlı girişler (değiştirilebilir); signal: bağlı görünmese de görüntü veren giriş.
+  const state = { connected, signal: null, asked: 0, readable: true };
+  const tv = startTv(Object.assign({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, noPictureHelp: true,
+    consolePort: connected.length === 1 ? [connected[0], 'HDMI ' + connected[0], 1] : [null, null, connected.length],
+    links: (port) => {
+      state.asked++;
+      return state.readable ? { connected: state.connected, live: state.connected.includes(port) || state.signal === port } : null;
+    } }, more));
+  return { tv, state };
+};
+const boxOpen = (tv) => tv.element('no-picture').className === '';
+
+test('Samsung #1934: kayıt yok, açılışta hiçbir giriş bağlı değil; konsol uyanınca bağlandığı girişe geçilir', () => {
+  const { tv, state } = samsungTv([]);
+  tv.clock.advance(9000);
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+  assert.strictEqual(tv.element('st-video').textContent, '(sinyal yok)');
+  assert.ok(!boxOpen(tv), 'konsolun uyanması için süre tanınır');
+  tv.clock.advance(15000);
+  assert.ok(boxOpen(tv));
+  assert.match(tv.element('no-picture-text').textContent, /HDMI 1 girişinde sinyal yok/);
+  assert.strictEqual(tv.element('no-picture-help').style.display, 'none');
+  state.connected = [3];
+  tv.clock.advance(5000);
+  assert.deepStrictEqual(tv.shownPorts(), [1], 'tek yanıtla geçilmez');
+  tv.clock.advance(4500);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  assert.ok(!boxOpen(tv));
+  assert.strictEqual(tv.savedHdmi(), undefined, 'kendiliğinden geçiş kaydedilmez');
+  assert.strictEqual(tv.lastHdmi(), '3');
+  assert.strictEqual(tv.lastHdmiBy(), null);
+  assert.strictEqual(tv.element('input-note').className, '');
+  assert.match(tv.element('input-note-text').textContent, /^HDMI 3 açıldı\. Yanlışsa paneli Tamam ile açıp/);
+  assert.ok(tvLines(tv).includes('hdmi moved 1>3 (not connected)'), JSON.stringify(tvLines(tv)));
+});
+
+test('Samsung #1934: boşken açılan giriş canlanınca bir kez yeniden açılır, kutu kapanır, izleme biter', () => {
+  const { tv, state } = samsungTv([], { savedHdmi: 2 });
+  tv.clock.advance(25000);
+  assert.ok(boxOpen(tv));
+  state.connected = [2];
+  tv.clock.advance(10000);
+  assert.deepStrictEqual(tv.shownPorts(), [2, 2]);
+  assert.ok(!boxOpen(tv));
+  assert.strictEqual(tv.element('st-video').textContent, '(oynatılıyor)');
+  tv.clock.advance(20000);
+  const asked = state.asked;
+  // Konsol dinlenmeye geçti, başka cihaz açıldı: çalışan kuruluma dokunulmaz.
+  state.connected = [4];
+  tv.clock.advance(600000);
+  assert.strictEqual(state.asked, asked);
+  assert.deepStrictEqual(tv.shownPorts(), [2, 2]);
+  assert.ok(!boxOpen(tv));
+});
+
+test('Samsung #1934: çalışan giriş (bağlı ya da görüntü veren) hiç kurcalanmaz', () => {
+  for (const seed of [{ savedHdmi: 1 }, { savedHdmi: 1, storage: [['couchsubs.hdmiBy', 'setup']] }, {}]) {
+    const { tv } = samsungTv([1], seed);
+    tv.clock.advance(400000);
+    assert.deepStrictEqual(tv.shownPorts(), [1]);
+    assert.ok(!boxOpen(tv));
+  }
+  // TV bağlı girişler listesinde göstermiyor ama görüntü geliyor.
+  const hidden = samsungTv([4], { savedHdmi: 1, storage: [['couchsubs.appHdmi', '1']] });
+  hidden.state.signal = 1;
+  hidden.tv.clock.advance(400000);
+  assert.deepStrictEqual(hidden.tv.shownPorts(), [1]);
+  assert.ok(!boxOpen(hidden.tv));
+  // Giriş listesi okunamıyor: eski davranış.
+  const blind = samsungTv([4], { savedHdmi: 1 });
+  blind.state.readable = false;
+  blind.tv.clock.advance(400000);
+  assert.deepStrictEqual(blind.tv.shownPorts(), [1]);
+  assert.ok(!boxOpen(blind.tv));
+});
+
+test('Samsung #1934: telefondan gelen giriş boşsa konsola süre tanınır, sonra tek bağlı girişe geçilir; bağlanınca dönülür', () => {
+  const { tv, state } = samsungTv([3], { savedHdmi: 1, storage: [['couchsubs.appHdmi', '1']] });
+  tv.clock.advance(30000);
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+  assert.ok(boxOpen(tv));
+  // Bağlı giriş seçili gelir: Tamam yeter (burada basılmıyor).
+  tv.clock.advance(40000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  assert.strictEqual(tv.savedHdmi(), '1', 'telefondaki ayar silinmez');
+  assert.strictEqual(tv.element('st-hdmi').textContent, '3 (otomatik)');
+  tv.clock.advance(600000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  state.connected = [1, 3];
+  tv.clock.advance(35000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3, 1]);
+  assert.ok(tvLines(tv).includes('hdmi moved 3>1 (saved input connected)'), JSON.stringify(tvLines(tv)));
+});
+
+test('Samsung #1934: kumandayla seçilen girişten kendiliğinden çıkılmaz; kutu bağlı girişi önerir, Tamam seçer', () => {
+  for (const storage of [[['couchsubs.hdmiBy', 'tv'], ['couchsubs.appHdmi', '1']], []]) {
+    const { tv } = samsungTv([3], { savedHdmi: 1, storage });
+    tv.clock.advance(300000);
+    assert.deepStrictEqual(tv.shownPorts(), [1]);
+    assert.ok(boxOpen(tv));
+    tv.key(13);
+    assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+    assert.strictEqual(tv.savedHdmi(), '3');
+    assert.strictEqual(tv.lastHdmiBy(), 'tv');
+  }
+});
+
+test('Samsung #1934: giriş boş, birden çok bağlı giriş var: giriş kutusu açılır; Kapat yeniden açtırmaz', () => {
+  const { tv, state } = samsungTv([], {});
+  state.connected = [2, 3];
+  tv.clock.advance(9000);
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+  assert.ok(boxOpen(tv));
+  tv.key(10009);
+  tv.key(461);
+  assert.ok(!boxOpen(tv));
+  tv.clock.advance(300000);
+  assert.ok(!boxOpen(tv));
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+});
+
+test('Samsung #1934: kayıt yokken başka cihaz açıldı, ilk dakikalarda konsol da bağlanırsa giriş bir kez sorulur', () => {
+  const { tv, state } = samsungTv([4]);
+  tv.clock.advance(20000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 4]);
+  assert.ok(!boxOpen(tv));
+  state.connected = [2, 4];
+  tv.clock.advance(9000);
+  assert.ok(boxOpen(tv));
+  assert.strictEqual(tv.element('no-picture-title').textContent, 'Konsol hangi HDMI girişinde?');
+  tv.key(461);
+  tv.clock.advance(300000);
+  assert.ok(!boxOpen(tv), 'bir kez sorulur');
+  assert.deepStrictEqual(tv.shownPorts(), [1, 4]);
+  // İlk dakikalardan sonra açılan cihaz oyunu bölmez.
+  const late = samsungTv([4]);
+  late.tv.clock.advance(400000);
+  late.state.connected = [2, 4];
+  late.tv.clock.advance(400000);
+  assert.ok(!boxOpen(late.tv));
+});
+
+test('Samsung #1934: bağlı girişler gidip gelirken giriş değiştirilmez, kendiliğinden geçiş sayısı sınırlıdır', () => {
+  const { tv, state } = samsungTv([], {});
+  for (let i = 0; i < 40; i++) {
+    state.connected = i % 2 ? [2] : [3];
+    tv.clock.advance(4000);
+  }
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+  // Her seferinde uzun süre başka giriş bağlı: en çok üç kendiliğinden geçiş.
+  for (let i = 0; i < 12; i++) {
+    state.connected = i % 2 ? [2] : [3];
+    tv.clock.advance(60000);
+  }
+  assert.ok(tv.shownPorts().length <= 4, JSON.stringify(tv.shownPorts()));
+});
+
+test('Samsung #1934: arka planda ve kaynak ipucu ekrandayken giriş değişmez, bekleme ekranı kutuyla kapanmaz', () => {
+  const { tv, state } = samsungTv([], {});
+  tv.clock.advance(1000);
+  tv.setHidden(true);
+  state.connected = [3];
+  tv.clock.advance(60000);
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+  tv.setHidden(false);
+  tv.clock.advance(8000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  // Telefon henüz bağlanmadı: ne yapılacağını anlatan bekleme ekranı kalır.
+  const alone = startTv({ alive: new Set(), hasLocalAddress: false, noPictureHelp: true, consolePort: [null, null, 0],
+    links: () => ({ connected: [], live: false }) });
+  alone.clock.advance(60000);
+  assert.ok(!boxOpen(alone));
+  assert.strictEqual(alone.element('waiting').className, '');
+});
+
+// TV'de elle düzeltilen giriş telefona/bilgisayara işaretle bildirilir (&hdmiBy=tv); uygulama kendi ayarına yazar.
+test('kumandayla seçilen giriş akışta işaretlenir; telefonun eski değeri ve hızlı gezinmenin yankısı girişi geri almaz', () => {
+  const tv = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, savedHdmi: 1, storage: [['couchsubs.appHdmi', '1']] });
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.lastHdmiBy(), null, 'işareti olmayan eski kayıt bildirilmez');
+  tv.emit('style', { hdmiInput: 1 });
+  tv.key(50);
+  assert.strictEqual(tv.lastHdmi(), '2');
+  assert.strictEqual(tv.lastHdmiBy(), 'tv');
+  tv.key(51);
+  assert.strictEqual(tv.lastHdmi(), '3');
+  tv.clock.advance(100);
+  // Telefon önce eski değerini, sonra sırayla yazdığı 2 ve 3'ü gönderir.
+  tv.emit('style', { hdmiInput: 1 });
+  tv.emit('style', { hdmiInput: 2 });
+  assert.strictEqual(tv.savedHdmi(), '3');
+  tv.emit('style', { hdmiInput: 3 });
+  assert.deepStrictEqual(tv.shownPorts(), [1, 2, 3]);
+  assert.strictEqual(tv.savedHdmi(), '3');
+  // Telefon artık biliyor: sonraki bağlantıda işaret yok, telefonda sonradan değiştirilen giriş uygulanır.
+  tv.dropStream(2);
+  tv.clock.advance(6000);
+  assert.strictEqual(tv.lastHdmi(), '3');
+  assert.strictEqual(tv.lastHdmiBy(), null);
+  tv.emit('style', { hdmiInput: 4 });
+  assert.strictEqual(tv.savedHdmi(), '4');
+  assert.strictEqual(tv.lastHdmi(), '4');
+  assert.strictEqual(tv.lastHdmiBy(), null, 'telefondan gelen giriş elle seçim sayılmaz');
+});
+
+test('telefon ve bilgisayar birlikte: ikincinin eski değeri TV\'de seçilen girişi geri almaz, ona da bildirilir', () => {
+  const PHONE = 'http://192.168.1.50:8787';
+  const tv = startTv({ saved: PC, alive: new Set([PC, PHONE]), hasLocalAddress: false, savedHdmi: 1, storage: [['couchsubs.appHdmi', '1']] });
+  tv.clock.advance(1000);
+  tv.key(50);
+  tv.clock.advance(100);
+  tv.emit('style', { hdmiInput: 1 });
+  tv.emit('style', { hdmiInput: 2 });
+  tv.clock.advance(20000);
+  tv.relaunch({ server: PHONE });
+  tv.clock.advance(1000);
+  assert.ok(tv.lastOpened().startsWith(PHONE));
+  assert.strictEqual(tv.lastHdmiBy(), 'tv');
+  tv.emit('style', { hdmiInput: 1 });
+  assert.strictEqual(tv.savedHdmi(), '2');
+  assert.deepStrictEqual(tv.shownPorts(), [1, 2]);
+  // Bilgisayara dönülünce o zaten biliyor.
+  tv.relaunch({ server: PC });
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.lastHdmiBy(), null);
+});
+
+test('kendiliğinden açılan girişi kumandayla onaylamak da bildirilir; LG\'nin bulduğu giriş bildirilmez', () => {
+  const tv = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, consolePort: [2, 'HDMI 2', 1] });
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.lastHdmi(), '2');
+  assert.strictEqual(tv.lastHdmiBy(), null);
+  tv.key(50);
+  assert.strictEqual(tv.lastHdmiBy(), 'tv');
+  const lg = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, savedHdmi: 2, noPictureHelp: true,
+    inputs: inputsOf([1, true, true], [2, false]) });
+  lg.clock.advance(5000);
+  assert.strictEqual(lg.savedHdmi(), '1');
+  assert.strictEqual(lg.lastHdmi(), '1');
+  assert.strictEqual(lg.lastHdmiBy(), null);
+});
+
+test('kumanda listesi: her kumandada olan tuşlar önce, sayı ve renk tuşları tek satırda', () => {
+  const tv = startTv({ alive: new Set(), hasLocalAddress: false });
+  const rows = tv.element('keys').children.map((row) => row.children[0].textContent);
+  assert.deepStrictEqual(rows.slice(0, 5), ['Tamam', '◀▶', '▲▼', 'Geri', 'Diğer']);
 });
 
 // #761: Tizen 2.3'te HDMI penceresi sayfanın önünde, ekranın üst %75'inde; çeviri alttaki şeritte kalmalı.

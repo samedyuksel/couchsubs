@@ -1,5 +1,6 @@
 -- Subtitle pool: oyuncuların okuduğu, paketlerde olmayan İngilizce satırlar.
--- IP, kullanıcı adı ya da PSN bilgisi tutulmaz; yalnız rastgele kurulum kimliği.
+-- IP, kullanıcı adı ya da PSN bilgisi tutulmaz; yalnız rastgele kurulum kimliği. Tek istisna kötüye kullanım sayacıdır:
+-- olağandışı çok gönderen ağın geri çevrilemeyen özeti (quota, "net:<özet>") o gün tutulur, ertesi gece silinir.
 --
 -- D1 ücretsiz planda günde 100.000 satır yazma: tablo satırı ve her dizin girdisi ayrı sayılır. Bu yüzden iki büyük
 -- tablo WITHOUT ROWID (birincil anahtar = tablo, ek dizin yazması yok) ve gereksiz dizin yok.

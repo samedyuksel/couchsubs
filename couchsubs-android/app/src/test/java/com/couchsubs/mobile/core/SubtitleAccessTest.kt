@@ -104,6 +104,29 @@ class SubtitleAccessTest {
         } finally { server.stop() }
     }
 
+    /** Yalnız kumandayla seçilen giriş (hdmiBy=tv) uygulamaya bildirilir; TV'nin kendi açtığı giriş ve OBS bildirilmez. */
+    @Test fun reportsOnlyTheInputChosenOnTheTv() {
+        assertEquals(2, SubtitleServer.chosenInput("2", "tv"))
+        assertNull(SubtitleServer.chosenInput("2", null))
+        assertNull(SubtitleServer.chosenInput("2", "auto"))
+        assertNull(SubtitleServer.chosenInput("7", "tv"))
+        assertNull(SubtitleServer.chosenInput(null, "tv"))
+        val server = SubtitleServer(port = 0, allowLegacy = true)
+        val chosen = mutableListOf<Int>()
+        server.onTvInputChosen = { port, _ -> synchronized(chosen) { chosen.add(port) } }
+        val port = server.start()
+        try {
+            for (query in listOf("hdmi=1", "viewer=obs&hdmi=4&hdmiBy=tv", "hdmi=3&hdmiBy=tv")) {
+                Socket("127.0.0.1", port).use { socket ->
+                    socket.soTimeout = 3000
+                    socket.getOutputStream().write("GET /events?$query HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+                    assertTrue(socket.getInputStream().bufferedReader().readLine().contains("200"))
+                }
+            }
+            assertEquals(listOf(3), synchronized(chosen) { chosen.toList() })
+        } finally { server.stop() }
+    }
+
     /** TV uygulaması sürümünü akışla bildirir; bildirmeyen TV (0.9.69'den eski) eski sayılır, OBS sayılmaz (#884, #891). */
     @Test fun remembersTheTvAppVersionAndTreatsSilentTvsAsOld() {
         val server = SubtitleServer(port = 0, allowLegacy = true)

@@ -104,8 +104,9 @@ function quotaMap(env) {
 }
 
 /** İstek için yer ayırır: { room } ya da { status: 429 | 503 }. `install` kurulum kimliği ya da uygulamanın
- *  toplam sayacı ("app:<ad>"); quota tablosu ikisini de tutar (şema değişmez). */
-async function reserveQuota(env, install, day, wanted, limit = DAILY_LIMIT, tally = null) {
+ *  toplam sayacı ("app:<ad>") ya da ağ ("net:<özet>"); quota tablosu hepsini tutar (şema değişmez). `block`: D1'den bir
+ *  kerede ayrılan pay. */
+async function reserveQuota(env, install, day, wanted, limit = DAILY_LIMIT, tally = null, block = QUOTA_BLOCK) {
   const map = quotaMap(env);
   const id = `${install}|${day}`;
   const local = map.get(id) ?? 0;
@@ -123,7 +124,7 @@ async function reserveQuota(env, install, day, wanted, limit = DAILY_LIMIT, tall
       if (local > 0 || (map.get(id) ?? 0) > 0) return { room: take(map, id, wanted) };
       return { status: 429 };
     }
-    const grab = Math.min(left, Math.max(need, QUOTA_BLOCK));
+    const grab = Math.min(left, Math.max(need, block));
     const result = await env.DB.prepare(
       "INSERT INTO quota(install,day,count) VALUES(?,?,?) " +
       "ON CONFLICT(install,day) DO UPDATE SET count=count+excluded.count WHERE quota.count=?"
@@ -151,6 +152,53 @@ function take(map, id, wanted) {
   const room = Math.min(have, wanted);
   map.set(id, have - room);
   return room;
+}
+
+// Ağ sınırı. Kurulum kimliği istemcide üretilir: tek kaynak her istekte yeni kimlikle gelip günlük yazma tavanını
+// (aşağıda) tek başına doldurabiliyor, havuz o gün herkese kapanıyordu. Bir ağın (IPv4 adresi, IPv6'da /64) sayılan
+// satırları günde NET_DAILY_LIMIT'i aşamaz. Sınır bilerek yüksektir: operatör NAT'ında yüzlerce oyuncu aynı adresten
+// gelir (kurulum başına günde ortalama ~35 satır).
+// Sayaç D1'de (quota, "net:<özet>") tutulur ama olağan gönderimde hiç yazılmaz: yalnız büyük istekler ve dakikalık eşiği
+// aşan ağlar sayılır. Eşiği Cloudflare'in Rate Limiting bağı tutar (NET_LIMITER, wrangler.toml; D1'e yazmaz, isteği tek
+// başına reddettirmez). Bağ yoksa yalnız büyük istekler sayılır. Böylece bir ağ günde en çok ~258.000 satır yazdırabilir
+// (dakikada 110 sayılmayan satır + NET_DAILY_LIMIT). IP saklanmaz: özet o güne ve ADMIN_TOKEN'a bağlıdır, ertesi gece silinir.
+export const NET_DAILY_LIMIT = 100000;
+/** Bundan büyük istek dakikalık eşiğe bakılmadan sayılır (kuyruğu birikmiş istemci en çok 200 satır gönderir). */
+export const NET_LARGE = 50;
+
+/** Gönderenin ağı: IPv4'te adresin kendisi, IPv6'da /64 (evdeki her cihaz kendi /64'ünde sınırsız adres üretebilir). */
+export function clientNet(ip) {
+  const t = String(ip ?? "").trim().toLowerCase();
+  const mapped = t.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return mapped[1];
+  if (!t.includes(":")) return t || "unknown";
+  const [head, tail] = t.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** Ağın bu isteği sayılacaksa sayaç kimliği ("net:<özet>"), olağan gönderimde null. */
+async function countedNet(req, env, day, lines) {
+  const ip = req.headers.get("cf-connecting-ip");
+  if (!ip || lines === 0) return null;
+  const net = clientNet(ip);
+  if (lines <= NET_LARGE) {
+    try {
+      if (!env.NET_LIMITER || (await env.NET_LIMITER.limit({ key: net, delta: lines })).success) return null;
+    } catch {
+      return null;
+    }
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.ADMIN_TOKEN ?? ""}|${day}|${net}`));
+  return `net:${[...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Geçmiş günlerin ağ sayaçlarını siler (gece işi). Birincil anahtarla aranır; satır sayısı küçüktür. */
+export async function dropOldNets(env, now = new Date()) {
+  await env.DB.prepare("DELETE FROM quota WHERE install>='net:' AND install<'net;' AND day<?")
+    .bind(now.toISOString().slice(0, 10)).run();
 }
 
 /** Yazım başarısız olunca: bu dağıtımın payı ve isteğin yeri D1'e geri verilir (nadir yol). Geri verme de başarısız
@@ -181,8 +229,8 @@ async function releaseQuota(env, install, day, room) {
 export const DAILY_WRITE_BUDGET = 1300000;
 export const BUDGET_BLOCK = 100;
 export const BUDGET_ID = "sys:writes";
-// İstek başına satır dışı yazımlar: en çok üç oyun oyu (rowid'li tablo, 2'şer) ve iki kota payı (2'şer).
-const WRITE_OVERHEAD = 10;
+// İstek başına satır dışı yazımlar: en çok üç oyun oyu (rowid'li tablo, 2'şer) ve üç kota payı (2'şer).
+const WRITE_OVERHEAD = 12;
 const budgetCache = new WeakMap();
 
 /** D1'in bildirdiği yazılan satır sayısı; bildirmezse (eski sürüm, test) değişen satır sayısı. */
@@ -324,13 +372,23 @@ async function submit(req, env) {
   }
   const tally = { n: 0 };
   try {
-    return await record(env, client, body, install, lines, day, tally);
+    return await record(req, env, client, body, install, lines, day, tally);
   } finally {
     refundWrites(env, day, need - tally.n);
   }
 }
 
-async function record(env, client, body, install, lines, day, tally) {
+async function record(req, env, client, body, install, lines, day, tally) {
+  // Ağın günlük sınırı. Pay ayrılmaz (block 1): aynı adresin istekleri onlarca dağıtıma dağılır, kullanılmayan paylar
+  // sınırı erken doldurup NAT arkasındaki oyuncuları durdururdu. Son istek sınırı en çok bir istek kadar aşar.
+  const netId = await countedNet(req, env, day, lines.length);
+  if (netId) {
+    const net = await reserveQuota(env, netId, day, lines.length, NET_DAILY_LIMIT, tally, 1);
+    if (net.status === 429) {
+      return json({ error: "net_quota" }, 429, { "retry-after": String(untilMidnight() + Math.floor(Math.random() * 600)) });
+    }
+    if (net.status) return json({ error: "busy" }, net.status, { "retry-after": "1" });
+  }
 
   // Üçüncü taraf uygulamanın günlük toplamı (kurulum sınırına ek); aynı pay düzeniyle az yazımla sayılır.
   const appId = client.name ? `app:${client.name}` : null;
@@ -563,6 +621,11 @@ export default {
       await rotateSightings(env, new Date(event.scheduledTime));
     } catch (e) {
       console.error(JSON.stringify({ error: "sightings_rotate", message: String(e?.message || e).slice(0, 200) }));
+    }
+    try {
+      await dropOldNets(env, new Date(event.scheduledTime));
+    } catch (e) {
+      console.error(JSON.stringify({ error: "net_quota_cleanup", message: String(e?.message || e).slice(0, 200) }));
     }
     const result = await runAutopack(env, new Date(event.scheduledTime));
     console.log("autopack", JSON.stringify(result));

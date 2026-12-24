@@ -998,6 +998,14 @@ class TranslationService : Service() {
                 subtitleServer.tvAppFromPlay) }
                 .onFailure { Log.w(TAG, "TV uygulaması sürümü işlenemedi: ${it.message}") }
         }
+        // TV'de elle seçilen giriş (yalnız kayıtlı TV'den) "TV girişi" ayarına yazılır; TV'nin otomatik denemeleri yazılmaz.
+        // Dört platformda aynı.
+        subtitleServer.onTvInputChosen = { port, host ->
+            if (SubtitleServer.isFromSavedTv(host, settings.installedTv?.host) && settings.hdmiInput != port) {
+                settings.hdmiInput = port
+                com.couchsubs.mobile.translation.TranslationLog.write("TV girişi TV'de seçildi: HDMI $port, ayara yazıldı")
+            }
+        }
         // Telefondaki TV paketinin sürümü `link` olayıyla TV'ye gider; TV daha eskiyse paneli "TV uygulaması eski" der
         // (GitHub #1199). TV seçilmemişse LG paketi (sürümler aynı). Windows, Mac ve iPhone ile aynı.
         subtitleServer.latestTvAppVersion = runCatching {

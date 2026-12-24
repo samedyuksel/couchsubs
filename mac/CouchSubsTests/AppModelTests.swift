@@ -1812,6 +1812,17 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertEqual(model.tvAppOutdated, TVAppOutdated(installed: "0.5.0", bundled: "0.6.1"))
     }
 
+    /// TV'de kumandayla seçilen giriş "TV girişi" ayarına yazılır; başka TV'nin seçimi yazılmaz.
+    func testInputChosenOnTheTVIsSaved() async throws {
+        let model = model(FakeServices())
+        try await model.pair(tv)
+        model.settings.style.hdmiInput = 1
+        model.tvInputChosen(3, from: "192.168.1.41")
+        XCTAssertEqual(model.settings.style.hdmiInput, 1)
+        model.tvInputChosen(3, from: "192.168.1.153")
+        XCTAssertEqual(model.settings.style.hdmiInput, 3)
+    }
+
     /// Eski TV uygulaması bağlı (eksik değil) ve geliştirici modu kapalı: TV adımında Developer Mode adımları görünür.
     /// Önceden kart boş kalıyor (`.unknown`), "TV uygulamasını güncelle" yalnız eşleştirme/test gösteriyordu (döngü).
     func testOldLGAppWithDevModeOffShowsTheDevModeSteps() async throws {

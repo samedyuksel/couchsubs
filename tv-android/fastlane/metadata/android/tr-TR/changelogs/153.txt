@@ -1,0 +1,1 @@
+0.9.150: Eşleştirme yönergesi kısaldı (telefonda ya da bilgisayarda çeviriyi başlatın, kod TV'de çıkar); kumanda tuşlarının listesi sayı ve renk tuşu olmayan kumandalara göre düzenlendi.

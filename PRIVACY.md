@@ -32,7 +32,7 @@ telefon (iPhone, Android) uygulamalarının kimliğe bağlanmayan, kapatılabile
   bulunur; hesap şifresi, PSN/Xbox oturum anahtarları, e-posta ve çeviri motoru anahtarları gönderilmeden önce
   maskelenir. Günlük adınıza ya da hesabınıza bağlanmaz, yalnız bildirdiğiniz sorunu incelemek için kullanılır ve
   30 gün sonra kendiliğinden silinir. Kötüye kullanımı önlemek için IP adresinin geri çevrilemeyen bir özeti en çok
-  iki saat tutulur.
+  iki gün tutulur.
 - **DeepL (yalnız siz açarsanız):** ayarlarda kendi DeepL anahtarınızı girip çevrimiçi çeviriyi açarsanız okunan
   İngilizce altyazı metni çeviri için DeepL'e (`api.deepl.com` ya da `api-free.deepl.com`) gönderilir. Görüntü,
   ses ve hesap bilgisi gönderilmez. DeepL'in kendi gizlilik koşulları geçerlidir. Anahtar Mac'te Anahtar
@@ -47,7 +47,9 @@ telefon (iPhone, Android) uygulamalarının kimliğe bağlanmayan, kapatılabile
   bilmek içindir ve sizinle ilgili bir bilgi taşımaz. Görüntü, ses, kullanıcı adı, PSN ya da hesap bilgisi gönderilmez.
   En az iki farklı kurulumda okunan satırlar her gece kendiliğinden makine çevirisiyle (kendi Cloudflare
   hesabımızdaki Workers AI) o oyunun Türkçe yamasına dönüştürülür ve herkese dağıtılır; yamada satırı kimin
-  gönderdiğine dair bir bilgi bulunmaz. Kapatınca gönderim hemen durur ve bekleyen satırlar silinir.
+  gönderdiğine dair bir bilgi bulunmaz. Kötüye kullanımı önlemek için, olağandışı çok satır gelen ağın IP adresinin
+  geri çevrilemeyen bir özeti (satırlardan ve kurulum kimliğinden ayrı) en çok iki gün tutulur; IP adresinin kendisi
+  saklanmaz. Kapatınca gönderim hemen durur ve bekleyen satırlar silinir.
 - **Kullanım istatistikleri (Ayarlar › Oyun paketleri › Kullanım verisi'nden kapatılabilir, varsayılan açık):** Windows
   uygulaması ve GitHub'dan indirilen Mac uygulaması, telefonlardaki ölçümün aynısını kimliğinize bağlamadan Google
   Analytics'e (Measurement Protocol, `www.google-analytics.com`) gönderir. Giden: açılan ekranlar, kurulumun bitmesi ve
@@ -162,7 +164,7 @@ launch. The Mac App Store version does not include this measurement. Google's ow
 details (local addresses, PS5/Xbox name), settings and game text read from the screen; account passwords, PSN/Xbox
 session keys, e-mail addresses and translation engine keys are masked before sending. The log is not linked to your
 name or account, is used only to look into the problem you reported and is deleted automatically after 30 days. To
-prevent abuse, a one-way digest of the IP address is kept for at most two hours.
+prevent abuse, a one-way digest of the IP address is kept for at most two days.
 
 **Shared pool (can be turned off in Settings › Translation):** English subtitle lines that were read and are not
 in any game pack are sent to `couchsubs-pool.enmera.workers.dev` to make better Turkish translations for
@@ -174,7 +176,9 @@ playing?" (the question can be turned off in Settings); this is only
 to know which game the lines belong to and carries no information about you. Lines read by at least two different installations are
 automatically machine-translated every night (Workers AI on our own Cloudflare account) into that game's Turkish pack,
 which is given to everyone; the pack holds nothing about who sent a line. No picture, audio, user name, PSN or
-account data is sent. Turning it off stops sending at once and deletes lines waiting to be sent.
+account data is sent. To prevent abuse, when an unusually large number of lines comes from one network, a one-way
+digest of its IP address (separate from the lines and the installation ID) is kept for at most two days; the IP address
+itself is not stored. Turning it off stops sending at once and deletes lines waiting to be sent.
 
 The TV app receives subtitles only from the CouchSubs computer on your home network and does not connect
 to the internet.
