@@ -82,6 +82,10 @@ object Services {
         scope.launch(Dispatchers.IO) { xboxAuth.signOut() }
     }
 
+    /** Konsol kurulu mu: ana ekranda "Çeviriyi Başlat" bununla açılır, konsol türü değişince çeviri bununla yeniden başlar. */
+    fun consoleReady(): Boolean =
+        if (settings.xbox) settings.xboxConsole != null && xboxAuth.signedIn else settings.console != null
+
     /** Xbox'ta açık olan oturumun kimliği (Keystore ile şifreli; #1876). */
     val xboxOpenSession: com.couchsubs.mobile.xbox.XboxOpenSession by lazy {
         com.couchsubs.mobile.xbox.XboxOpenSession(load = { settings.secrets.get("xboxOpenSession") },

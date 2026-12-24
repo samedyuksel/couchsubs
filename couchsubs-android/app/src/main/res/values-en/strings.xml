@@ -675,7 +675,6 @@
     <string name="beta">Beta</string>
     <string name="platform_title">Your console</string>
     <string name="platform_body">Choose the console whose subtitles you want translated. You can change it later in Settings.</string>
-    <string name="platform_stops_translation">Changing the console type stops the running translation.</string>
     <string name="platform_ps">PlayStation 5</string>
     <string name="platform_ps_body">With Remote Play and a second PSN account.</string>
     <string name="platform_xbox">Xbox</string>

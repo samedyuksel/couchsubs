@@ -349,6 +349,10 @@ class GamePackLibrary(
     /** Elle seçilen oyunun paketi (paket listesi, sınır ve kapalı paketlere göre; her satırda yeniden aranmaz). */
     private var limitCache: Triple<List<Pair<GamePack, Boolean>>, Pair<String, Set<String>>, Set<Int>>? = null
 
+    /** Paketler bellekte mi. Bellek yetmeyip açılamadıysa ya da henüz açılmadıysa false; soran kitaplığı açtırmaz. */
+    @Volatile var isOpen = false
+        private set
+
     val infos: List<Info>
         get() = synchronized(lock) {
             loadIfNeeded()
@@ -565,6 +569,7 @@ class GamePackLibrary(
     /** Kilit altında çağrılır; yalnız takas. */
     private fun install(list: List<Pair<GamePack, Boolean>>) {
         packs = list
+        isOpen = list.isNotEmpty()
         scope = null
         distinctive = null
         // Günlük başlığındaki yüklü paket sayısı (PackLogSummary; CS-23K2TN).

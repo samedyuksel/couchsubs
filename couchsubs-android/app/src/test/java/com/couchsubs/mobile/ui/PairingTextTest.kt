@@ -4,7 +4,6 @@ package com.couchsubs.mobile.ui
 import com.couchsubs.mobile.remoteplay.ConsoleKind
 import com.couchsubs.mobile.remoteplay.RegistrationException
 import com.couchsubs.mobile.remoteplay.RegistrationFailure
-import com.couchsubs.mobile.settings.ConsolePlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,15 +57,5 @@ class PairingTextTest {
         assertTrue(turkish.getValue("regist_pairing_closed").contains(path))
         assertFalse(turkish.values.any { "Cihazı Eşle'yi" in it })
         for (texts in listOf(turkish, english)) assertFalse(texts.values.any { "> Konsol" in it || "> Console" in it })
-    }
-
-    @Test
-    fun changingTheConsoleTypeStopsOnlyARealSession() {
-        val ps = ConsolePlatform.PLAYSTATION
-        val xbox = ConsolePlatform.XBOX
-        assertTrue(platformChangeStops(running = true, demo = false, current = ps, chosen = xbox))
-        assertFalse(platformChangeStops(running = true, demo = false, current = xbox, chosen = xbox))
-        assertFalse(platformChangeStops(running = false, demo = false, current = ps, chosen = xbox))
-        assertFalse(platformChangeStops(running = true, demo = true, current = ps, chosen = xbox))
     }
 }

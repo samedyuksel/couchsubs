@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.account.Backend
 import com.couchsubs.mobile.service.LiveState
 import com.couchsubs.mobile.service.TranslationService
 import com.couchsubs.mobile.settings.ConsolePlatform
@@ -57,14 +57,9 @@ fun PlatformScreen(onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     val settings = Services.settings
     var chosen by remember { mutableStateOf(settings.platform) }
     val context = LocalContext.current
-    val live by LiveState.status.collectAsState()
-    // Süren çeviri eski konsola bağlıdır, tür ise ayardan okunur: durdurulmazsa PS5 görüntüsü sürerken metinler ve
-    // yeniden bağlanma Xbox'a göre davranıyordu. Yeni konsolla kullanıcı kendisi başlatır (eşlenmemiş olabilir).
-    val stops = platformChangeStops(live.running, live.demo, settings.platform, chosen)
     ScreenScaffold(top = { TopBar(onBack = onBack) }, bottom = {
         PrimaryButton(stringResource(R.string.next)) {
-            if (stops) TranslationService.stop(context)
-            settings.platformChoice = chosen
+            choosePlatform(context, chosen)
             onDone()
         }
     }) {
@@ -74,13 +69,24 @@ fun PlatformScreen(onBack: (() -> Unit)? = null, onDone: () -> Unit) {
         PlatformTile(stringResource(R.string.platform_xbox), stringResource(R.string.platform_xbox_body), beta = true,
             selected = chosen == ConsolePlatform.XBOX) { chosen = ConsolePlatform.XBOX }
         if (chosen == ConsolePlatform.XBOX) NoteTile(stringResource(R.string.xbox_beta_note), Tokens.Color.secondary)
-        if (stops) NoteTile(stringResource(R.string.platform_stops_translation), Tokens.Color.secondary)
     }
 }
 
-/** Konsol türü değişince süren çeviri durur mu; deneme modu konsola bağlı değildir. */
-internal fun platformChangeStops(running: Boolean, demo: Boolean, current: ConsolePlatform, chosen: ConsolePlatform): Boolean =
-    running && !demo && chosen != current
+/**
+ * Konsol türü seçildi. Süren çeviri eski konsola bağlıdır: durur, yeni konsol kuruluysa onunla yeniden başlar (Mac, iPhone ve
+ * Windows ile aynı). Durdurulmazsa PS5 görüntüsü sürerken metinler ve yeniden bağlanma Xbox'a göre davranıyordu. Deneme modu
+ * konsola bağlı değildir, sürer.
+ */
+internal fun choosePlatform(context: Context, chosen: ConsolePlatform) {
+    val settings = Services.settings
+    val changed = chosen != settings.platform
+    settings.platformChoice = chosen
+    if (!changed) return
+    Backend.breadcrumb("Konsol türü: ${if (chosen == ConsolePlatform.XBOX) "Xbox (Beta)" else "PlayStation 5"}")
+    val live = LiveState.status.value
+    if (!live.running || live.demo) return
+    if (Services.consoleReady()) TranslationService.restart(context) else TranslationService.stop(context)
+}
 
 @Composable
 private fun PlatformTile(title: String, body: String, beta: Boolean, selected: Boolean, onClick: () -> Unit) {

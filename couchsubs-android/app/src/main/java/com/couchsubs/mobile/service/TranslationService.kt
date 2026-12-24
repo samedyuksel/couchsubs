@@ -122,6 +122,15 @@ class TranslationService : Service() {
         }
 
         /**
+         * Süren çeviri durur ve kapanışı bitince yeniden başlar (konsol türü değişti). Durdur ve Başlat art arda
+         * gönderilirse Başlat kapanmakta olan hizmete ulaşıp kayboluyor; yeni oturumu bu yüzden kapanan hizmet başlatır.
+         */
+        fun restart(context: Context) {
+            current?.restartWhenStopped = true
+            stop(context)
+        }
+
+        /**
          * "Yeniden bağlan": konsol oturumu kapatılıp yenisi açılır, çeviri sürer. Eskiden oturum yeniden denemeyi
          * bırakınca (görüntü gelmiyor, PS5'te Uzaktan Oynatma çöktü) ya da uzun süre bağlanamayınca tek çare çeviriyi ya
          * da uygulamayı kapatıp açmaktı (Mac/iPhone ile aynı).
@@ -710,6 +719,8 @@ class TranslationService : Service() {
     /** Bu oturum deneme modunda (örnek kareler; bkz. [startDemo]). */
     @Volatile private var demo = false
     private var begun = false
+    /** Hizmet kapanınca çeviri yeniden başlasın mı ([restart]); yalnız ana iş parçacığında. */
+    private var restartWhenStopped = false
     @Volatile private var styleListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var targetListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var xboxAudioListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -1381,9 +1392,10 @@ class TranslationService : Service() {
             library.limitToGame(null)
         }
         val makeSource: () -> FrameSource = {
-            // Yeniden bağlanırken kapatılan eski oturumun geç gelen durumu yeni oturumun durumunu ezmez.
+            // Yeniden bağlanırken ya da çeviri durup yeniden başlarken kapatılan eski oturumun geç gelen durumu ("durduruldu",
+            // Xbox'ta kapatma isteğinden sonra gelir) yeni oturumun durumunu ezmez.
             val generation = ++sourceGeneration
-            val stateOf: (SessionState) -> Unit = { state -> if (generation == sourceGeneration) onState(state) }
+            val stateOf: (SessionState) -> Unit = { state -> if (generation == sourceGeneration && !destroyed) onState(state) }
             replacement?.create(this, onFrame, stateOf)
                 ?: xboxConsole?.let { XboxStreamSession(this, Services.xboxAuth, Services.xboxOpenSession, it, onFrame, stateOf, ::describeXbox,
                     playAudio = settings.xboxAudioOnDevice) }
@@ -1703,8 +1715,10 @@ class TranslationService : Service() {
     }
 
     /**
-     * Çevrilen satır ortak havuza önerilir ([LinePool.wants]). Paketler kapalıyken önce paketlerde aranır; paketlerin ilk
-     * açılışı saniyeler sürdüğü için okumayı bekletmeden arka planda bakılır.
+     * Çevrilen satır ortak havuza önerilir ([LinePool.wants]). Paketler kapalıyken önce paketlerde aranır, ama kitaplık havuz
+     * için açılmaz (paketler açıkken yığın 150–200 MB, zayıf telefonda bellek yetmiyordu, #1282): oyunu tanımak için
+     * zaten açıldıysa bakılır ([PlayedGame.noteLine]). Açık değilse ya da bellek yetmediyse satırın pakette olup olmadığı
+     * bilinmez, gönderilmez.
      */
     private fun offerToPool(library: GamePackLibrary, linePool: LinePool, text: String) {
         if (!settings.sharePool) return
@@ -1713,18 +1727,16 @@ class TranslationService : Service() {
             if (LinePool.wants(settings.sourceLanguage, packsUsed) { knownLine(library, text) }) linePool.offer(text)
         }
         if (packsUsed) return offer()
+        if (!library.isOpen) return
         try {
             background.execute { offer() }
         } catch (_: java.util.concurrent.RejectedExecutionException) { } // Çeviri durdu.
     }
 
-    /** Satır paketlerde var mı (paketler kapalıyken havuz için). Bellek yetmezse var sayılır: satır gönderilmez. */
-    private fun knownLine(library: GamePackLibrary, text: String): Boolean = try {
+    /** Satır (açık) paketlerde var mı. */
+    private fun knownLine(library: GamePackLibrary, text: String): Boolean {
         library.setDisabled(settings.disabledPacks)
-        PackLookup.match(library, text) != null
-    } catch (error: OutOfMemoryError) {
-        Log.e(TAG, "packs", error)
-        true
+        return PackLookup.match(library, text) != null
     }
 
     /** Ücretsiz modelin ilk indirilmesi (yaklaşık 30 MB); oyun paketleri beklemeden çalışır. */
@@ -2539,6 +2551,12 @@ class TranslationService : Service() {
         // süreç açılışta "önceki oturum beklenmedik bitti" olarak raporlanır (CS-K8SY6V; iPhone SessionHealth.stopping).
         settings.translating = false
         super.onDestroy()
+        if (restartWhenStopped) try {
+            start(applicationContext)
+        } catch (error: IllegalStateException) {
+            // Uygulama bu sırada arka plana geçti: Android 12+ ön plan hizmetini başlattırmaz. Çeviri durmuş kalır.
+            Log.w(TAG, "restart", error)
+        }
     }
 }
 
