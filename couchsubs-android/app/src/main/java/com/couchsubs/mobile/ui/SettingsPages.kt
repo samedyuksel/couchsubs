@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -497,7 +498,12 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
     var screenText by remember { mutableStateOf(settings.screenTextChoice) }
     var buttonPrompts by remember { mutableStateOf(settings.translatesButtonPrompts) }
     var phone by remember { mutableStateOf(settings.gamePhoneChoice) }
-    val fullScreen = remember(resets) { settings.areaPreset == com.couchsubs.mobile.core.AreaPreset.FULL }
+    // Alan bu sayfada (ya da oyun profiliyle) değişince not da yenilenir; Tam ekran'dan çıkılınca eski not kalıyordu.
+    var fullScreen by remember(resets) { mutableStateOf(settings.areaPreset == com.couchsubs.mobile.core.AreaPreset.FULL) }
+    DisposableEffect(settings) {
+        val listener = settings.onAreasChanged { fullScreen = settings.areaPreset == com.couchsubs.mobile.core.AreaPreset.FULL }
+        onDispose { settings.removeListener(listener) }
+    }
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         // Ekran yazıları: yedi eski anahtarın yerine tek seçim. Eski değerler uymuyorsa Özel görünür, seçilemez, dokunulmaz.
         SettingUnit(stringResource(R.string.ss_screen_text)) {
@@ -1067,6 +1073,7 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
     var appearance by remember { mutableStateOf(settings.appearance) }
     var notifyDisconnect by remember { mutableStateOf(settings.notifyDisconnect) }
     var notifyPacks by remember { mutableStateOf(settings.notifyNewPacks) }
+    val notifications = rememberNotificationAccess()
     var backgroundPip by remember { mutableStateOf(settings.backgroundPip) }
     var screenOn by remember { mutableStateOf(settings.keepScreenOn) }
     var pool by remember { mutableStateOf(settings.sharePool) }
@@ -1094,9 +1101,15 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
     // Bildirimler, arka planda sürdürme ve ekranı açık tutma telefona özgü (masaüstü uygulaması arka planda zaten sürer).
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.ss_notifications))
-        SwitchRow(stringResource(R.string.notify_packs), checked = notifyPacks) { notifyPacks = it; settings.notifyNewPacks = it }
-        SwitchRow(stringResource(if (settings.xbox) R.string.notify_disconnect_xbox else R.string.notify_disconnect), checked = notifyDisconnect) {
+        // İzin yokken bildirim gelmez: anahtarlar açık görünmez, açılınca izin istenir (iPhone ile aynı).
+        SwitchRow(stringResource(R.string.notify_packs), checked = notifyPacks && notifications.allowed) {
+            notifyPacks = it; settings.notifyNewPacks = it
+            if (it) notifications.request()
+        }
+        SwitchRow(stringResource(if (settings.xbox) R.string.notify_disconnect_xbox else R.string.notify_disconnect),
+            checked = notifyDisconnect && notifications.allowed) {
             notifyDisconnect = it; settings.notifyDisconnect = it
+            if (it) notifications.request()
         }
         SwitchRow(stringResource(R.string.settings_background_pip), stringResource(R.string.settings_background_pip_short), backgroundPip) {
             backgroundPip = it; settings.backgroundPip = it
@@ -1106,6 +1119,7 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
             screenOn = it; settings.keepScreenOn = it
         }
     }
+    if (!notifications.allowed && (notifyPacks || notifyDisconnect)) NotificationBlockedNote()
     BackgroundLimitNote()
     // Gizlilik: ortak havuz ve kullanım verisi (eski Oyun Paketleri sayfasındaydı).
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {

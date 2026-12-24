@@ -61,6 +61,13 @@ class LinePool(
             return words >= MIN_WORDS && !looksLikeNoise(text) && PoolFilter.accepts(text)
         }
 
+        /**
+         * Pakette bulunmayan satır havuza önerilsin mi: yalnız İngilizce oyunda. Paketler kapalıyken ([packsUsed] false) satır
+         * paketlerde aranmamıştır; [known] ile bakılır, pakette olan satır gönderilmez (Mac, iPhone ve Windows ile aynı).
+         */
+        fun wants(language: String, packsUsed: Boolean, known: () -> Boolean): Boolean =
+            language == "en" && (packsUsed || !known())
+
         /** Yazı tanıma çöpü içeren ("ou$3e") ya da harften çok rakam ve simge taşıyan ("100/100 HP 25%") satır. */
         fun looksLikeNoise(text: String): Boolean {
             if (PackKey.canon(OcrNoise.clean(text)) != PackKey.canon(text)) return true

@@ -136,7 +136,7 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                 loginFailureText(context, error)
             } catch (error: Exception) {
                 Log.w(TAG, "PSN girişi tamamlanmadı", error)
-                error.message ?: error.javaClass.simpleName
+                context.getString(R.string.psn_error_bad_response)
             }
             if (failure != null) {
                 problem = failure
@@ -162,7 +162,7 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
                     mode = PsnMode.WEB
                 }
             }) {
-                Heading(stringResource(R.string.psn_title), stringResource(R.string.psn_body), stringResource(R.string.setup_step, 1))
+                Heading(stringResource(R.string.psn_title), stringResource(R.string.psn_body), setupStep(1, onBack))
                 TwoColumns(
                     { StatusTile(Icons.Filled.Person, stringResource(R.string.psn_free_note), stringResource(R.string.psn_free), it) },
                     { StatusTile(CouchIcons.Gamepad, stringResource(R.string.psn_you_play_note), stringResource(R.string.psn_you_play), it) },
@@ -215,9 +215,9 @@ fun PsnLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, o
     }
 }
 
-/** Sony'nin giriş sonucunun kullanıcıya anlatımı (eskiden "PSN sign-in failed: NETWORK" gibi ham metin görünüyordu). */
+/** Sony'nin giriş sonucunun kullanıcıya anlatımı ve sonraki adım; Sony'nin ham yanıtı yalnız günlükte. */
 private fun loginFailureText(context: Context, error: PsnAccountException): String {
-    val text = when (error.failure) {
+    return when (error.failure) {
         PsnLoginFailure.NO_CODE -> context.getString(R.string.psn_error_no_code)
         PsnLoginFailure.REFUSED -> context.getString(R.string.psn_error_refused)
         PsnLoginFailure.RATE_LIMITED -> context.getString(R.string.psn_error_rate_limited)
@@ -225,7 +225,6 @@ private fun loginFailureText(context: Context, error: PsnAccountException): Stri
         PsnLoginFailure.NETWORK -> context.getString(R.string.psn_problem_offline)
         PsnLoginFailure.BAD_RESPONSE -> context.getString(R.string.psn_error_bad_response)
     }
-    return error.detail?.takeIf { error.failure == PsnLoginFailure.REFUSED && it.isNotBlank() }?.let { "$text ($it)" } ?: text
 }
 
 private fun clipboard(context: Context) = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

@@ -124,6 +124,10 @@ data class LiveStatus(
     fun afterTvWait(targetsTv: Boolean): LiveStatus =
         if (running && !demo && targetsTv && connectedTvs == 0) copy(tvWaitingLong = true) else this
 
+    /** Hedef telefona döndü: TV'nin beklenmesi ve açılamamasıyla ilgili notlar kalkar. */
+    fun withoutTvNotes(): LiveStatus = copy(tvReconnecting = false, tvWaitingLong = false, testTvNotConnected = false, tvOpenProblem = null,
+        hostPcDrift = null, lgDevModeExpired = false, sourceSwitchLoop = false, tvLostWhileAway = false)
+
     /** Bağlantı durumu değişti: koptuysa görüntü süresi baştan sayılır, ipucu kalkar. */
     fun withStreaming(streaming: Boolean): LiveStatus =
         if (streaming) copy(streaming = true) else copy(streaming = false, framesSince = null, subtitleOffTip = false)

@@ -273,7 +273,8 @@ fun MainScreen(
                     }
                     // Çeviri motoru ve son oturum durum değil ayar bilgisidir: tek bilgi karosunda iki satır.
                     InfoCard(listOf(
-                        { InfoRow(stringResource(R.string.main_engine), status.engineLabel.ifEmpty { engineName(context) }, onClick = onSettings) },
+                        // Çeviri çalışmıyor: önceki oturumun motoru değil, seçili motor.
+                        { InfoRow(stringResource(R.string.main_engine), engineName(context), onClick = onSettings) },
                         { InfoRow(stringResource(R.string.main_last_session),
                             if (settings.lastSessionMs > 0) durationText(context, settings.lastSessionMs) else "—", onClick = onHistory) },
                     ))

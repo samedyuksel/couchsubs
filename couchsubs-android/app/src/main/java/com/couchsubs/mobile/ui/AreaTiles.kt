@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.couchsubs.mobile.R
@@ -326,7 +328,10 @@ fun ExtraAreasTile() {
                     Box(Modifier.weight(1f)) {
                         Field(area.name, { name -> update(area.id) { it.copy(name = name) } }, stringResource(R.string.extra_name))
                     }
-                    PerdeSwitch(area.enabled, { on -> update(area.id) { it.copy(enabled = on) } })
+                    // TalkBack anahtarın hangi alana ait olduğunu söylesin (yanındaki ad alanı ayrı okunur).
+                    val label = area.name.ifBlank { stringResource(R.string.extra_title) }
+                    PerdeSwitch(area.enabled, { on -> update(area.id) { it.copy(enabled = on) } },
+                        Modifier.semantics { contentDescription = label })
                     IconAction(Icons.Filled.Delete, stringResource(R.string.extra_remove)) { save(areas.filter { it.id != area.id }) }
                 }
                 val presets = ExtraAreaPreset.entries

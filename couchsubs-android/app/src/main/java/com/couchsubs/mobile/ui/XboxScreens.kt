@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.service.LiveState
+import com.couchsubs.mobile.service.TranslationService
 import com.couchsubs.mobile.settings.ConsolePlatform
 import com.couchsubs.mobile.xbox.XboxConsole
 import com.couchsubs.mobile.xbox.XboxDeviceCode
@@ -53,8 +56,14 @@ import kotlin.coroutines.coroutineContext
 fun PlatformScreen(onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     val settings = Services.settings
     var chosen by remember { mutableStateOf(settings.platform) }
+    val context = LocalContext.current
+    val live by LiveState.status.collectAsState()
+    // Süren çeviri eski konsola bağlıdır, tür ise ayardan okunur: durdurulmazsa PS5 görüntüsü sürerken metinler ve
+    // yeniden bağlanma Xbox'a göre davranıyordu. Yeni konsolla kullanıcı kendisi başlatır (eşlenmemiş olabilir).
+    val stops = platformChangeStops(live.running, live.demo, settings.platform, chosen)
     ScreenScaffold(top = { TopBar(onBack = onBack) }, bottom = {
         PrimaryButton(stringResource(R.string.next)) {
+            if (stops) TranslationService.stop(context)
             settings.platformChoice = chosen
             onDone()
         }
@@ -65,8 +74,13 @@ fun PlatformScreen(onBack: (() -> Unit)? = null, onDone: () -> Unit) {
         PlatformTile(stringResource(R.string.platform_xbox), stringResource(R.string.platform_xbox_body), beta = true,
             selected = chosen == ConsolePlatform.XBOX) { chosen = ConsolePlatform.XBOX }
         if (chosen == ConsolePlatform.XBOX) NoteTile(stringResource(R.string.xbox_beta_note), Tokens.Color.secondary)
+        if (stops) NoteTile(stringResource(R.string.platform_stops_translation), Tokens.Color.secondary)
     }
 }
+
+/** Konsol türü değişince süren çeviri durur mu; deneme modu konsola bağlı değildir. */
+internal fun platformChangeStops(running: Boolean, demo: Boolean, current: ConsolePlatform, chosen: ConsolePlatform): Boolean =
+    running && !demo && chosen != current
 
 @Composable
 private fun PlatformTile(title: String, body: String, beta: Boolean, selected: Boolean, onClick: () -> Unit) {
@@ -168,7 +182,7 @@ fun XboxLoginScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, 
         }
         PrimaryButton(stringResource(R.string.xbox_login_button), enabled = !flow.working) { flow.begin(context) }
     }) {
-        Heading(stringResource(R.string.xbox_login_title), stringResource(R.string.xbox_login_body), stringResource(R.string.setup_step, 1))
+        Heading(stringResource(R.string.xbox_login_title), stringResource(R.string.xbox_login_body), setupStep(1, onBack))
         Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) { Pill(stringResource(R.string.beta)) }
         if (auth.signedIn && flow.code == null) StatusLabel(stringResource(R.string.xbox_login_done))
         if (flow.code == null && !flow.working) BodyText(stringResource(R.string.xbox_login_how))
@@ -226,7 +240,7 @@ fun XboxConsoleScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null
             onDone()
         }
     }) {
-        Heading(stringResource(R.string.xbox_consoles_title), stringResource(R.string.xbox_consoles_body), stringResource(R.string.setup_step, 2))
+        Heading(stringResource(R.string.xbox_consoles_title), stringResource(R.string.xbox_consoles_body), setupStep(2, onBack))
         when (val list = consoles) {
             null -> Tile(Modifier.fillMaxWidth()) { BodyText(stringResource(R.string.xbox_consoles_searching)) }
             else -> {

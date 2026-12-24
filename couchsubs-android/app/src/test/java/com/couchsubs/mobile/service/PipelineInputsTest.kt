@@ -5,6 +5,7 @@ import com.couchsubs.mobile.settings.EngineChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Çeviri sürerken hangi ayar değişince okuma hattı yeniden kurulur (Mac/iPhone PipelineChangeTests ile aynı kural). */
@@ -48,5 +49,16 @@ class PipelineInputsTest {
         assertFalse(after.toString().contains("secret"))
         assertEquals("oyun dili en → ja, motor GEMINI a → FREE, paketler kapalı", inputs(language = "ja").changeFrom(before))
         assertEquals("motor FREE → GEMINI a", before.changeFrom(inputs()))
+    }
+
+    /** Açılıştaki indirme oturum başladıktan sonra bitti: paketsiz kurulmuş hat yeniden kurulur, ötekiler yerinde yenilenir. */
+    @Test
+    fun packsArrivingAfterTheStartReopenAnUnpackedReading() {
+        assertTrue(PipelineInputs.reopensPacks(inputs(), changed = true, opened = false, demo = false))
+        assertFalse(PipelineInputs.reopensPacks(inputs(), changed = true, opened = true, demo = false))
+        assertFalse(PipelineInputs.reopensPacks(inputs(), changed = false, opened = false, demo = false))
+        assertFalse(PipelineInputs.reopensPacks(inputs(), changed = true, opened = false, demo = true))
+        assertFalse(PipelineInputs.reopensPacks(inputs(packs = false), changed = true, opened = false, demo = false))
+        assertFalse(PipelineInputs.reopensPacks(inputs(language = "ja"), changed = true, opened = false, demo = false))
     }
 }
