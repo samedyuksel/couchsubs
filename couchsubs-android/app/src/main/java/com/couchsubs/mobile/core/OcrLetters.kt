@@ -96,8 +96,13 @@ object OcrLetters {
         "em", "cause", "cuz", "bout", "til", "till", "sup", "round", "kay", "n", "nother", "tis", "twas", "fore", "ere", "ey", "ay",
     )
 
-    /** Satırın harf hataları düzeltilmiş hali. */
-    fun repair(line: String): String {
+    /**
+     * Satırın harf hataları düzeltilmiş hali. Kurallar İngilizce sözcük listesine ve yazıma dayanır: oyunun dili başkaysa
+     * ([english] false) gerçek sözcükleri bozar (Fransızca "rien" → "men", Almanca "Ich hab' Hunger" → "Ich hab! Hunger");
+     * o dillerde yalnız eksik okunan üç nokta tamamlanır. Mac/iPhone ve Windows aynı.
+     */
+    fun repair(line: String, english: Boolean = true): String {
+        if (!english) return repairDots(line)
         var text = repairWords(repairCaps(repairItalic(line)))
         if (text.startsWith("Y ") || text.contains(": Y ")) text = splitYo.replace(text, "\$1Y")
         if ("Pm " in text) text = pmIm.replace(text) { m -> m.groupValues[1] + "I'm " }
@@ -111,6 +116,12 @@ object OcrLetters {
         if (';' in text) text = semicolonName.replace(text) { m ->
             if (m.groupValues[1].lowercase() in notSpeakers) m.value else m.groupValues[1] + ": "
         }
+        return repairDots(text)
+    }
+
+    /** Bir noktası kaçmış ya da başka im okunmuş üç nokta ([mixedDots], [twoDots]); her dilde geçerli. */
+    private fun repairDots(line: String): String {
+        var text = line
         if (",.." in text || ".-." in text) text = mixedDots.replace(text, "...")
         if (".." in text) text = twoDots.replace(text, "...")
         return text

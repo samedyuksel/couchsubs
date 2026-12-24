@@ -1474,7 +1474,7 @@ class TranslationService : Service() {
         // karışmaz.
         val held = com.couchsubs.mobile.core.MenuHeldSender(
             sender, { detector.menu || regionWatcher?.mapRecentlyRead == true }, { diag(it) })
-        val pipeline = SubtitlePipeline(engineTranslator(free), held).apply {
+        val pipeline = SubtitlePipeline(engineTranslator(free), held, sourceLanguage = settings.sourceLanguage).apply {
             // GTA 6'nın altyazısı beyazdır: telefon bulunamasa da sohbet balonları (açık zeminde koyu yazı) altyazı olmaz.
             lightInkGame = playsGta6
             // Paketler hiç kullanılmıyorsa nedeni kaynak özetinde bir kez (oyun dili İngilizce değil, ayar kapalı; CS-23K2TN).
@@ -1568,7 +1568,8 @@ class TranslationService : Service() {
             areaTranslator, sender,
             prefetchWork = regionPrefetch,
             prefetchTranslator = earlyTranslator ?: areaTranslator,
-            readPhone = { flat -> (regionReader ?: areaReader).read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) }).apply {
+            readPhone = { flat -> (regionReader ?: areaReader).read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) },
+            sourceLanguage = settings.sourceLanguage).apply {
             prefetchesTranslations = earlyTranslator != null
             // Kendi ek alandaki tuş çubuğu da arayüz sözlüğünden (#1606; Mac/iPhone ve Windows gibi, hedef dil Türkçe).
             translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
@@ -2162,7 +2163,7 @@ class TranslationService : Service() {
                     CopiedPhoneImage(pixels.width, pixels.height, pixels))
                 val items = ScreenTranslation.translate(reading, translator, { screenGeneration.get() != generation }, pixels.gray,
                     pixels.color, phone, memory, settings.phoneMessagesPanel,
-                    com.couchsubs.mobile.core.ScreenPhoneCard.textScale(settings.style.fontSize)) { shown ->
+                    com.couchsubs.mobile.core.ScreenPhoneCard.textScale(settings.style.fontSize), settings.sourceLanguage) { shown ->
                     if (screenGeneration.get() != generation) return@translate
                     // İzlemenin yenilemesinde aynı çeviriler yeniden gönderilmez (TV'de kart yeniden çizilmesin).
                     if (refresh && shown == screenShown) return@translate

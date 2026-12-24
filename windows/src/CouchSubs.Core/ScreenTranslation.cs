@@ -117,17 +117,18 @@ public static class ScreenTranslation
     /// <see cref="TextStyleSampler"/>) kendi kutusunun yerine çizilir; karede GTA 6 telefonu varsa telefonun yazıları
     /// yanında bir mesaj kartında dizilir (<see cref="ScreenPhoneCard"/>). <paramref name="memory"/> verilirse çeviriler
     /// (telefon mesajları sohbetin başlığıyla) saklanır; aynı sohbete dönünce ya da kart yenilenince çevirmene gitmez
-    /// (<see cref="PhoneChatMemory"/>). <paramref name="handset"/>: karesiz sınamalar için.
+    /// (<see cref="PhoneChatMemory"/>). <paramref name="handset"/>: karesiz sınamalar için. <paramref name="sourceLanguage"/>:
+    /// oyunun dili (İngilizce değilse İngilizceye özgü okuma onarımları kapalı).
     /// </summary>
     public static async Task<IReadOnlyList<Item>> TranslateAsync(
         Reading reading, ITextTranslator translator,
         Action<IReadOnlyList<Item>>? progress = null, CancellationToken cancellationToken = default, Frame? frame = null,
         PhoneChatMemory? memory = null, ScreenPhoneCard.Handset? handset = null, bool phoneCard = true,
-        double panelScale = 1)
+        double panelScale = 1, string sourceLanguage = "en")
     {
         var items = new List<Item>();
         var phone = handset ?? (frame is null ? null : ScreenPhoneCard.Phone(frame));
-        var groups = ReadGroups(reading, false, frame, wholeScreen: true, handset: phone);
+        var groups = ReadGroups(reading, false, frame, wholeScreen: true, handset: phone, english: sourceLanguage == "en");
         var chat = ChatTitle(groups);
         var keep = phone is not null;
         // Telefon listesi kartlarının avatarı, rozeti ve seçim çerçevesi bu kareden (PhoneListLook).
@@ -501,8 +502,8 @@ public static class ScreenTranslation
     public static IReadOnlyList<Group> Groups(Reading reading, bool menuRows = false) =>
         ReadGroups(reading, menuRows, null);
 
-    internal static IReadOnlyList<Group> Groups(Reading reading, bool menuRows, bool keepIdentifiers) =>
-        ReadGroups(reading, menuRows, null, keepIdentifiers);
+    internal static IReadOnlyList<Group> Groups(Reading reading, bool menuRows, bool keepIdentifiers, bool english = true) =>
+        ReadGroups(reading, menuRows, null, keepIdentifiers, english: english);
 
     /// <summary>
     /// <paramref name="wholeScreen"/> ("Ekranı çevir"): yazı tanımanın bozduğu fiyatlar düzelir (<see cref="PriceText.Repair"/>)
@@ -512,7 +513,7 @@ public static class ScreenTranslation
     /// balon, başlık, liste).
     /// </summary>
     private static IReadOnlyList<Group> ReadGroups(Reading reading, bool menuRows, Frame? frame, bool keepIdentifiers = false,
-                                                   bool wholeScreen = false, ScreenPhoneCard.Handset? handset = null)
+                                                   bool wholeScreen = false, ScreenPhoneCard.Handset? handset = null, bool english = true)
     {
         var marked = (wholeScreen ? new Reading(reading.Lines.Select(Repaired)) : reading).WithButtonIcons();
         if (wholeScreen)
@@ -532,7 +533,7 @@ public static class ScreenTranslation
                 line.Icons is { Count: > 0 } ? line
                 : ButtonPrompts.IsPrompt(line.Text) ? ButtonIcons.MarkFree(line, frame)
                 : wholeScreen && HasShortEdge(line) ? ButtonIcons.MarkFree(line, frame, monochrome: true) : line));
-        var lines = marked.WithoutButtonPrompts().WithoutOcrNoise(keepIdentifiers).Lines
+        var lines = marked.WithoutButtonPrompts().WithoutOcrNoise(keepIdentifiers, english).Lines
             .Where(line => line.Box is not null && IsWords(line.Text))
             // Saat ve sayaç ("12:00 pm") çevrilmez.
             .Where(line => !wholeScreen || !IsClock(line.Text))

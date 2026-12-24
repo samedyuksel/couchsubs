@@ -17,7 +17,10 @@ public sealed class WindowsOcrReader : ITextReader
 {
     private readonly OcrEngine? engine;
 
-    private WindowsOcrReader(OcrEngine? engine) => this.engine = engine;
+    /// <summary>Oyunun dili İngilizce mi: hazırlık seçiminin sözcük puanı (<see cref="OcrNoise.Score"/>) ona göre verilir.</summary>
+    private readonly bool english;
+
+    private WindowsOcrReader(OcrEngine? engine, bool english = true) => (this.engine, this.english) = (engine, english);
 
     /// <summary>
     /// Yalnız yük testi (<see cref="ReadStress"/>): yazı tanıma motoru olmadan, okumanın geri kalanını (kare hazırlıkları,
@@ -31,7 +34,7 @@ public sealed class WindowsOcrReader : ITextReader
     {
         var engine = OcrEngine.TryCreateFromLanguage(new Language(language))
                      ?? OcrEngine.TryCreateFromUserProfileLanguages();
-        return engine is null ? null : new WindowsOcrReader(engine);
+        return engine is null ? null : new WindowsOcrReader(engine, language == "en");
     }
 
     /// <summary>Oyun dilinin kendi OCR paketi yüklü mü (değilse ayarlarda eklenmesi önerilir).</summary>
@@ -204,7 +207,7 @@ public sealed class WindowsOcrReader : ITextReader
         {
             raw ??= RecognizeOnce(image);
             whiteText ??= RecognizeOnce(TextImage.WhiteTextOnly(image));
-            chosen = OcrNoise.Score(whiteText.Text) > OcrNoise.Score(raw.Text) ? whiteText : raw;
+            chosen = OcrNoise.Score(whiteText.Text, english) > OcrNoise.Score(raw.Text, english) ? whiteText : raw;
             winner = "eski-secim";
             if (full && chosen.Text.Trim().Length >= 3) misses++;
         }

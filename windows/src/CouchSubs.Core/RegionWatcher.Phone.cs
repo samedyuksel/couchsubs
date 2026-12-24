@@ -240,8 +240,8 @@ public sealed partial class RegionWatcher
         reading = GamePhoneText.ForTranslation(reading);
         // Okunan satırların türü ve ilk sözcükleri (PhoneRowsLog: özet değişince, en çok 5 sn'de bir; Mac ve Android ile aynı).
         if (area.PhonePose.HasValue
-            && (state.PhoneRowsLog ??= new()).Line(GamePhoneText.Groups(reading), now(), reading.Lines) is { } rows) Log?.Invoke(rows);
-        var candidate = MakeCandidate(reading, area.Region, crop, phone: true);
+            && (state.PhoneRowsLog ??= new()).Line(GamePhoneText.Groups(reading, english), now(), reading.Lines) is { } rows) Log?.Invoke(rows);
+        var candidate = MakeCandidate(reading, area.Region, crop, phone: true, english: english);
         return candidate.Key.Length > 0
             ? candidate with { PhonePage = new GamePhonePage(frame, area.Region, reading) }
             : candidate;

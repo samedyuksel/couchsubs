@@ -48,6 +48,8 @@ public struct SubtitleStabilizer {
     private let stableFrames: Int
     private let clearAfterMs: Int
     private let now: () -> Int
+    /// Oyunun dili İngilizce mi: değilse İngilizce sözcük biçimine dayanan çöp ölçüsü (`OcrNoise`) kullanılmaz.
+    private let english: Bool
 
     private var candidate = ""
     private var candidateCount = 0
@@ -78,10 +80,11 @@ public struct SubtitleStabilizer {
     public private(set) var note: StabilizerNote?
 
     public init(similarity: Double = 0.85, stableFrames: Int = 2, clearAfterMs: Int = SubtitleStabilizer.clearAfterMs,
-                clock: @escaping () -> Int = SubtitleStabilizer.uptimeMs) {
+                english: Bool = true, clock: @escaping () -> Int = SubtitleStabilizer.uptimeMs) {
         self.similarity = similarity
         self.stableFrames = stableFrames
         self.clearAfterMs = clearAfterMs
+        self.english = english
         self.now = clock
     }
 
@@ -92,7 +95,7 @@ public struct SubtitleStabilizer {
         let text = TextMatch.normalize(rawText)
         note = nil
         // 3 karakterden kısa okumalar (gürültü, tek simge) boş kare sayılır.
-        guard text.count >= 3 else {
+        guard !Self.isTooShort(text, rawText, english: english) else {
             dropGarbled()
             candidate = ""
             candidateCount = 0
@@ -122,7 +125,7 @@ public struct SubtitleStabilizer {
         // Daktilo efektinde metin büyürken aday değişir; tamamlanıp kararlı olunca gider.
         // Noktalamayla biten satır zaten tamamdır; hızlı konuşmada beklemeden ilk karede gider. Çöp gibi okunan satır
         // (altyazılar geçişte üst üste solarken karışan okuma) beklemeden gitmez; geçiş süresinden uzun kararlıysa gider.
-        let garbled = OcrNoise.looksGarbled(rawText)
+        let garbled = OcrNoise.looksGarbled(rawText, english: english)
         let ready = garbled
             ? candidateCount >= stableFrames && time - candidateSince >= Self.garbledStableMs
             : candidateCount >= stableFrames || Self.endsSentence(rawText)
@@ -140,7 +143,7 @@ public struct SubtitleStabilizer {
         garbledPending = ""
         // Aynı cümlenin bir iki sözcüğü başka okunmuş, daha iyi olmayan okuması da yeni satır değildir; çevrilseydi TV'de
         // aynı cümlenin iki üç çevirisi üst üste dururdu. Daha çok sözcük okuyan okuma yeniden çevrilir (TV yerine koyar).
-        if !sentRaw.isEmpty, TextMatch.isWorseReread(rawText, of: sentRaw) {
+        if !sentRaw.isEmpty, TextMatch.isWorseReread(rawText, of: sentRaw, english: english) {
             note = .worseReread(rawText.trimmingCharacters(in: .whitespacesAndNewlines))
             remember(signature, box)
             return .none
@@ -197,8 +200,8 @@ public struct SubtitleStabilizer {
         }
         let words = text.split(separator: " ").map(String.init), old = shown.split(separator: " ").map(String.init)
         guard let candidate = correction, candidate.count >= stableFrames, words.count == old.count,
-              OcrNoise.score(candidate.raw) > OcrNoise.score(sentRaw),
-              candidate.count > sentReads || Self.repairsWords(words, old) else { return nil }
+              OcrNoise.score(candidate.raw, english: english) > OcrNoise.score(sentRaw, english: english),
+              candidate.count > sentReads || Self.repairsWords(words, old, english: english) else { return nil }
         sentRaw = candidate.raw
         sent = TextMatch.normalizeRows(sentRaw)
         // Düzeltme kesindir: aynı satır bir daha düzeltilmez (iki okuma arasında gidip gelmesin).
@@ -209,12 +212,12 @@ public struct SubtitleStabilizer {
 
     /// Okumanın gönderilenden farklı her sözcüğü onun onarılmış hali mi: gönderilendeki sözcük ya sözcük değil
     /// (`OcrNoise.isNonWord`: "ijz") ya da yenisinin baştan/sondan kesilmiş parçası ("eedboat" → "speedboat").
-    static func repairsWords(_ words: [String], _ old: [String]) -> Bool {
+    static func repairsWords(_ words: [String], _ old: [String], english: Bool = true) -> Bool {
         var changed = false
         for (new, previous) in zip(words, old) where new != previous {
             changed = true
             let fragment = new.count > previous.count && (new.hasSuffix(previous) || new.hasPrefix(previous))
-            guard fragment || (OcrNoise.isNonWord(previous) && !OcrNoise.isNonWord(new)) else { return false }
+            guard fragment || (OcrNoise.isNonWord(previous, english: english) && !OcrNoise.isNonWord(new, english: english)) else { return false }
         }
         return changed
     }
@@ -275,13 +278,28 @@ public struct SubtitleStabilizer {
         clearPending = false
     }
 
-    /// Satır nokta, ünlem, soru ya da üç noktayla bitiyor mu (kapanan tırnak ve parantezler yok sayılır).
+    /// Sadeleştirilmiş okuma (`text`) altyazı olamayacak kadar kısa: üç harften az. Oyunun dili İngilizce değilse kana/kanji
+    /// yazılmış, noktalamayla biten iki harflik satır ("はい！", "うん。", "行け！") tam bir replik sayılır.
+    static func isTooShort(_ text: String, _ rawText: String, english: Bool) -> Bool {
+        guard text.count < 3 else { return false }
+        return english || text.count < 2 || !text.allSatisfy(OcrNoise.isUncased) || !endsSentence(rawText)
+    }
+
+    /// Satır nokta, ünlem, soru ya da üç noktayla bitiyor mu (kapanan tırnak ve parantezler yok sayılır). Harflerinin çoğu
+    /// kana ya da kanji olan satırda Japonca noktalama da ("。", "！", "？", ardından "」") cümle sonudur; Latin yazılı satır
+    /// etkilenmez.
     static func endsSentence(_ raw: String) -> Bool {
         let closers: Set<Character> = ["\"", "'", "”", "’", "»", ")", "]"]
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while let last = text.last, closers.contains(last) { text.removeLast() }
         guard let last = text.last else { return false }
-        return ".!?…".contains(last)
+        return ".!?…".contains(last) || endsJapaneseSentence(text)
+    }
+
+    private static func endsJapaneseSentence(_ text: String) -> Bool {
+        guard let last = text.last(where: { !"」』）】".contains($0) }), "。！？".contains(last) else { return false }
+        let letters = text.filter(\.isLetter)
+        return !letters.isEmpty && letters.filter(OcrNoise.isUncased).count * 2 >= letters.count
     }
 
     /// Çeviri kaynağıyla neredeyse aynıysa metin zaten hedef dildedir (ör. konsolun Türkçe menüleri).

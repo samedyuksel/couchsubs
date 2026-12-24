@@ -79,7 +79,8 @@ internal static class Diagnostics
         var reading = reader.ReadLines(area, deep);
         var elapsed = watch.ElapsedMilliseconds;
         var region = new TextBox(settings.Region.Left, settings.Region.Top, settings.Region.Right, settings.Region.Bottom);
-        var subtitle = reading.WithoutButtonPrompts().WithoutOcrNoise().SubtitleBlock(region);
+        var subtitle = reading.WithoutButtonPrompts().WithoutOcrNoise(false, settings.SourceLanguage == "en")
+            .SubtitleBlock(region, english: settings.SourceLanguage == "en");
         return new RegionReading(elapsed, area.Width, area.Height, [.. reading.Lines.Select(line => line.Text)], subtitle.Text);
     }
 

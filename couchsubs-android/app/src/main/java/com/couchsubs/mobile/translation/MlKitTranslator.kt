@@ -43,6 +43,8 @@ class MlKitTranslator(
 
     override fun translate(text: String): String = line.translate(text)
 
+    override fun translateParts(texts: List<String>, arrived: (Int, String) -> Unit): Exception? = line.translateParts(texts, arrived)
+
     override fun noteSpeaker(name: String) = line.noteSpeaker(name)
 
     /**

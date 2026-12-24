@@ -91,9 +91,9 @@ object ScreenTranslation {
     fun translateGroups(
         reading: Reading, translate: (String) -> String, cancelled: () -> Boolean = { false }, frame: GrayFrame? = null,
         color: ((Int, Int) -> Int)? = null, phone: ScreenPhoneCard.Handset? = null, memory: PhoneChatMemory? = null,
-        phoneCard: Boolean = true, panelScale: Double = 1.0, progress: (List<Item>) -> Unit = {},
+        phoneCard: Boolean = true, panelScale: Double = 1.0, sourceLanguage: String = "en", progress: (List<Item>) -> Unit = {},
     ): List<Item> {
-        val all = withImages(groups(reading, wholeScreen = true, handset = phone, frame = frame, color = color), frame)
+        val all = withImages(groups(reading, wholeScreen = true, handset = phone, frame = frame, color = color, english = sourceLanguage == "en"), frame)
         val chat = chatTitle(all)
         val made = sortedMapOf<Int, Item>()
         // Telefon listesi kartlarının avatarı, rozeti ve seçim çerçevesi bu kareden ([PhoneListLook]).
@@ -146,16 +146,17 @@ object ScreenTranslation {
      * [color] verilirse gerçek renk —, kalınlık, hiza, BÜYÜK HARF; otomatik ekran yazısıyla aynı, [TextStyleSampler])
      * kendi kutusunun yerine çizilir. [phone]: karede bulunan GTA 6 telefonu; yazıları yanında bir mesaj kartında
      * dizilir ([ScreenPhoneCard]). [memory] verilirse çeviriler (telefon mesajları sohbetin başlığıyla) saklanır; aynı
-     * sohbete dönünce ya da kart yenilenince çevirmene gitmez ([PhoneChatMemory]).
+     * sohbete dönünce ya da kart yenilenince çevirmene gitmez ([PhoneChatMemory]). [sourceLanguage]: oyunun dili (İngilizce
+     * değilse İngilizceye özgü okuma onarımları kapalı).
      */
     fun translate(
         reading: Reading, translator: TextTranslator, cancelled: () -> Boolean = { false }, frame: GrayFrame? = null,
         color: ((Int, Int) -> Int)? = null, phone: ScreenPhoneCard.Handset? = null, memory: PhoneChatMemory? = null,
-        phoneCard: Boolean = true, panelScale: Double = 1.0, progress: (List<Item>) -> Unit = {},
+        phoneCard: Boolean = true, panelScale: Double = 1.0, sourceLanguage: String = "en", progress: (List<Item>) -> Unit = {},
     ): List<Item> {
         if (!translator.translatesTogether)
-            return translateGroups(reading, { translator.translate(it) }, cancelled, frame, color, phone, memory, phoneCard, panelScale, progress)
-        val groups = withImages(groups(reading, wholeScreen = true, handset = phone, frame = frame, color = color), frame)
+            return translateGroups(reading, { translator.translate(it) }, cancelled, frame, color, phone, memory, phoneCard, panelScale, sourceLanguage, progress)
+        val groups = withImages(groups(reading, wholeScreen = true, handset = phone, frame = frame, color = color, english = sourceLanguage == "en"), frame)
         // Simgeler çeviride uydurma adlarla korunur (IconText). Sözlükteki kısa arayüz etiketleri ("SCROLL", "SEND",
         // "BACK") ve telefondaki kişi adları çevirmene gitmez; fiyatlar adla korunur (PriceText).
         val prepared = groups.map { group -> group.paragraphs.map { IconText.protect(it) } }
@@ -475,6 +476,7 @@ object ScreenTranslation {
         frame: GrayFrame? = null,
         /** [frame]'in (x, y) noktasının rengi (0xRRGGBB); renksiz simge denetimi için ([ButtonIcons.isColourless]). */
         color: ((Int, Int) -> Int)? = null,
+        english: Boolean = true,
     ): List<Group> {
         var marked = (if (wholeScreen) Reading(reading.lines.map(::repaired)) else reading).withButtonIcons()
         // "Ekranı çevir": tuş çubukları atılmaz, etiketlerine bölünür ([promptPieces]); fiyatlar düzelir ([PriceText.repair]).
@@ -500,7 +502,7 @@ object ScreenTranslation {
                 }
             })
         }
-        val lines = (if (keepPrompts) marked else marked.withoutButtonPrompts()).withoutOcrNoise(keepIdentifiers).lines
+        val lines = (if (keepPrompts) marked else marked.withoutButtonPrompts()).withoutOcrNoise(keepIdentifiers, english).lines
             .filter { it.box != null && ScreenText.isWords(it.text) }
             // Saat ve sayaç ("12:00 pm") çevrilmez.
             .filter { !wholeScreen || !isClock(it.text) }

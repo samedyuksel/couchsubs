@@ -42,13 +42,15 @@ public static class SceneText
     /// <paramref name="block"/> bir sahne yazısı mı. Satır kutuları <paramref name="area"/>'ya oranlıdır;
     /// <paramref name="area"/> okunan alanın karedeki yeridir.
     /// </summary>
-    public static bool IsSceneText(Reading block, TextBox area, SubtitleBand? band = null) => Reason(block, area, band) is not null;
+    public static bool IsSceneText(Reading block, TextBox area, SubtitleBand? band = null, bool english = true) =>
+        Reason(block, area, band, english: english) is not null;
 
     /// <summary>
     /// Blok sahne yazısıysa atılma nedeni (altyazı günlüğü için), değilse null. <paramref name="darkInk"/>: satır kutusu
     /// (okunan alanın görüntüsüne oranla) açık zeminde koyu yazı mı (<see cref="InkTone.Sampler"/>); verilmezse renge bakılmaz.
     /// </summary>
-    public static string? Reason(Reading block, TextBox area, SubtitleBand? band = null, Func<TextBox, bool>? darkInk = null)
+    public static string? Reason(Reading block, TextBox area, SubtitleBand? band = null, Func<TextBox, bool>? darkInk = null,
+                                 bool english = true)
     {
         if (block.Lines.Count == 0 || SpeakerPrefix.Parse(block.Lines[0].Text) is not null) return null;
         if (block.Lines.Any(line => line.Box is null) || block.Box is not { } whole) return null;
@@ -77,7 +79,8 @@ public static class SceneText
         if (block.Lines.Count == 1 && words <= ShortWords && middle > EdgeBand && middle < 1 - EdgeBand)
         {
             // Rozet/ad: sondaki ünlem ya da nokta konuşma izi sayılmaz (#1777); hatırlanır (SceneTextMemory).
-            if (BadgeWord(block.Lines[0].Text) is not null) return BadgeReason;
+            // Rozet kuralı İngilizce sözcük listesine bakar; oyunun dili başkaysa uygulanmaz.
+            if (english && BadgeWord(block.Lines[0].Text) is not null) return BadgeReason;
             if (!LooksSpoken(block.Lines[0].Text)) return MiddleReason;
         }
         return null;
@@ -388,14 +391,14 @@ public sealed class SubtitleBand
                           && (sceneText is null || !span.Texts.Any(sceneText)));
 
     /// <summary>Seçilen altyazı bloğu kesin altyazıysa yüksekliği hatırlanır. Satır kutuları alana oranlıdır.</summary>
-    public void Record(Reading block, TextBox area)
+    public void Record(Reading block, TextBox area, bool english = true)
     {
         if (block.Lines.Count == 0 || block.Box is not { } whole) return;
         var box = whole.PlacedIn(area);
         if (!SceneText.IsCentered(box)) return;
         var sure = SpeakerPrefix.Parse(block.Lines[0].Text) is not null || SceneText.WordCount(block.Text) >= SureWords
             || block.Lines.Any(line => SceneText.LooksSpoken(line.Text));
-        if (!sure || SceneText.IsSceneText(block, area)) return;
+        if (!sure || SceneText.IsSceneText(block, area, english: english)) return;
         var line = (box.Bottom - box.Top) / block.Lines.Count;
         spans.RemoveAll(span => Math.Abs(span.Top - box.Top) < line / 2 && Math.Abs(span.Bottom - box.Bottom) < line / 2);
         spans.Add((box.Top, box.Bottom, line, [.. block.Lines.Select(row => row.Text)]));

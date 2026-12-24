@@ -85,8 +85,11 @@ public enum OcrLetters {
         "em", "cause", "cuz", "bout", "til", "till", "sup", "round", "kay", "n", "nother", "tis", "twas", "fore", "ere", "ey", "ay",
     ]
 
-    /// Satırın harf hataları düzeltilmiş hali.
-    public static func repair(_ line: String) -> String {
+    /// Satırın harf hataları düzeltilmiş hali. Kurallar İngilizce sözcük listesine ve yazıma dayanır: oyunun dili başkaysa
+    /// (`english` false) gerçek sözcükleri bozar (Fransızca "rien" → "men", Almanca "Ich hab' Hunger" → "Ich hab! Hunger");
+    /// o dillerde yalnız eksik okunan üç nokta tamamlanır. Windows ve Android aynı.
+    public static func repair(_ line: String, english: Bool = true) -> String {
+        guard english else { return repairDots(line) }
         var text = repairWords(repairCaps(repairItalic(line)))
         if text.hasPrefix("Y ") || text.contains(": Y ") { text = replace(splitYo, in: text) { name in name + "Y" } }
         if text.contains("Pm ") { text = replace(pmIm, in: text) { head in head + "I'm " } }
@@ -100,6 +103,12 @@ public enum OcrLetters {
         if text.contains(";") {
             text = replace(semicolonName, in: text) { name in notSpeakers.contains(name.lowercased()) ? name + "; " : name + ": " }
         }
+        return repairDots(text)
+    }
+
+    /// Bir noktası kaçmış ya da başka im okunmuş üç nokta (`mixedDots`, `twoDots`); her dilde geçerli.
+    private static func repairDots(_ line: String) -> String {
+        var text = line
         if text.contains(",..") || text.contains(".-.") { text = replace(mixedDots, in: text) { _ in "..." } }
         if text.contains("..") { text = replace(twoDots, in: text) { _ in "..." } }
         return text

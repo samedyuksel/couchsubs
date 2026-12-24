@@ -9,7 +9,8 @@ namespace CouchSubs.Core;
 /// Görev yerinde durdukça bölge değişmez: altyazı her değiştiğinde görev kutusu yeniden gönderilmez, yanıp sönmez.
 /// Mac/iPhone (MissionLine.swift) ve Android (MissionLine.kt) aynı kuralları uygular.
 /// </summary>
-public sealed class MissionLine
+/// <param name="english">Oyunun dili İngilizce mi (<see cref="OcrNoise.IsCrumb"/>).</param>
+public sealed class MissionLine(bool english = true)
 {
     public const string AreaId = "auto-mission";
     /// <summary>Satır bu kadar ekranda kalınca görev sayılır.</summary>
@@ -116,7 +117,7 @@ public sealed class MissionLine
             var text = TextMatch.Normalize(line.Text);
             if (text.Length < 3) continue;
             var placed = box.PlacedIn(area);
-            if (!IsCandidate(line.Text, placed)) continue;
+            if (!IsCandidate(line.Text, placed, english)) continue;
             var track = tracks.FirstOrDefault(item => SameObjective(item.Text, text));
             if (track is null)
             {
@@ -156,7 +157,8 @@ public sealed class MissionLine
     /// kırıntısı (<see cref="OcrNoise.IsCrumb"/>) görev sayılıp kendi yerinde çevrilmez. Kullanıcı bildirimi (GitHub #882,
     /// GTA 6): telefon araması sürerken arama kartının yanında "kulaklı ar." diye küçük bir çeviri kutusu çıkıyordu.
     /// </summary>
-    public static bool IsCandidate(string text, TextBox box) => !ScreenNotices.IsNotice(box) && !OcrNoise.IsCrumb(text);
+    public static bool IsCandidate(string text, TextBox box, bool english = true) =>
+        !ScreenNotices.IsNotice(box) && !OcrNoise.IsCrumb(text, english);
 
     /// <summary>
     /// Görev sayılmış satırın okumadaki yeni okunuşları okumadan çıkarılır (Kept) ve görev satırı olarak Observe'a verilir

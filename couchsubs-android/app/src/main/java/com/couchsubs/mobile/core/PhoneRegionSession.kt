@@ -25,6 +25,8 @@ internal class PhoneRegionSession(
     private val panel: () -> PhonePanelOptions = { PhonePanelOptions() },
     /** Telefonun açılışları arasında kalan çeviriler ve panelin yazı boyu ([PhoneMemory]); izleyici verir. */
     private val memory: PhoneMemory = PhoneMemory(),
+    /** Oyunun dili İngilizce mi ([OcrNoise.clean]). */
+    private val englishSource: Boolean = true,
 ) {
     companion object {
         const val ID = SubtitleServer.GAME_PHONE_ID
@@ -308,7 +310,7 @@ internal class PhoneRegionSession(
         if (raw.lines.isEmpty()) trace.note(PhoneTrace.COMPONENT, PhoneTrace.EMPTY_FLAT, "Phone", onLog)
         val reading = GamePhoneText.forTranslation(raw)
         val place = region.box
-        val groups = GamePhoneText.groups(reading)
+        val groups = GamePhoneText.groups(reading, englishSource)
         // Okunan satırların türü ve ilk sözcükleri ([PhoneRowsLog]: özet değişince, en çok 5 sn'de bir; iPhone ve Windows ile aynı).
         rowsLog.line(groups, monotonicClock(), reading.lines)?.let { line -> (onLog ?: DropLog.sink)?.invoke(line) }
         val icons = if (groups.any { it.icons != null }) capture.image.gray(region) else null

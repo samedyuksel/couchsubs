@@ -92,7 +92,10 @@ public struct StickyRows {
     /// Son `filter` çağrısında okumadan çıkarılan satırlar (sabit ya da uçta bekleyen; görev satırı).
     public private(set) var removed: [TextLine] = []
 
-    public init() {}
+    /// Oyunun dili İngilizce mi (`OcrNoise.isCrumb`).
+    private let english: Bool
+
+    public init(english: Bool = true) { self.english = english }
 
     /// Okumanın sabit (HUD) satırları çıkarılmış hali. `time`: milisaniye saati.
     public mutating func filter(_ reading: Reading, at time: Int) -> Reading {
@@ -148,11 +151,11 @@ public struct StickyRows {
             let since = rows[index].since
             // Yanındaki daha yeni satır kırıntıysa (`OcrNoise.isCrumb`) kanıt değildir: uzun konuşma solan satırın
             // parçası ya da HUD kırıntısı yüzünden görev/HUD sayılmasın (GitHub #854).
-            if present.contains(where: { rows[$0].since - since >= Self.youngerByMs && !OcrNoise.isCrumb(rows[$0].raw) }) {
+            if present.contains(where: { rows[$0].since - since >= Self.youngerByMs && !OcrNoise.isCrumb(rows[$0].raw, english: english) }) {
                 rows[index].sticky = true
                 let label = reading.lines[matched.firstIndex(of: index)!].text
                 newlySticky.append(label)
-                if OcrNoise.isCrumb(rows[index].raw), Self.isLabel(label), TextMatch.normalize(label).count >= 6,
+                if OcrNoise.isCrumb(rows[index].raw, english: english), Self.isLabel(label), TextMatch.normalize(label).count >= 6,
                    !rememberedHud.contains(where: { TextMatch.isSimilar(rows[index].text, $0) }) {
                     rememberedHud.append(rows[index].text)
                     if rememberedHud.count > Self.rememberedHudLimit { rememberedHud.removeFirst() }
@@ -232,7 +235,7 @@ public struct StickyRows {
         // Kırıntı satır (`OcrNoise.isCrumb`) "en yeni" sayılmaz: konuşmanın üstünde sonradan beliren okuma kırıntısı
         // ("one ready.") konuşmayı eski gösterip attırıyor, TV'de konuşmanın yerine kırıntının çevirisi çıkıyordu (GitHub
         // #854, GTA 6). Kırıntının kendisi konuşma ondan önce yerleşmişse uçta atılır (`dropLateCrumbs`).
-        let substantial = (settled.isEmpty ? live : settled).filter { !OcrNoise.isCrumb(rows[matched[$0]!].raw) }
+        let substantial = (settled.isEmpty ? live : settled).filter { !OcrNoise.isCrumb(rows[matched[$0]!].raw, english: english) }
         dropLateCrumbs(reading, matched, live, into: &result)
         guard let youngest = substantial.map({ rows[matched[$0]!].since }).max() else { return result }
         func old(_ position: Int) -> Bool {
@@ -259,9 +262,9 @@ public struct StickyRows {
         guard let first = live.first, let last = live.last, first != last else { return }
         func late(_ position: Int, by ms: Int) -> Bool {
             let row = rows[matched[position]!]
-            guard OcrNoise.isCrumb(row.raw), SpeakerPrefix.split(reading.lines[position].text) == nil else { return false }
+            guard OcrNoise.isCrumb(row.raw, english: english), SpeakerPrefix.split(reading.lines[position].text) == nil else { return false }
             return live.contains { other in
-                other != position && !OcrNoise.isCrumb(rows[matched[other]!].raw) && row.since - rows[matched[other]!].grown >= ms
+                other != position && !OcrNoise.isCrumb(rows[matched[other]!].raw, english: english) && row.since - rows[matched[other]!].grown >= ms
             }
         }
         if late(first, by: Self.crumbAboveMs) { result[first] = true }

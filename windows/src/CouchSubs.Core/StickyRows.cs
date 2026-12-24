@@ -11,7 +11,8 @@ namespace CouchSubs.Core;
 /// satır varsa sabit sayılır; sabit satır, ekrandan kalkana dek (tek başına kalsa da) okumadan çıkarılır. Satırları
 /// birlikte beliren konuşma kutusu etkilenmez (Mac: StickyRows.swift, Android: StickyRows.kt).
 /// </summary>
-public sealed class StickyRows
+/// <param name="english">Oyunun dili İngilizce mi (<see cref="OcrNoise.IsCrumb"/>).</param>
+public sealed class StickyRows(bool english = true)
 {
     /// <summary>Satır bu kadar ekranda kalmadan sabit sayılmaz.</summary>
     public const int StickyMs = 6000;
@@ -39,12 +40,12 @@ public sealed class StickyRows
     /// </summary>
     public const int CrumbAboveMs = 500;
 
-    private sealed class Row(string text, string raw, long since)
+    private sealed class Row(string text, string raw, long since, bool english)
     {
         public string Text { get; set; } = text;
         /// <summary>Satırın son okunuşu (ham); kırıntı denetimi için (<see cref="OcrNoise.IsCrumb"/>).</summary>
         public string Raw { get; set; } = raw;
-        public bool Crumb => OcrNoise.IsCrumb(Raw);
+        public bool Crumb => OcrNoise.IsCrumb(Raw, english);
         public long Since { get; } = since;
         public long LastSeen { get; set; } = since;
         /// <summary>Satırın en son büyüdüğü an (yazı yazılır gibi beliren satır).</summary>
@@ -133,7 +134,7 @@ public sealed class StickyRows
             if (text.Length < 3) { matched.Add(null); continue; }
             var row = rows.FirstOrDefault(r => !used.Contains(r) && TextMatch.IsSimilar(text, r.Text))
                 ?? rows.FirstOrDefault(r => !used.Contains(r) && !exact.Contains(r) && IsHudVariant(line.Text, r));
-            if (row is null) { row = new Row(text, line.Text, time); rows.Add(row); created.Add(matched.Count); }
+            if (row is null) { row = new Row(text, line.Text, time, english); rows.Add(row); created.Add(matched.Count); }
             else if (text.Length >= row.Text.Length + 3)
             {
                 // Satır büyüdü (yazı yazılır gibi): yaşı yeniden başlar; okuma sapmaları (kısalıp uzama) saymaz.

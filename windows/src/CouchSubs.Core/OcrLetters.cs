@@ -125,8 +125,11 @@ public static partial class OcrLetters
     ];
 
     /// <summary>Satırın harf hataları düzeltilmiş hali.</summary>
-    public static string Repair(string line)
+    public static string Repair(string line, bool english = true)
     {
+        // Kurallar İngilizce sözcük listesine ve yazıma dayanır: oyunun dili başkaysa gerçek sözcükleri bozar (Fransızca
+        // "rien" → "men"); o dillerde yalnız eksik okunan üç nokta tamamlanır. Mac/iPhone ve Android aynı.
+        if (!english) return RepairDots(line);
         var text = RepairWords(RepairCaps(RepairItalic(line)));
         if (text.StartsWith("Y ", StringComparison.Ordinal) || text.Contains(": Y ", StringComparison.Ordinal))
             text = SplitYo().Replace(text, "${1}Y");
@@ -141,6 +144,13 @@ public static partial class OcrLetters
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
         if (text.Contains(';')) text = SemicolonName().Replace(text, m =>
             NotSpeakers.Contains(m.Groups[1].Value.ToLowerInvariant()) ? m.Value : m.Groups[1].Value + ": ");
+        return RepairDots(text);
+    }
+
+    /// <summary>Bir noktası kaçmış ya da başka im okunmuş üç nokta; her dilde geçerli.</summary>
+    private static string RepairDots(string line)
+    {
+        var text = line;
         if (text.Contains(",..", StringComparison.Ordinal) || text.Contains(".-.", StringComparison.Ordinal))
             text = MixedDots().Replace(text, "...");
         if (text.Contains("..", StringComparison.Ordinal)) text = TwoDots().Replace(text, "...");

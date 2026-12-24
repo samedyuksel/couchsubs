@@ -5,6 +5,7 @@ import com.couchsubs.mobile.core.MojibakeRepair
 import com.couchsubs.mobile.core.SubtitleSegmenter
 import com.couchsubs.mobile.core.TextMatch
 import com.couchsubs.mobile.core.TextTranslator
+import com.couchsubs.mobile.core.TranslationParts
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -16,6 +17,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -301,8 +303,8 @@ fun interface Http {
 
 /**
  * Cümle cümle çeviren çevrimiçi motorların ortak düzeni (Windows: DeepLTranslator ve AiTranslator): konuşmacı
- * etiketleri çevrilmez, önbellekteki cümleler yeniden gönderilmez, hata olursa o satır yerel motorla çevrilir ve bir
- * dakika hizmet denenmez. Dakikalık istek sınırında ([budget] bitti ya da hizmet 429 ile dakikalık sınırı bildirdi) hata
+ * etiketleri çevrilmez, önbellekteki cümleler yeniden gönderilmez, hata olursa o satır yerel motorla çevrilir ve en çok
+ * bir dakika hizmet denenmez. Dakikalık istek sınırında ([budget] bitti ya da hizmet 429 ile dakikalık sınırı bildirdi) hata
  * gösterilmez: satır sessizce yerel motorla çevrilir, hizmet en çok 20 saniye dinlenir (Windows ve iPhone ile aynı).
  */
 abstract class SentenceTranslator<C>(
@@ -315,8 +317,21 @@ abstract class SentenceTranslator<C>(
     private val quotaHold: QuotaHold? = null,
 ) : TextTranslator {
     companion object {
-        /** Hata sonrası bu süre hizmet denenmez (DeepL daha kısa bekler: [DeepLTranslator.RETRY_AFTER_MS]). */
+        /**
+         * Hata sonrası en uzun bekleme: bu süre hizmet denenmez (geçersiz anahtar, reddedilen model, kota; geçici hata art
+         * arda sürerse). DeepL daha kısa bekler: [DeepLTranslator.RETRY_AFTER_MS].
+         */
         const val RETRY_AFTER_MS = 60_000L
+        /**
+         * Bulut yapay zekâda ilk geçici hatadan (zaman aşımı, bağlantı hatası, 5xx, meşgul yanıtı) sonraki bekleme; art arda
+         * sürerse ikiye katlanır: 15, 30, en çok [RETRY_AFTER_MS]. Tek bir zaman aşımı bir dakika boyunca bütün satırları
+         * ücretsiz motora düşürüyordu. Hizmet çevirince sıfırlanır. Mac/iPhone ve Windows aynı.
+         */
+        const val TEMPORARY_RETRY_AFTER_MS = 15_000L
+
+        /** [failures]. ardışık geçici hatadan sonraki bekleme: 15, 30, 60, 60… sn; [limit]'i aşmaz. */
+        internal fun temporaryPause(failures: Int, limit: Long): Long =
+            minOf(limit, TEMPORARY_RETRY_AFTER_MS shl (failures - 1).coerceIn(0, 7))
         /** Dakikalık sınır aşılınca en çok bu kadar beklenir (hizmet bekleme önermezse de bu kadar). */
         const val RATE_LIMIT_PAUSE_MS = 20_000L
 
@@ -355,6 +370,8 @@ abstract class SentenceTranslator<C>(
     private var pausedUntil = 0L
     /** Bekleme hizmetin 429 yanıtından mı; öyleyse yerel çeviri olmasa da istek gönderilmez. */
     private var pauseRateLimited = false
+    /** Ardışık geçici hata sayısı ([temporaryPause]); hizmet çevirince sıfırlanır. */
+    private var temporaryFailures = 0
 
     @Volatile var lastError: OnlineKeyState? = null
         private set
@@ -378,14 +395,28 @@ abstract class SentenceTranslator<C>(
     /** Hata sonrası hizmetin denenmediği süre. */
     protected open val retryAfterMs: Long get() = RETRY_AFTER_MS
 
+    /** Geçici hatada (zaman aşımı, bağlantı, meşgul) kısa ve artan bekleme ([temporaryPause]); yalnız bulut yapay zekâ. */
+    protected open val growsTemporaryPause: Boolean get() = false
+
     /** 429 (çok sık istek) sonrası en az bekleme; DeepL Windows ve Mac/iPhone gibi kendi süresini kullanır. */
     protected open val rateLimitPauseMs: Long get() = RATE_LIMIT_PAUSE_MS
 
-    /** Hata sonrası bekleme; 429'da (çok sık istek) en az [rateLimitPauseMs] ve yerel çeviri olmasa da istek gitmez. */
+    /**
+     * Hata sonrası bekleme; geçici hatada artan süre ([growsTemporaryPause]), 429'da (çok sık istek) en az
+     * [rateLimitPauseMs] ve yerel çeviri olmasa da istek gitmez. [error] null: yanıt çözülemedi (geçici hata).
+     */
     private fun pauseAfter(error: Exception?) {
         val online = error as? OnlineException
         val rateLimited = online?.rateLimited == true
-        pausedUntil = clock() + if (rateLimited) maxOf(retryAfterMs, rateLimitPauseMs) else retryAfterMs
+        val time = clock()
+        var wait = if (rateLimited) maxOf(retryAfterMs, rateLimitPauseMs) else retryAfterMs
+        val state = error?.let { OnlineKeyState.of(it) } ?: OnlineKeyState.UNREACHABLE
+        if (growsTemporaryPause && (state == OnlineKeyState.BUSY || state == OnlineKeyState.UNREACHABLE)) {
+            // Bekleme sürerken düşen istek (aynı anda gitmiş öbür satır) ayrı bir hata sayılmaz.
+            if (temporaryFailures == 0 || time >= pausedUntil) temporaryFailures++
+            wait = temporaryPause(temporaryFailures, retryAfterMs)
+        }
+        pausedUntil = time + wait
         pauseRateLimited = rateLimited
         // Kota doldu: günlük kotada Pasifik gece yarısına kadar, türü bilinmiyorsa artan sürelerle denenmez (CS-5KWE5M).
         val hold = quotaHold
@@ -402,6 +433,7 @@ abstract class SentenceTranslator<C>(
     /** Hizmet çevirdi: hata uyarısı ve ortak kota beklemesi kalkar. */
     private fun recovered() {
         report(null)
+        temporaryFailures = 0
         quotaHold?.noteSuccess()
     }
 
@@ -417,6 +449,9 @@ abstract class SentenceTranslator<C>(
         speakers.learn(name)
         local?.noteSpeaker(name)
     }
+
+    override fun translateParts(texts: List<String>, arrived: (Int, String) -> Unit): Exception? =
+        TranslationParts.oneByOne(this, texts, arrived)
 
     override fun translate(text: String): String {
         // Arama, istek ve kayıt aynı oyunla yapılır; oyun işlem sırasında değişse de sonuç başka oyuna yazılmaz.
@@ -627,7 +662,7 @@ abstract class SentenceTranslator<C>(
         }
     }
 
-    /** Toplu çeviride ("ekranı çevir") hizmet şu an dinleniyor mu (son hatadan sonra bir dakika, kota dolunca daha uzun). */
+    /** Toplu çeviride ("ekranı çevir") hizmet şu an dinleniyor mu (son hatadan sonra en çok bir dakika, kota dolunca daha uzun). */
     protected fun paused(): Boolean = clock() < restingUntil()
 
     /** Toplu çevirinin tek isteği kullanıcının tuşa basmasıyla gider: hak bitmiş olsa da gönderilir, ama sayılır. */
@@ -638,7 +673,7 @@ abstract class SentenceTranslator<C>(
     /** Toplu çeviri hizmetten döndü: hata durumu temizlenir. */
     protected fun succeeded() = recovered()
 
-    /** Toplu çeviri hata verdi: hata bildirilir ve bir dakika hizmet denenmez (dakikalık sınırda uyarısız, kısa). */
+    /** Toplu çeviri hata verdi: hata bildirilir ve hizmet bir süre denenmez ([pauseAfter]; dakikalık sınırda uyarısız, kısa). */
     protected fun failed(error: Exception) {
         if (error is AiRateLimitedException) return rateLimited(error.limit)
         report(OnlineKeyState.of(error))
@@ -1297,6 +1332,9 @@ class AiTranslator(
 
     override val translatesTogether: Boolean get() = true
 
+    // Yerel modelin beklemesi değişmez.
+    override val growsTemporaryPause: Boolean get() = provider != AiProvider.LOCAL
+
     override val retriesEcho: Boolean get() = true
 
     override val logName: String get() = provider.id
@@ -1333,15 +1371,29 @@ class AiTranslator(
     }
 
     override fun translateAll(texts: List<String>): List<String> {
+        val results = MutableList(texts.size) { "" }
+        parts(texts, 1) { index, text -> results[index] = text }?.let { throw it }
+        return results
+    }
+
+    /**
+     * [translateAll] gibi; hizmetin ve yerel çevirinin çeviremediği parça gelmez, ilk hata döner: tek parça yüzünden kartın
+     * bütün çevirisi düşmez ([com.couchsubs.mobile.core.RegionWatcher]).
+     */
+    override fun translateParts(texts: List<String>, arrived: (Int, String) -> Unit): Exception? =
+        parts(texts, TranslationParts.FAILURE_LIMIT, arrived)
+
+    /** [localFailures]: yerel çeviri bu kadar parçada hata verirse kalanlar denenmez (motor çalışmıyor). */
+    private fun parts(texts: List<String>, localFailures: Int, arrived: (Int, String) -> Unit): Exception? {
         val previous = enterInstructionScope()
         return try {
-            translateAllInCurrentScope(texts)
+            partsInCurrentScope(texts, localFailures, arrived)
         } finally {
             leaveInstructionScope(previous)
         }
     }
 
-    private fun translateAllInCurrentScope(texts: List<String>): List<String> {
+    private fun partsInCurrentScope(texts: List<String>, localFailures: Int, arrived: (Int, String) -> Unit): Exception? {
         val game = game()
         // Sözlükte tam satır karşılığı olan yazı ("BONFIRE LIT") hizmete gitmez.
         val results = texts.map { GlossaryLines.whole(it, glossary) ?: cached(cacheKey(it, game)) }.toMutableList()
@@ -1381,7 +1433,24 @@ class AiTranslator(
                 stopped = true
             }
         }
-        return texts.indices.map { results[it] ?: localTranslation(texts[it]) }
+        results.forEachIndexed { index, text -> if (text != null) arrived(index, text) }
+        var first: Exception? = null
+        var failures = 0
+        for (index in texts.indices) {
+            if (results[index] != null) continue
+            if (failures >= localFailures) break
+            try {
+                arrived(index, localTranslation(texts[index]))
+            } catch (error: InterruptedException) {
+                throw error
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failures++
+                first = first ?: error
+            }
+        }
+        return first
     }
 
     private val key = DeepLKey.clean(key)

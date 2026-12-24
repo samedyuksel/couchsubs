@@ -113,6 +113,11 @@ public final class RegionWatcher {
         var unsteadySince: Int?
         /// Çevirinin gönderildiği turdaki alan izi: özgün yazının izi (`traceGone`).
         var shownTrace: [UInt8]?
+        /// Gösterilen çeviride motorun çeviremediği parça var: yazının anahtarı (`translationKey`) ve gelen parçalar.
+        var partial: (key: String, result: [String?])?
+        /// Eksik parçalar için motora yeniden ne zaman sorulacak ve art arda kaç kez alınamadı (`partialRetryMs`).
+        var engineRetryAt: Int?
+        var engineFailures = 0
     }
 
     /// Alanın kaldırma geçmişi; alanın durumu silinse de (otomatik alan listeden çıkıp dönünce) kalır.
@@ -193,10 +198,32 @@ public final class RegionWatcher {
         return parts.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    /// Paragrafların çevirisi (çevrilmeyen parça nil) ve kaçının paketten geldiği.
+    /// Paragrafların çevirisi (çevrilmeyen parça nil) ve kaçının paketten geldiği. `failure`: motor kalan parçaları
+    /// çeviremedi, hazır olanlar gösterilir (`partial`); nedeni.
     struct Translation: Sendable {
         var result: [String?]
         var readyCount: Int
+        var failure: String?
+    }
+
+    /// Çevirinin o ana kadarki hâli: motor hata verince ya da süre dolunca hazır parçalar buradan alınır (`deadline`).
+    private final class Progress { var current: Translation? }
+
+    /// Motorun çeviremediği parçalar kartta eksikken yeniden sorma aralığı: ilk hatadan sonra bu kadar, her ardışık hatada
+    /// iki katı, en çok `partialRetryMaxMs`. Hazır parçası olmayan kart eskisi gibi her turda yeniden denenir.
+    static let partialRetryMs = 5000
+    static let partialRetryMaxMs = 60_000
+
+    static func partialRetry(afterFailures failures: Int) -> Int {
+        min(partialRetryMaxMs, partialRetryMs << min(max(failures - 1, 0), 8))
+    }
+
+    /// Kartta gösterilecek hazır Türkçe parça var mı (aslıyla aynı kalan ad ve sayı hazır parça sayılmaz).
+    static func hasReady(_ result: [String?], _ paragraphs: [String]) -> Bool {
+        zip(result, paragraphs).contains { text, source in
+            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            return !TurkishText.isUnchanged(IconText.plain(source), IconText.plain(text))
+        }
     }
 
     private let reader: TextReader
@@ -281,6 +308,8 @@ public final class RegionWatcher {
     public var packLookup: ((String) -> PackMatch?)?
     /// Hedef dil Türkçe: yüksek güvenle Türkçe olan parça çevrilmez, aslı sayılır (#289).
     public var skipsTurkish = true
+    /// Oyunun dili İngilizce mi (`init` sourceLanguage); değilse İngilizceye özgü okuma onarımı ve süzgeçleri kapalıdır.
+    private let english: Bool
     /// Kısa İngilizce tuş komutlarını Türkçeye çevirir. Yalnız en → tr için açılır.
     public var translatesUiCommands = false
     /// Bir alanın haritanın yazısını son okuduğu an (`mapText`).
@@ -379,8 +408,12 @@ public final class RegionWatcher {
          MemoryBreakdown.Count("telefon hafızası", phoneMemory.known.count)]
     }
 
+    /// `sourceLanguage`: oyunun dili ("en", "fr", "ja"…); İngilizce değilse harf onarımı, okunurluk ve kısa sözcük süzgeci
+    /// uygulanmaz. Dil değişince izleyici yeniden kurulur (`PipelineChange`). Windows ve Android aynı.
     public init(reader: TextReader, translator: TextTranslator, server: RegionSending,
-                intervalMs: Int = RegionWatcher.defaultIntervalMs, clock: @escaping () -> Int = SubtitleStabilizer.uptimeMs) {
+                intervalMs: Int = RegionWatcher.defaultIntervalMs, clock: @escaping () -> Int = SubtitleStabilizer.uptimeMs,
+                sourceLanguage: String = "en") {
+        english = sourceLanguage == "en"
         self.reader = reader
         self.translator = translator
         self.server = server
@@ -438,7 +471,8 @@ public final class RegionWatcher {
             }
             phonePlace = pose.bounds
             if phoneSession == nil {
-                let session = PhoneRegionSession(reader: reader, translator: translator, server: server)
+                let session = PhoneRegionSession(reader: reader, translator: translator, server: server,
+                                                 englishSource: english)
                 session.onLog = { [weak self] in self?.onLog?($0) }
                 session.trace = phoneTrace
                 session.panel = { [weak self] in self?.phonePanel() ?? PhonePanelOptions() }
@@ -767,7 +801,7 @@ public final class RegionWatcher {
         let painting = DispatchTime.now().uptimeNanoseconds
         var candidate = Self.candidate(own, in: region, frame: crop, auto: area.auto, menu: area.menu,
                                        styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: writesBeside,
-                                       tally: tally)
+                                       tally: tally, english: english)
         // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (`mapText`).
         // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
         // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
@@ -1051,9 +1085,10 @@ public final class RegionWatcher {
     /// `kind`: alanın yerinden belli türü (`ScreenTextKind.of(area)`); otomatik alanda grupların çizim kipini seçer.
     /// `screen`: bütün kare (verilirse çizim kipi ve boş alan onda ölçülür; `frame` yalnız okunan alandır).
     /// `beside`: "Menülerde Türkçeyi yanına yaz" (`writesBeside`); false: arayüz yazısı yerinde örtülür (`inPlaceKind`).
+    /// `english`: oyunun dili İngilizce mi (`OcrNoise.clean`).
     static func candidate(_ reading: Reading, in region: CropRegion, frame: CGImage? = nil, auto: Bool = false,
                           menu: Bool = false, styled: Bool = false, kind: ScreenTextKind? = nil,
-                          screen: ScreenFrame? = nil, beside: Bool = true, tally: ReadTally? = nil) -> Candidate {
+                          screen: ScreenFrame? = nil, beside: Bool = true, tally: ReadTally? = nil, english: Bool = true) -> Candidate {
         let styled = auto || styled
         // Süzgeçlerin attığı satırlar sayılır (#1774 tanısı); çağıran okumadan önceki süzgeçleri (telefon, altyazı, tuş
         // çubuğu) kendisi sayıp verebilir. Davranış değişmez.
@@ -1068,7 +1103,7 @@ public final class RegionWatcher {
         // Otomatik alanda ürün/ambalaj yazısı (bira kutusu, süt kartonu; sahnede, desenli zeminde) ekran yazısı değildir
         // (`PackageText`, Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
         let place = TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)
-        let unpacked = (auto ? marked : marked.withoutButtonPrompts()).withoutOcrNoise()
+        let unpacked = (auto ? marked : marked.withoutButtonPrompts()).withoutOcrNoise(english: english)
         tally.dropped("çöp", before: marked.lines, after: unpacked.lines)
         let cleaned = (auto && kind != .phone ? PackageText.filter(unpacked, in: place, look: frame.map(PackageText.sampler)).kept
             : unpacked).lines
@@ -1959,7 +1994,15 @@ public final class RegionWatcher {
             onAutoRejected?(area.id)
             return
         }
-        if state.shown == candidate.key {
+        // Eksik parçalı kart: süresi gelince (`engineRetryAt`) motora yeniden sorulur; o zamana dek aday korunur, görüntü
+        // değişmese de sonraki tur yeniden bakar.
+        let incomplete = state.shown == candidate.key && state.partial?.key == Self.translationKey(candidate)
+        let retries = incomplete && now() >= (state.engineRetryAt ?? 0)
+        if incomplete, !retries {
+            state.candidate = candidate
+            states[area.id] = state
+        }
+        if state.shown == candidate.key, !retries {
             guard state.renderedKey == candidate.key,
                   let renderedText = state.renderedText, !renderedText.isEmpty else { return }
             guard state.renderedBox != candidate.box || state.renderedLineHeight != candidate.lineHeight
@@ -2057,9 +2100,14 @@ public final class RegionWatcher {
         let key = Self.translationKey(candidate)
         let cached = translations[key]
         let translation: Translation
+        // Motor bu alanda az önce hata verdiyse hazır parçası olan kart onu beklemeden çizilir (`engineRetryAt`).
+        let resting = now() < (state.engineRetryAt ?? 0)
         do {
             if let cached { translation = cached }
-            else { translation = try await deadline(auto: area.auto, candidate.paragraphs) }
+            else {
+                translation = try await deadline(auto: area.auto, candidate.paragraphs,
+                                                 known: state.partial?.key == key ? state.partial?.result : nil, resting: resting)
+            }
         } catch {
             guard session == self.session else { return }
             if states[area.id]?.shown == candidate.key {
@@ -2072,7 +2120,30 @@ public final class RegionWatcher {
             return
         }
         guard session == self.session, states[area.id]?.shown == candidate.key else { return }
-        if cached == nil {
+        if let failure = translation.failure {
+            // Eksik çeviri saklanmaz; hazır parçalar çizilir, kalanlar artan aralıkla yeniden istenir.
+            let before = states[area.id]?.partial
+            states[area.id]?.partial = (key, translation.result)
+            states[area.id]?.candidate = candidate
+            if !resting {
+                let failures = (states[area.id]?.engineFailures ?? 0) + 1
+                states[area.id]?.engineFailures = failures
+                states[area.id]?.engineRetryAt = now() + Self.partialRetry(afterFailures: failures)
+                let waiting = translation.result.filter { $0 == nil }.count
+                onLog?("ek alan \(area.name): \(waiting) parça çevrilemedi (\(failure)), hazır parçalar gösteriliyor; "
+                       + "\(Self.partialRetry(afterFailures: failures) / 1000) sn sonra yeniden denenecek")
+            }
+            // Yeniden deneme yeni parça getirmedi: ekrandaki kart aynıdır, yeniden gönderilmez.
+            if retries, before?.key == key, before?.result == translation.result { return }
+        } else {
+            states[area.id]?.partial = nil
+            // Motor çevirdi: bekleme kalkar. Bütünüyle hazır kart motorun düzeldiğini göstermez.
+            if cached == nil, translation.readyCount < candidate.paragraphs.count {
+                states[area.id]?.engineRetryAt = nil
+                states[area.id]?.engineFailures = 0
+            }
+        }
+        if cached == nil, translation.failure == nil {
             if translations.count >= Self.translationLimit { translations.removeAll(keepingCapacity: true) }
             translations[key] = translation
         }
@@ -2346,11 +2417,23 @@ public final class RegionWatcher {
 
     /// Çeviri `translationTimeoutMs` içinde bitmezse `TranslationTimeout` (aday korunur, sonraki turda yeniden denenir).
     /// İptali dinlemeyen motorun görevi beklenmez: tur biter, kilit (`running`) açılır.
-    private func deadline(auto: Bool, _ paragraphs: [String]) async throws -> Translation {
+    /// Motor hata verir ya da süre dolarsa ve kartın hazır parçası varsa (`hasReady`) o parçalar döner (`Translation.failure`);
+    /// önceden tek çevrilemeyen parça yüzünden paketten ve sözlükten gelenler de atılıyor, kart hiç çizilmiyordu.
+    /// `known`: aynı yazının önceki denemesinde gelen parçalar; `resting`: hazır parça varsa motora sorulmaz.
+    private func deadline(auto: Bool, _ paragraphs: [String], known: [String?]?, resting: Bool) async throws -> Translation {
         // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
         // edilmedi" çıkıyordu, #1576). Windows ve Android aynı.
-        let paragraphs = paragraphs.map(OcrLetters.repairCaps)
-        let work = Task { @MainActor in try await (auto ? self.translateLabels(paragraphs) : self.translate(paragraphs)) }
+        let paragraphs = english ? paragraphs.map(OcrLetters.repairCaps) : paragraphs
+        let progress = Progress()
+        func partial(_ error: Error) -> Translation? {
+            guard !(error is CancellationError), var ready = progress.current, Self.hasReady(ready.result, paragraphs) else { return nil }
+            ready.failure = "\(error)"
+            return ready
+        }
+        let work = Task { @MainActor in
+            try await (auto ? self.translateLabels(paragraphs, resting: resting, progress: progress)
+                       : self.translate(paragraphs, known: known, resting: resting, progress: progress))
+        }
         let limit = translationTimeoutMs
         final class Once { var done = false }
         let once = Once()
@@ -2362,14 +2445,17 @@ public final class RegionWatcher {
                     let result = await work.result
                     guard !once.done else { return }
                     once.done = true
-                    continuation.resume(with: result)
+                    if case .failure(let error) = result, let ready = partial(error) { continuation.resume(returning: ready) }
+                    else { continuation.resume(with: result) }
                 }
                 timer = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: UInt64(limit) * 1_000_000)
                     guard !once.done else { return }
                     once.done = true
                     work.cancel()
-                    continuation.resume(throwing: TranslationTimeout(ms: limit))
+                    let timeout = TranslationTimeout(ms: limit)
+                    if let ready = partial(timeout) { continuation.resume(returning: ready) }
+                    else { continuation.resume(throwing: timeout) }
                 }
             }
         } onCancel: { work.cancel() }
@@ -2381,7 +2467,7 @@ public final class RegionWatcher {
 
     /// Parçalar önce pakette aranır; kalanlar çeviri motoruna gider (yapay zekâda tek istekte). Motora simgeleri adlarla
     /// korunmuş metin gider (`IconText`; simgeler paket aramasında yok sayılır). Çevrilemeyen parça nil kalır.
-    private func translate(_ paragraphs: [String]) async throws -> Translation {
+    private func translate(_ paragraphs: [String], known: [String?]?, resting: Bool, progress: Progress) async throws -> Translation {
         let prepared = paragraphs.map(IconText.protect)
         var result = paragraphs.map { paragraph in
             // Yalnız özel adlardan oluşan yazı ("JASON & LUCIA") çevrilmez (#859).
@@ -2393,19 +2479,24 @@ public final class RegionWatcher {
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
         // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
         for index in result.indices where result[index] == nil
-            && ((skipsTurkish && TurkishText.looksTurkish(paragraphs[index])) || StrayWord.isStray(paragraphs[index])) {
+            && ((skipsTurkish && TurkishText.looksTurkish(paragraphs[index])) || (english && StrayWord.isStray(paragraphs[index]))) {
             result[index] = paragraphs[index]
         }
         // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
         for index in result.indices where result[index] == nil && implausible(IconText.plain(paragraphs[index])) {
             result[index] = paragraphs[index]
         }
+        // Önceki denemede motordan gelmiş parçalar yeniden istenmez.
+        if let known, known.count == result.count { for index in result.indices { result[index] = result[index] ?? known[index] } }
         let missing = result.indices.filter { result[$0] == nil }
+        progress.current = Translation(result: result, readyCount: readyCount)
         if !missing.isEmpty {
-            let texts = missing.map { prepared[$0].text }
-            let translated = translator.translatesTogether ? try await translator.translateAll(texts)
-                : try await sequential(texts)
-            for (index, translation) in zip(missing, translated) { result[index] = translation }
+            if resting, Self.hasReady(result, paragraphs) { throw EngineResting() }
+            let error = try await translateMissing(missing.map { prepared[$0].text }) { offset, translation in
+                result[missing[offset]] = translation
+                progress.current?.result[missing[offset]] = translation
+            }
+            if let error { throw error }
         }
         return Translation(result: result, readyCount: readyCount)
     }
@@ -2511,7 +2602,7 @@ public final class RegionWatcher {
     /// sayaçlar olduğu gibi kalır. Parçalar önce oturum terim sözlüğünden, arayüz sözlüğünden ve paketten; kalanların
     /// hepsi tek toplu istekte motordan çevrilir ve terim sözlüğüne yazılır (aynı ekrana dönüşte anında, aynı etiket hep
     /// aynı). Kısa etiketin biçimi korunur ("OFF" → "KAPALI", "Off" → "Kapalı").
-    private func translateLabels(_ paragraphs: [String]) async throws -> Translation {
+    private func translateLabels(_ paragraphs: [String], resting: Bool, progress: Progress) async throws -> Translation {
         let parts = paragraphs.map(Self.splitLabel)
         var known: [String: String] = [:]
         var pending: [String] = []
@@ -2527,7 +2618,7 @@ public final class RegionWatcher {
                 ?? (skipsTurkish && TurkishText.looksTurkish(core) ? core : nil) ?? terms[core]
                 ?? packLookup?(IconText.plain(core))?.text {
                 known[core] = found
-            } else if StrayWord.isStray(core) {
+            } else if english, StrayWord.isStray(core) {
                 // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
                 known[core] = core
             } else if implausible(IconText.plain(core)) {
@@ -2537,18 +2628,26 @@ public final class RegionWatcher {
                 pending.append(core)
             }
         }
+        progress.current = labels(parts, known: known, pending: pending)
         if !pending.isEmpty {
-            let prepared = pending.map { IconText.protect($0).text }
-            let translated = translator.translatesTogether ? try await translator.translateAll(prepared)
-                : try await sequential(prepared)
+            if resting, Self.hasReady(progress.current!.result, paragraphs) { throw EngineResting() }
             if terms.count + pending.count > Self.termLimit { terms.removeAll() }
-            for (source, text) in zip(pending, translated) {
+            let error = try await translateMissing(pending.map { IconText.protect($0).text }) { offset, text in
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                terms[source] = trimmed
-                known[source] = trimmed
+                guard !trimmed.isEmpty else { return }
+                terms[pending[offset]] = trimmed
+                known[pending[offset]] = trimmed
+                progress.current = labels(parts, known: known, pending: pending)
             }
+            if let error { throw error }
         }
+        return labels(parts, known: known, pending: pending)
+    }
+
+    /// `translateLabels`'in sonucu: her paragraf parçalarının bilinen (`known`) çevirisinden kurulur; bir parçası eksik
+    /// paragraf nil kalır.
+    private func labels(_ parts: [[LabelPart]], known: [String: String], pending: [String]) -> Translation {
+        var known = known
         // Paket ya da motor görev başlığını olduğu gibi döndürdü ("Hit Kingpin Bowling"): yalnız fiil çevrilir, ad kalır (#1365).
         if translatesUiCommands {
             for (source, text) in known where TextMatch.isSimilar(TextMatch.normalize(source), TextMatch.normalize(text), threshold: 0.90) {
@@ -2593,18 +2692,36 @@ public final class RegionWatcher {
 
     /// Parça yazı tanımada bozulmuş mu (`ReadPlausibility`); öyleyse günlüğe seyreltilmiş tek satır yazılır.
     private func implausible(_ text: String) -> Bool {
-        guard let reason = ReadPlausibility.reason(text) else { return false }
+        guard english, let reason = ReadPlausibility.reason(text) else { return false }
         if let line = implausibleLog.line(text, reason: reason) { onLog?("ek alan: " + line) }
         return true
     }
 
-    private func sequential(_ texts: [String]) async throws -> [String] {
-        var result: [String] = []
-        for text in texts {
-            try Task.checkCancellation()
-            result.append(try await translator.translate(text))
+    /// Motor az önce hata verdi, yeniden sorma süresi gelmedi (`State.engineRetryAt`).
+    private struct EngineResting: Error, CustomStringConvertible { var description: String { "motor beklemede" } }
+
+    /// Hazır olmayan parçaları motora çevirtir; gelen her parça `store`'a verilir, ilk hata döner. Tek tek çeviren motorda
+    /// `AITranslationCore.partFailureLimit` hatadan sonra kalanlar denenmez.
+    private func translateMissing(_ texts: [String], store: (Int, String) -> Void) async throws -> Error? {
+        if translator.translatesTogether {
+            let (parts, error) = try await translator.translateParts(texts)
+            for (index, part) in parts.enumerated() where index < texts.count { if let part { store(index, part) } }
+            return error
         }
-        return result
+        var firstError: Error?
+        var failures = 0
+        for (index, text) in texts.enumerated() where failures < AITranslationCore.partFailureLimit {
+            try Task.checkCancellation()
+            do {
+                store(index, try await translator.translate(text))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failures += 1
+                firstError = firstError ?? error
+            }
+        }
+        return firstError
     }
 
     /// Telefon kapanınca yalnız onun bekleyen isteğini ve görünür bloklarını kaldırır.

@@ -10,7 +10,10 @@ import kotlin.math.abs
  * yerinde durdukça bölge değişmez: altyazı her değiştiğinde görev kutusu yeniden gönderilmez, yanıp sönmez. Windows
  * (MissionLine.cs) ve Mac/iPhone (MissionLine.swift) aynı kuralları uygular.
  */
-class MissionLine {
+class MissionLine(
+    /** Oyunun dili İngilizce mi ([OcrNoise.isCrumb]). */
+    private val english: Boolean = true,
+) {
     companion object {
         const val AREA_ID = "auto-mission"
         /** Satır bu kadar ekranda kalınca görev sayılır. */
@@ -37,7 +40,8 @@ class MissionLine {
          * ([OcrNoise.isCrumb]) görev sayılıp kendi yerinde çevrilmez. Kullanıcı bildirimi (GitHub #882, GTA 6): telefon
          * araması sürerken arama kartının yanında "kulaklı ar." diye küçük bir çeviri kutusu çıkıyordu.
          */
-        fun isCandidate(text: String, box: TextBox) = !ScreenNotices.isNotice(box) && !OcrNoise.isCrumb(text)
+        fun isCandidate(text: String, box: TextBox, english: Boolean = true) =
+            !ScreenNotices.isNotice(box) && !OcrNoise.isCrumb(text, english)
 
         /** Hatırlanan görev bu kadar görülmezse unutulur (on dakika). */
         const val KNOWN_MS = 600_000L
@@ -123,7 +127,7 @@ class MissionLine {
             val text = TextMatch.normalize(line.text)
             if (text.length < 3) continue
             val placed = box.placedIn(area)
-            if (!isCandidate(line.text, placed)) continue
+            if (!isCandidate(line.text, placed, english)) continue
             val track = tracks.firstOrNull { sameObjective(it.text, text) }
             if (track != null) {
                 track.lastSeen = time

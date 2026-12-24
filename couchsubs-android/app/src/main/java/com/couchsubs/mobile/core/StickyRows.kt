@@ -10,7 +10,10 @@ package com.couchsubs.mobile.core
  * sayılır; sabit satır, ekrandan kalkana dek (tek başına kalsa da) okumadan çıkarılır. Satırları birlikte beliren
  * konuşma kutusu etkilenmez (Mac: StickyRows.swift, Windows: StickyRows.cs).
  */
-class StickyRows {
+class StickyRows(
+    /** Oyunun dili İngilizce mi ([OcrNoise.isCrumb]). */
+    private val english: Boolean = true,
+) {
     companion object {
         /** Satır bu kadar ekranda kalmadan sabit sayılmaz. */
         const val STICKY_MS = 6000L
@@ -53,8 +56,8 @@ class StickyRows {
     }
 
     /** [raw]: satırın son okunuşu (ham); kırıntı denetimi için ([OcrNoise.isCrumb]). */
-    private class Row(var text: String, var raw: String, val since: Long) {
-        val crumb get() = OcrNoise.isCrumb(raw)
+    private class Row(var text: String, var raw: String, val since: Long, private val english: Boolean) {
+        val crumb get() = OcrNoise.isCrumb(raw, english)
         var lastSeen = since
         /** Satırın en son büyüdüğü an (yazı yazılır gibi beliren satır). */
         var grown = since
@@ -125,7 +128,7 @@ class StickyRows {
             if (text.length < 3) { matched.add(null); continue }
             val row = rows.firstOrNull { it !in used && TextMatch.isSimilar(text, it.text) }
                 ?: rows.firstOrNull { it !in used && it !in exact && isHudVariant(line.text, it) }
-                ?: Row(text, line.text, time).also { rows.add(it); created.add(matched.size) }
+                ?: Row(text, line.text, time, english).also { rows.add(it); created.add(matched.size) }
             if (text.length >= row.text.length + 3) {
                 // Satır büyüdü (yazı yazılır gibi): yaşı yeniden başlar; okuma sapmaları (kısalıp uzama) saymaz.
                 row.text = text

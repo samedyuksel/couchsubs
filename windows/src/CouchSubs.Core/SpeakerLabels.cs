@@ -30,7 +30,9 @@ namespace CouchSubs.Core;
 /// tireyle biten okunuş ad değildir; aynı sözcüğün OCR varyantları ("Master", "Mast", "Mastek"; "Beach", "Leacher") ayrı
 /// ilk sözcük sayılmaz; iki noktayla öğrenilen ad en az iki ayrı cümlede okunmuş olmalı.
 /// </summary>
-public sealed class SpeakerLabels
+/// <param name="english">Oyunun dili İngilizce mi: değilse İngilizce sözcük listesiyle ayrılan kurallar (iki noktasız ad
+/// öğrenme, küçük harfli etiketi atma) uygulanmaz; Almancada her isim büyük harfle başlar ("Das Haus ist leer.").</param>
+public sealed class SpeakerLabels(bool english = true)
 {
     public const double MinSimilarity = 0.6;
     internal const int Capacity = 64;
@@ -77,7 +79,7 @@ public sealed class SpeakerLabels
         var end = Array.FindIndex(tokens, 0, Math.Min(3, tokens.Length), t => t.EndsWith(':') || t.EndsWith('：'));
         if (end < 0)
         {
-            if (BareLabel(tokens) is not { } labelled) return (line, null);
+            if (!english || BareLabel(tokens) is not { } labelled) return (line, null);
             return (labelled.Text, new Fix(labelled.Name, labelled.Name));
         }
         if (end + 1 >= tokens.Length) return (line, null);
@@ -108,7 +110,7 @@ public sealed class SpeakerLabels
         if (letters.Length < 3) return (line, null);
         if (Nearest(label, cut: true, minCount: 1) is { } name) return ($"{name}: {body}", new Fix(label, name));
         var marked = label.Any(c => !char.IsLetter(c) && !"'’- ".Contains(c));
-        var lowerStart = char.IsLower(label[0]) && !OcrNoise.CommonWords.Contains(label.ToLowerInvariant());
+        var lowerStart = english && char.IsLower(label[0]) && !OcrNoise.CommonWords.Contains(label.ToLowerInvariant());
         // Atma yalnız tek parçalı etikette: çok parçalı olan ("you know what:", "Wait, listen:") cümlenin kendisi olabilir.
         if (end != 0 || (!marked && !lowerStart)) return (line, null);
         return (body, new Fix(label, null));

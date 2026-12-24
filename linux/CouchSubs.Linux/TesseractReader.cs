@@ -146,8 +146,8 @@ public sealed class TesseractReader : ITextReader, IDisposable
     }
 
     /// <summary>Daha sözcüğe benzeyen okuma; eşitlikte beyaz yazı (zeminden etkilenmediği için daha güvenilir).</summary>
-    private static Reading Better(Reading whiteText, Reading raw) =>
-        OcrNoise.Score(raw.Text) > OcrNoise.Score(whiteText.Text) ? raw : whiteText;
+    private Reading Better(Reading whiteText, Reading raw) =>
+        OcrNoise.Score(raw.Text, tessLanguage == "eng") > OcrNoise.Score(whiteText.Text, tessLanguage == "eng") ? raw : whiteText;
 
     /// <summary>
     /// Tek kanallı görüntü. Tesseract açık zeminde koyu yazıyı en iyi okur; oyun altyazısı ise koyu sahnede açık

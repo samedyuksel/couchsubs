@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
@@ -337,7 +338,15 @@ class RegionWatcher(
     private val prefetchTranslator: TextTranslator = translator,
     /** Oyun telefonunun düzleştirilmiş ekranını okuyan ([GamePhoneReader]); verilmezse telefon okunmaz. */
     private val readPhone: ((GamePhoneReader.Flat) -> Reading)? = null,
+    /**
+     * Oyunun dili ("en", "fr", "ja"…); İngilizce değilse harf onarımı, okunurluk ve kısa sözcük süzgeci uygulanmaz. Dil
+     * değişince izleyici yeniden kurulur. Mac/iPhone ve Windows aynı.
+     */
+    sourceLanguage: String = "en",
 ) {
+    /** Oyunun dili İngilizce mi (kurucudaki sourceLanguage). */
+    private val english = sourceLanguage == "en"
+
     /** Tur aralığının çarpanı ([ReadPressure.slowdown]): altyazı okuması yavaşken ek alanlar seyrek okunur. */
     @Volatile var slowdown: () -> Int = { 1 }
 
@@ -517,10 +526,26 @@ class RegionWatcher(
          * [styled]: otomatik alan ya da oyunun hazır alanı ([GameAreaPresets]): saat ve sayaç ("12:00 pm") çevrilmez.
          * Önceden hazır alanın çevirisi tek siyah kutuda görev resminin de üstünü örtüyordu (#856).
          */
+        /**
+         * Motorun çeviremediği parçalar kartta eksikken yeniden sorma aralığı: ilk hatadan sonra bu kadar, her ardışık
+         * hatada iki katı, en çok [PARTIAL_RETRY_MAX_MS]. Hazır parçası olmayan kart eskisi gibi her turda yeniden denenir.
+         * Mac/iPhone ve Windows aynı.
+         */
+        internal const val PARTIAL_RETRY_MS = 5_000L
+        internal const val PARTIAL_RETRY_MAX_MS = 60_000L
+
+        internal fun partialRetry(failures: Int): Long = minOf(PARTIAL_RETRY_MAX_MS, PARTIAL_RETRY_MS shl (failures - 1).coerceIn(0, 8))
+
+        /** Kartta gösterilecek hazır Türkçe parça var mı (aslıyla aynı kalan ad ve sayı hazır parça sayılmaz). */
+        internal fun hasReady(result: List<String?>, paragraphs: List<String>): Boolean = result.zip(paragraphs).any { (text, source) ->
+            !text.isNullOrBlank() && !TurkishText.isUnchanged(IconText.plain(source), IconText.plain(text))
+        }
+
+        /** Son parametre english: oyunun dili İngilizce mi ([OcrNoise.clean]). */
         fun candidate(
             reading: Reading, region: CropRegion, frame: GrayFrame? = null, keepPrompts: Boolean = false, auto: Boolean = false,
             styled: Boolean = false, color: ((Int, Int) -> Int)? = null, menu: Boolean = false, kind: ScreenTextKind? = null,
-            tally: ReadTally? = null,
+            tally: ReadTally? = null, english: Boolean = true,
         ): Candidate {
             // Süzgeçlerin attığı satırlar sayılır (#1774 tanısı); çağıran okumadan önceki süzgeçleri (telefon, altyazı, tuş
             // çubuğu, ambalaj, eğik satır) kendisi sayıp verebilir. Davranış değişmez.
@@ -541,7 +566,7 @@ class RegionWatcher(
             // Otomatik alanda etiketin sonuna tuş simgesinden okunan tek harf ("RADIO CONTROLS f") çeviriye girmez (#1362).
             // #1897: otomatik alanda tuşlu etiketler menü dışında da tutulur (Mac ve Windows ile aynı); önceden yalnız menüde
             // tutuluyordu, sağ alttaki "THROW (R2)" ipucu çevrilmeden atılıyordu.
-            val unprompted = (if (keepPrompts || auto) marked else marked.withoutButtonPrompts()).withoutOcrNoise().lines
+            val unprompted = (if (keepPrompts || auto) marked else marked.withoutButtonPrompts()).withoutOcrNoise(english = english).lines
             tally.dropped("çöp", marked.lines, unprompted)
             val all = unprompted
                 // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
@@ -1716,6 +1741,11 @@ class RegionWatcher(
         var renderedBlocks: List<Pair<Int, ScreenTranslation.Item>>? = null
         /** Gönderilen blokların özgün görünüşü; seçim gezince yalnız renkler yeniden gönderilir. */
         var renderedStyles: List<TextStyleSampler.Style?>? = null
+        /** Gösterilen çeviride motorun çeviremediği parça var: yazının parçaları ([Candidate.paragraphs]) ve gelen çeviriler. */
+        var partial: Pair<List<String>, List<String?>>? = null
+        /** Eksik parçalar için motora yeniden ne zaman sorulacak ve art arda kaç kez alınamadı ([PARTIAL_RETRY_MS]). */
+        var engineRetryAt: Long? = null
+        var engineFailures = 0
     }
 
     /** Alanın kaldırma geçmişi; alanın durumu silinse de (otomatik alan listeden çıkıp dönünce) kalır. */
@@ -1905,7 +1935,7 @@ class RegionWatcher(
                 }
             }
             phonePlace = capture.region
-            (phoneSession ?: PhoneRegionSession(read, translator, sender, { phonePanel() }, phoneMemory)
+            (phoneSession ?: PhoneRegionSession(read, translator, sender, { phonePanel() }, phoneMemory, english)
                 .also {
                     it.onLog = { line -> onLog?.invoke(line) }
                     it.trace = phoneTrace
@@ -2365,7 +2395,7 @@ class RegionWatcher(
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Mac ve Windows aynı.
         var candidate = candidate(text, area.region, crop.frame, keepPrompts = area.menu, auto = area.auto, styled = true,
-            color = crop.color, menu = area.menu, kind = ScreenTextKind.of(area), tally = tally)
+            color = crop.color, menu = area.menu, kind = ScreenTextKind.of(area), tally = tally, english = english)
         if (candidate.unsure != state.unsureLogged) {
             state.unsureLogged = candidate.unsure
             if (candidate.unsure.isNotEmpty()) {
@@ -2644,7 +2674,7 @@ class RegionWatcher(
      */
     private fun prefetch(candidate: Candidate, state: State, started: Int) {
         if (!prefetchesTranslations || candidate.key.isEmpty() || candidate.key == state.shown || shouldHold(candidate, state)) return
-        val task = translation(candidate, started, speculative = true) ?: return
+        val task = translation(candidate, started, state, speculative = true) ?: return
         if (prefetchWork === INLINE) {
             // Turun iş parçacığında: süre sınırıyla beklenir; hata ya da süre aşımı doğrulanınca yeniden denenir.
             try { await(task) } catch (error: Exception) {}
@@ -2705,7 +2735,12 @@ class RegionWatcher(
         // çıkar ([MissionLine.HOLD_MS]). Mac/iPhone ve Windows aynı.
         if (area.id == MissionLine.AREA_ID && state.shown.isNotEmpty() && (candidate.key.isEmpty() ||
                 ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, false))) return
-        if (state.shown == candidate.key) {
+        // Eksik parçalı kart: süresi gelince ([State.engineRetryAt]) motora yeniden sorulur; o zamana dek aday korunur, görüntü
+        // değişmese de sonraki tur yeniden bakar.
+        val incomplete = state.shown == candidate.key && state.partial?.first == candidate.paragraphs
+        val retries = incomplete && clock() >= (state.engineRetryAt ?: 0L)
+        if (incomplete && !retries) state.candidate = candidate
+        if (state.shown == candidate.key && !retries) {
             val text = state.renderedText
             if (state.renderedKey != candidate.key || text.isNullOrEmpty()) return
             if (state.renderedBox == candidate.box && state.renderedLineHeight == candidate.lineHeight &&
@@ -2792,11 +2827,17 @@ class RegionWatcher(
             state.renderedLineHeight = null
             return
         }
-        val translated = try {
+        // Motor bu alanda az önce hata verdiyse hazır parçası olan kart onu beklemeden çizilir ([State.engineRetryAt]).
+        val resting = clock() < (state.engineRetryAt ?: 0L)
+        var fresh = false
+        val translation = try {
             // Önceden istenmiş ya da daha önce gösterilmiş yazı: çevirmene yeniden gidilmez. Önceden istenen çeviri
             // henüz başlamadıysa burada çalışır (run), sürüyorsa beklenir (get).
-            val task = translation(candidate, started) ?: return
-            await(task)
+            val task = translation(candidate, started, state) ?: return
+            await(task).also {
+                fresh = !task.used
+                task.used = true
+            }
         } catch (error: Exception) {
             // Çevrilemedi: önceki yazı kutuda kalır, aynı yazı sonraki turda yeniden denenir.
             if (started == session) {
@@ -2811,13 +2852,37 @@ class RegionWatcher(
             return
         }
         if (started != session || state.shown != candidate.key) return
+        val translated = translation.result
+        if (translation.failure != null) {
+            // Eksik çeviri saklanmaz; hazır parçalar çizilir, kalanlar artan aralıkla yeniden istenir.
+            val before = state.partial
+            state.partial = candidate.paragraphs to translated
+            state.candidate = candidate
+            if (!resting) {
+                state.engineFailures++
+                val retry = partialRetry(state.engineFailures)
+                state.engineRetryAt = clock() + retry
+                onLog?.invoke("ek alan ${area.name}: ${translated.count { it == null }} parça çevrilemedi (${translation.failure}), " +
+                    "hazır parçalar gösteriliyor; ${retry / 1000} sn sonra yeniden denenecek")
+            }
+            // Yeniden deneme yeni parça getirmedi: ekrandaki kart aynıdır, yeniden gönderilmez.
+            if (retries && before == state.partial) return
+        } else {
+            state.partial = null
+            // Motor çevirdi: bekleme kalkar. Bütünüyle hazır kart motorun düzeldiğini göstermez.
+            if (fresh && translation.asked) {
+                state.engineRetryAt = null
+                state.engineFailures = 0
+            }
+        }
         state.remembered = candidate.text
         val prepared = candidate.paragraphs.map { IconText.protect(it) }
         val slots = mutableListOf<IconSlot>()
         val text = mutableListOf<String>()
         for ((i, source) in candidate.paragraphs.withIndex()) {
-            val translation = translated[i].trim()
-            text.add(if (translation.isEmpty()) IconText.indexed(source, slots.size) else IconText.restore(translation, prepared[i].names, slots.size))
+            // Çevrilemeyen parça (null) aslıyla kalır: kutusu çizilmez, oyunun yazısı görünür.
+            val part = translated.getOrNull(i)?.trim().orEmpty()
+            text.add(if (part.isEmpty()) IconText.indexed(source, slots.size) else IconText.restore(part, prepared[i].names, slots.size))
             candidate.icons?.getOrNull(i)?.let { slots.addAll(it) }
         }
         // Çevirisi aslıyla aynı (ad, sayı, zaten hedef dilde): kutu gösterilmez.
@@ -2865,9 +2930,11 @@ class RegionWatcher(
 
     /**
      * Çeviriyi en çok [translationTimeoutMs] bekler. Başlamamış iş [deadlineWork]'te başlatılır (başka yerde sürüyorsa
-     * `run` bir şey yapmaz). Süre dolunca iş iptal edilir (saklananlardan çıkar) ve [TimeoutException] atılır.
+     * `run` bir şey yapmaz). Süre dolunca iş iptal edilir (saklananlardan çıkar) ve [TimeoutException] atılır. Motor hata
+     * verir ya da süre dolarsa ve kartın hazır parçası varsa ([hasReady]) o parçalar döner ([Translation.failure]); önceden
+     * tek çevrilemeyen parça yüzünden paketten ve sözlükten gelenler de atılıyor, kart hiç çizilmiyordu.
      */
-    private fun await(task: Pending): List<String> {
+    private fun await(task: Pending): Translation {
         if (!task.isDone) {
             try {
                 deadlineWork.execute(task)
@@ -2880,17 +2947,44 @@ class RegionWatcher(
         } catch (error: TimeoutException) {
             task.cancel(true)
             task.forget()
-            throw TimeoutException("çeviri ${translationTimeoutMs / 1000.0} sn'de bitmedi")
+            val timeout = TimeoutException("çeviri ${translationTimeoutMs / 1000.0} sn'de bitmedi")
+            task.progress.ready(timeout) ?: throw timeout
         } catch (error: Exception) {
             // [Pending.done] işin kendi iş parçacığında, bekleyen uyandıktan sonra çalışır: sonraki tur başarısız işi
             // saklananlarda bulmasın, yeniden denesin.
             task.forget()
-            throw error
+            val cause = (error as? ExecutionException)?.cause
+            if (cause == null || cause is CancellationException || cause is InterruptedException) throw error
+            task.progress.ready(cause) ?: throw error
         }
     }
 
+    /**
+     * Paragrafların çevirisi (çevrilemeyen parça null) ve motora sorulup sorulmadığı ([asked]). [failure]: motor kalan
+     * parçaları çeviremedi, hazır olanlar gösterilir ([State.partial]); nedeni.
+     */
+    private class Translation(val result: List<String?>, val asked: Boolean, val failure: String? = null)
+
+    /** Çevirinin o ana kadarki hâli: motor hata verince ya da süre dolunca hazır parçalar buradan alınır ([await]). */
+    private class Progress(private val paragraphs: List<String>) {
+        @Volatile private var current: List<String?> = emptyList()
+
+        fun note(result: List<String?>) {
+            current = result.toList()
+        }
+
+        fun ready(error: Throwable): Translation? =
+            current.takeIf { hasReady(it, paragraphs) }?.let { Translation(it, asked = true, failure = error.message ?: error.javaClass.simpleName) }
+    }
+
+    /** Motor az önce hata verdi, yeniden sorma süresi gelmedi ([State.engineRetryAt]). */
+    private class EngineResting : Exception("motor beklemede")
+
     /** Parçaların çevirisinin işi; başarısız biterse [failed] çağrılır (saklananlardan çıkarılsın, sonra yeniden denensin). */
-    private class Pending(work: Callable<List<String>>, private val failed: (Pending) -> Unit) : FutureTask<List<String>>(work) {
+    private class Pending(val progress: Progress, work: Callable<Translation>, private val failed: (Pending) -> Unit) : FutureTask<Translation>(work) {
+        /** Sonucu bir kez gösterildi; sonraki kullanımı motorun şimdi çalıştığını göstermez. */
+        @Volatile var used = false
+
         override fun done() {
             if (isCancelled || runCatching { get() }.isFailure) failed(this)
         }
@@ -2906,9 +3000,10 @@ class RegionWatcher(
     private val translations = HashMap<List<String>, Pending>()
 
     /**
-     * Aynı paragraflar aynı işi paylaşır. Doğrulanmamış okumalar için en çok bir iş başlatılır.
+     * Aynı paragraflar aynı işi paylaşır. Doğrulanmamış okumalar için en çok bir iş başlatılır. Önceki denemede gelen
+     * parçalar ([State.partial]) yeniden istenmez; motor beklemedeyse ([State.engineRetryAt]) hazır parçası olan karta sorulmaz.
      */
-    private fun translation(candidate: Candidate, started: Int, speculative: Boolean = false): Pending? = synchronized(translations) {
+    private fun translation(candidate: Candidate, started: Int, state: State, speculative: Boolean = false): Pending? = synchronized(translations) {
         if (started != session) return null
         val key = candidate.paragraphs
         translations[key]?.let { return if (speculative) null else it }
@@ -2916,11 +3011,17 @@ class RegionWatcher(
         if (translations.size >= TRANSLATION_LIMIT) translations.values.removeAll { it.isDone }
         // Aynı çevirmen örneğinin bağlamına iki iş parçacığı birden yazmasın.
         val engine = if (speculative) prefetchTranslator else translator
-        val task = Pending(Callable {
-            // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
-            // edilmedi" çıkıyordu, #1576). Mac/iPhone ve Windows aynı.
-            val repaired = key.map(OcrLetters::repairCaps)
-            synchronized(engine) { if (candidate.auto) translateAuto(repaired, engine, started) else translateNow(repaired, engine, started) }
+        val known = state.partial?.takeIf { it.first == key }?.second
+        val resting = clock() < (state.engineRetryAt ?: 0L)
+        // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
+        // edilmedi" çıkıyordu, #1576). Mac/iPhone ve Windows aynı.
+        val repaired = if (english) key.map(OcrLetters::repairCaps) else key
+        val progress = Progress(repaired)
+        val task = Pending(progress, Callable {
+            synchronized(engine) {
+                if (candidate.auto) translateAuto(repaired, engine, started, resting, progress)
+                else translateNow(repaired, engine, started, known, resting, progress)
+            }
         }) { failed ->
             synchronized(translations) { if (translations[key] === failed) translations.remove(key) }
         }
@@ -2928,28 +3029,44 @@ class RegionWatcher(
         task
     }
 
-    private fun translateNow(paragraphs: List<String>, engine: TextTranslator, started: Int): List<String> {
+    /** Parçalar önce sözlükte ve pakette aranır, kalanlar motora gider; çevrilemeyen parça [progress]'te null kalır. */
+    private fun translateNow(
+        paragraphs: List<String>, engine: TextTranslator, started: Int, known: List<String?>?, resting: Boolean, progress: Progress,
+    ): Translation {
+        if (started != session) throw CancellationException()
         // Simgeler paket aramasında yok sayılır, çeviride uydurma adlarla korunur (IconText).
         val prepared = paragraphs.map { IconText.protect(it) }
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
         // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
-        return paragraphs.mapIndexed { i, paragraph ->
-            if (started != session) throw CancellationException()
+        val result = paragraphs.mapIndexed { i, paragraph ->
             // Yalnız özel adlardan oluşan yazı ("JASON & LUCIA") çevrilmez (#859).
             if (ScreenTranslation.keepsNames(paragraph)) paragraph
             // Tuş çubuğu (#1606) paketten önce sözlükten: paket aynı sözcüğü diyalogdan çevirmiş olabilir ("SCRUB" → "Ezik...").
             else (if (translatesUiCommands) UiCommands.translateCommand(paragraph) else null)
                 ?: packLookup?.invoke(IconText.plain(paragraph))?.text
                 ?: if (skipsTurkish && TurkishText.looksTurkish(paragraph)) paragraph
-                else if (StrayWord.isStray(paragraph)) paragraph
+                else if (english && StrayWord.isStray(paragraph)) paragraph
                 // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
                 else if (implausible(IconText.plain(paragraph))) paragraph
-                else engine.translate(prepared[i].text)
+                // Önceki denemede motordan gelmiş parça yeniden istenmez.
+                else known?.takeIf { it.size == paragraphs.size }?.get(i)
+        }.toMutableList()
+        val missing = result.indices.filter { result[it] == null }
+        progress.note(result)
+        if (missing.isNotEmpty()) {
+            if (resting && hasReady(result, paragraphs)) throw EngineResting()
+            TranslationParts.oneByOne(engine, missing.map { prepared[it].text }) { index, text ->
+                if (started != session) throw CancellationException()
+                result[missing[index]] = text
+                progress.note(result)
+            }?.let { throw it }
         }
+        return Translation(result, asked = missing.isNotEmpty())
     }
 
     /** Parça yazı tanımada bozulmuş mu ([ReadPlausibility]); öyleyse günlüğe seyreltilmiş tek satır yazılır. */
     private fun implausible(text: String): Boolean {
+        if (!english) return false
         val reason = ReadPlausibility.reason(text) ?: return false
         implausibleLog.line(text, reason)?.let { onLog?.invoke("ek alan: $it") }
         return true
@@ -2968,9 +3085,11 @@ class RegionWatcher(
      * Otomatik ekran yazısının çevirisi (yoğun menüler: kontrol şeması, duraklatma menüsü). " / " ile ayrılan etiket
      * parça parça çevrilir; sayaçlar ve tuş adları dokunulmaz kalır. Her parça önce arayüz sözlüğü ([UiCommands]),
      * oturum terimleri ve oyun paketinde aranır; kalanların hepsi TEK toplu istekle ([TextTranslator.translateAll])
-     * çevrilir.
+     * çevrilir. Çevrilemeyen parçanın paragrafı [progress]'te null kalır.
      */
-    private fun translateAuto(paragraphs: List<String>, engine: TextTranslator, started: Int): List<String> {
+    private fun translateAuto(
+        paragraphs: List<String>, engine: TextTranslator, started: Int, resting: Boolean, progress: Progress,
+    ): Translation {
         val prepared = paragraphs.map { IconText.protect(it) }
         class Piece(val text: String, val names: List<String>, var result: String? = null)
         // Baştaki konuşan adı ("Staff Member: 'Sup?") ve özel ad ("JASON & LUCIA MAP", sekmeler tek parça okununca)
@@ -3004,35 +3123,46 @@ class RegionWatcher(
                     ?: synchronized(sessionTerms) { sessionTerms[piece.text] }
                     ?: packLookup?.invoke(plain)?.text
                     // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
-                    ?: if (StrayWord.isStray(plain)) piece.text
+                    ?: if (english && StrayWord.isStray(plain)) piece.text
                     // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (#1293).
                     else if (implausible(plain)) piece.text
                     else null
             }
             if (piece.result == null) missing.add(piece)
         }
+        // Paragrafların o ana kadarki çevirisi; bir parçası eksik paragraf null.
+        fun labels(): List<String?> {
+            // Paket ya da motor görev başlığını olduğu gibi döndürdü ("Hit Kingpin Bowling"): yalnız fiil çevrilir, ad kalır (#1365).
+            for (piece in pieces.flatten()) {
+                val result = piece.result ?: continue
+                if (!TextMatch.isSimilar(TextMatch.normalize(piece.text), TextMatch.normalize(result), 0.90)) continue
+                val title = UiCommands.missionTitle(piece.text) ?: continue
+                piece.result = title
+                synchronized(sessionTerms) { if (sessionTerms.containsKey(piece.text)) sessionTerms[piece.text] = title }
+            }
+            return pieces.map { parts ->
+                if (parts.any { it.result == null }) null else parts.joinToString(" / ") { (heads[it] ?: "") + it.result!! }
+            }
+        }
+        val ready = labels()
+        progress.note(ready)
         if (missing.isNotEmpty()) {
             if (started != session) throw CancellationException()
+            if (resting && hasReady(ready, paragraphs)) throw EngineResting()
             val unique = missing.map { it.text }.distinct()
-            val translated = if (unique.size == 1) listOf(engine.translate(unique[0])) else engine.translateAll(unique)
-            val found = unique.zip(translated).toMap()
-            synchronized(sessionTerms) {
-                for ((source, target) in found) {
-                    sessionTerms[source] = target
+            val arrived = { index: Int, target: String ->
+                synchronized(sessionTerms) {
+                    sessionTerms[unique[index]] = target
                     if (sessionTerms.size > SESSION_TERMS) sessionTerms.remove(sessionTerms.keys.first())
                 }
+                missing.forEach { if (it.text == unique[index]) it.result = target }
+                progress.note(labels())
             }
-            missing.forEach { it.result = found[it.text] ?: it.text }
+            val error = if (unique.size == 1) TranslationParts.oneByOne(engine, unique, arrived) else engine.translateParts(unique, arrived)
+            if (error != null) throw error
+            missing.forEach { if (it.result == null) it.result = it.text }
         }
-        // Paket ya da motor görev başlığını olduğu gibi döndürdü ("Hit Kingpin Bowling"): yalnız fiil çevrilir, ad kalır (#1365).
-        for (piece in pieces.flatten()) {
-            val result = piece.result ?: continue
-            if (!TextMatch.isSimilar(TextMatch.normalize(piece.text), TextMatch.normalize(result), 0.90)) continue
-            val title = UiCommands.missionTitle(piece.text) ?: continue
-            piece.result = title
-            synchronized(sessionTerms) { if (sessionTerms.containsKey(piece.text)) sessionTerms[piece.text] = title }
-        }
-        return pieces.map { parts -> parts.joinToString(" / ") { (heads[it] ?: "") + it.result!! } }
+        return Translation(labels(), asked = missing.isNotEmpty())
     }
 
     /** Çeviri durdu: süren tur bırakılır, TV'deki ek alan kutuları kalkar. */

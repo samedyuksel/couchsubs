@@ -104,6 +104,65 @@ class RateLimitTest {
     }
 
     /**
+     * Tek zaman aşımı bir dakika boyunca bütün satırları ücretsiz motora düşürmez: 15 sn, art arda sürerse 30 ve en çok
+     * 60 sn beklenir; hizmet çevirince sıfırlanır. Geçersiz anahtarın ve yerel modelin beklemesi değişmedi (bir dakika).
+     * Mac/iPhone: testTemporaryErrorPausesGrowAndReset, Windows: TemporaryErrorPausesGrowAndReset.
+     */
+    @Test
+    fun temporaryErrorPausesGrowAndReset() {
+        val clock = Clock(0)
+        var count = 0
+        var reply: () -> Pair<Int, String> = { ok }
+        val http = object : Http {
+            override fun send(method: String, url: String, headers: Map<String, String>, body: String?, timeoutMs: Int): Pair<Int, String> {
+                count++
+                return reply()
+            }
+        }
+        fun make(provider: AiProvider) =
+            AiTranslator(provider, "key", model, { "yerel: $it" }, http, clock = clock::read, budget = RequestBudget(1000, clock::read))
+        fun expect(translator: AiTranslator, vararg steps: Pair<Int, Boolean>) {
+            for ((second, asks) in steps) {
+                clock.now = second * 1000L
+                val before = count
+                translator.translate("Line at $second.")
+                assertEquals("$second. saniye", asks, count > before)
+            }
+        }
+
+        reply = { throw java.net.SocketTimeoutException("timeout") }
+        val cloud = make(AiProvider.GEMINI)
+        expect(cloud, 1 to true, 15 to false, 16 to true, 45 to false, 46 to true, 105 to false, 106 to true, 165 to false)
+        assertEquals(OnlineKeyState.BUSY, cloud.lastError)
+        reply = { ok }
+        expect(cloud, 166 to true)
+        assertNull(cloud.lastError)
+        reply = { 503 to "{}" }
+        expect(cloud, 167 to true, 181 to false, 182 to true, 211 to false, 212 to true)
+
+        reply = { 401 to "{}" }
+        expect(make(AiProvider.OPENAI), 300 to true, 315 to false, 359 to false, 360 to true, 419 to false, 420 to true)
+
+        reply = { 503 to "{}" }
+        expect(make(AiProvider.LOCAL), 500 to true, 515 to false, 559 to false, 560 to true)
+    }
+
+    /**
+     * Hizmet yanıt vermezken yerel çeviri tek parçada hata verirse öbür parçalar gelir, hata ayrıca döner; translateAll
+     * eskisi gibi hata fırlatır. Mac/iPhone: testPartsSurviveAFailedFallback, Windows: PartsSurviveAFailedFallback.
+     */
+    @Test
+    fun partsSurviveAFailedFallback() {
+        val translator = AiTranslator(AiProvider.GEMINI, "key", model,
+            { if (it == "Two") throw IllegalStateException("yerel") else "yerel: $it" }, ScriptedHttp(503 to "{}"), budget = RequestBudget(1000))
+        val parts = arrayOfNulls<String>(3)
+        val error = translator.translateParts(listOf("One", "Two", "Three")) { index, text -> parts[index] = text }
+        assertEquals(listOf("yerel: One", null, "yerel: Three"), parts.toList())
+        assertTrue(error is IllegalStateException)
+        assertTrue(runCatching { translator.translateAll(listOf("One", "Two", "Three")) }.exceptionOrNull() is IllegalStateException)
+    }
+
+    /**
      * Model cümleyi çevirmeden geri verirse cümle yerel çeviriyle yeniden denenir ve yanıt önbelleğe yazılmaz (#245:
      * qwen2.5:3b "You think I'm on the run?" cümlesini olduğu gibi döndürdü, hat onu Türkçe sanıp göstermedi). Yerel
      * çeviri de aynı kalırsa (ad) modelin yanıtı kalır ve önbelleğe yazılır.

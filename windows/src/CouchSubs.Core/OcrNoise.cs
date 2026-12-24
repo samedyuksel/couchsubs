@@ -18,11 +18,14 @@ public static partial class OcrNoise
 
     public static string Clean(string line) => Clean(line, false);
 
-    internal static string Clean(string line, bool keepIdentifiers)
+    /// <param name="english">Oyunun dili İngilizce mi. Değilse İngilizceye özgü okuma kuralları ("l" → "I", "'Il" → "I'll",
+    /// baştaki sayının ve işaretin atılması, harf-rakam karışık parçanın çöp sayılması) uygulanmaz: Fransızca "2ème", Almanca
+    /// "3 Tage", Japonca "残り3分だ" gerçek yazıdır. Yalnız simge karışmış çöp ("ou$3e") atılır. Mac/iPhone ve Android aynı.</param>
+    internal static string Clean(string line, bool keepIdentifiers, bool english = true)
     {
         // Eşya alma bildirimi (WithoutPickupNotice) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
         // cümleye yapışık kalıyordu (#1713).
-        if (!keepIdentifiers && WithoutPickupNotice(line) is { } spoken) return Clean(spoken, false);
+        if (english && !keepIdentifiers && WithoutPickupNotice(line) is { } spoken) return Clean(spoken, false);
         var kept = new List<string>();
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         for (var index = 0; index < tokens.Length; index++)
@@ -40,7 +43,7 @@ public static partial class OcrNoise
             }
             var (lead, core, trail) = Split(token);
             // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (IsMisreadIll).
-            if (trail.Length == 0 && IsMisreadIll(lead, core) && index + 1 < tokens.Length
+            if (english && trail.Length == 0 && IsMisreadIll(lead, core) && index + 1 < tokens.Length
                 && char.IsLower(tokens[index + 1].FirstOrDefault(char.IsLetter))
                 && (kept.Count == 0 || ":.?!…".Contains(kept[^1][^1])))
             {
@@ -49,7 +52,7 @@ public static partial class OcrNoise
             }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır ("l don't know", "|'ll go"); ardından küçük
             // harfle başlayan sözcük yoksa ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
-            if (MisreadI(core) is { } pronoun)
+            if (english && MisreadI(core) is { } pronoun)
             {
                 var next = index + 1 < tokens.Length ? tokens[index + 1].FirstOrDefault(char.IsLetter) : '\0';
                 var endsQuestionOrExclamation = trail.IndexOfAny(['?', '!']) >= 0;
@@ -60,7 +63,8 @@ public static partial class OcrNoise
             // tanımanın uydurmasıdır ("?! Where", "car. ?!"); sözcükten ayrı düşmüşse sözcüğe yapışır ("going ?!").
             if (core.Length == 0 && IsStrayPunctuation(token))
             {
-                if (kept.Count > 0 && !".?!…,;:".Contains(kept[^1][^1])) kept[^1] += token;
+                // Fransızcada "?", "!", ":" sözcükten ayrı yazılır ("Quoi... ?"): önceki sözcüğe yapışır, atılmaz.
+                if (kept.Count > 0 && (!english || !".?!…,;:".Contains(kept[^1][^1]))) kept[^1] += token;
                 continue;
             }
             // Harfsiz, rakamsız ve yalnız simgeden oluşan parça ("_", "~", "=") yazı tanımanın uydurmasıdır: renkli
@@ -70,7 +74,7 @@ public static partial class OcrNoise
                 if (trail.Length > 0 && kept.Count > 0) kept[^1] += trail;
                 continue;
             }
-            if (CleanCore(core) is { } fixedCore)
+            if (CleanCore(core, english) is { } fixedCore)
                 kept.Add(lead + fixedCore + trail);
             else if (trail.Length > 0 && kept.Count > 0)
                 // Atılan çöpün ardındaki noktalama cümleye aittir ("ou$3e," → virgül kalır).
@@ -78,9 +82,9 @@ public static partial class OcrNoise
         }
         // Altyazının yanındaki göstergenin sayısı satırın başına yapışıyor ("9? We'll lose", "100. Mac and John").
         // Mesafe işareti de öyle ("23m CESARE: Here!"). Tek başına sayı ve ardından büyük harfle başlayan cümle: sayı atılır.
-        if (kept.Count >= 3 && LeadingNumber().IsMatch(kept[0]) && char.IsUpper(kept[1][0])) kept.RemoveAt(0);
+        if (english && kept.Count >= 3 && LeadingNumber().IsMatch(kept[0]) && char.IsUpper(kept[1][0])) kept.RemoveAt(0);
         var cleaned = string.Join(' ', kept);
-        return keepIdentifiers ? cleaned : WithoutLeadingMark(cleaned);
+        return keepIdentifiers ? cleaned : WithoutLeadingMark(cleaned, english);
     }
 
     /// <summary>Satır sonunda yazı tanımanın uydurduğu kapanış imleri (altyazı kutusunun ya da ekran öğesinin kenarı).</summary>
@@ -92,9 +96,11 @@ public static partial class OcrNoise
     /// "Stranger: Fucking pussy! 'Ill" ve "Caden O: Come on, man! Yeah, whoa... t" aynı replik yeniden çevrilip TV'de
     /// kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Mac/iPhone (isTrailingCrumb) ve Android aynı.
     /// </summary>
-    internal static bool IsTrailingCrumb(string token)
+    internal static bool IsTrailingCrumb(string token, bool english = true)
     {
         if (token is "1" or "l") return true;
+        // İngilizce değilse "Il" (Fransızca) ve "e" (İspanyolca) gerçek sözcüktür.
+        if (!english) return false;
         if (token.Length == 1 && GlyphLetters.Contains(token[0])) return true;
         var core = token.TrimStart('\'', '’', '`');
         return core.Length is >= 2 and <= 3 && core.All(c => "Il|1i".Contains(c)) && core.Any(c => c != 'i');
@@ -111,7 +117,7 @@ public static partial class OcrNoise
     /// (OcrNoise.withoutTrailingMark) ve Android (OcrNoise.withoutTrailingMark) aynı kuralı uygular.
     /// </summary>
     /// <param name="others">Okumanın öbür satırları (açılış imi orada olabilir).</param>
-    public static string WithoutTrailingMark(string line, string others = "")
+    public static string WithoutTrailingMark(string line, string others = "", bool english = true)
     {
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
         if (tokens.Count < 2) return line;
@@ -123,7 +129,7 @@ public static partial class OcrNoise
             changed = true;
         }
         // Cümle bittikten sonra tek başına "1", "l", konuşma işaretinin okunuşu ("'Ill", "II") ya da simge harfi ("t").
-        else if (".?!…".Contains(tokens[^2][^1]) && IsTrailingCrumb(tokens[^1]))
+        else if (".?!…".Contains(tokens[^2][^1]) && IsTrailingCrumb(tokens[^1], english))
         {
             tokens.RemoveAt(tokens.Count - 1);
             changed = true;
@@ -222,8 +228,16 @@ public static partial class OcrNoise
     /// işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular (Reading.WithoutLeadingMarks).
     /// Mac/iPhone (OcrNoise.withoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
     /// </summary>
-    public static string WithoutLeadingMark(string line)
+    public static string WithoutLeadingMark(string line, bool english = true)
     {
+        // İngilizce değilse yalnız madde imi ve dik çizgi ("•", "|") atılır: "Il", "e", "y", "M." gibi kısa parçalar gerçek
+        // sözcüktür. Mac/iPhone ve Android aynı.
+        if (!english)
+        {
+            var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var words = parts.SkipWhile(part => part.All(c => Bullets.Contains(c) || c is '|' or '¦')).ToArray();
+            return words.Length == 0 || words.Length == parts.Length ? line : string.Join(' ', words);
+        }
         if (WithoutPickupNotice(line) is { } spoken) return spoken;
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
@@ -610,7 +624,7 @@ public static partial class OcrNoise
     /// Bir okumanın ne kadar sözcük gibi göründüğü: düzgün sözcüklerin harfleri artı, çöp ve karışık büyük-küçük
     /// harfli parçalar ("CESAREiVJütt'h") eksi sayılır. Aynı karenin iki okumasından iyisini seçmek için.
     /// </summary>
-    public static int Score(string text)
+    public static int Score(string text, bool english = true)
     {
         var score = 0;
         foreach (var token in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
@@ -618,8 +632,7 @@ public static partial class OcrNoise
             var core = Split(token).Core;
             var letters = new string(core.Where(char.IsLetter).ToArray());
             if (letters.Length == 0) continue;
-            // Sözcük ortasındaki parantez ("the[lil") de okuma karışıklığıdır.
-            var clean = CleanCore(core) == core && NormalCase(core) && core.IndexOfAny(['[', ']', '(', ')']) < 0 && !Vowelless(letters);
+            var clean = IsWordlike(core, letters, english);
             score += clean ? letters.Length : -2 * letters.Length;
         }
         return score;
@@ -630,15 +643,17 @@ public static partial class OcrNoise
     /// "Gtt"). Altyazılar geçişte birbirinin üstüne solarken yazı tanıma iki satırı karıştırıp ("Gtt solkolfege.")
     /// noktayla biten bir çöp okuyordu; nokta yüzünden ilk karede çevriliyor, TV'de anlamsız bir cümle beliriyordu (Mac ile aynı).
     /// </summary>
-    public static bool LooksGarbled(string text)
+    public static bool LooksGarbled(string text, bool english = true)
     {
+        // Sözcük biçimi ölçüsü İngilizceye göredir; başka dilde hiçbir satır çöp sayılmaz.
+        if (!english) return false;
         int good = 0, bad = 0;
         foreach (var token in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             var core = Split(token).Core;
             var letters = new string(core.Where(char.IsLetter).ToArray());
             if (letters.Length == 0) continue;
-            var clean = CleanCore(core) == core && NormalCase(core) && core.IndexOfAny(['[', ']', '(', ')']) < 0 && !Vowelless(letters);
+            var clean = IsWordlike(core, letters, english: true);
             if (clean) good += letters.Length; else bad += letters.Length;
         }
         return bad * 6 > good + bad;
@@ -651,7 +666,7 @@ public static partial class OcrNoise
     /// (harflerin altıda birinden çoğu bozuk sözcüklerde). Kapanan parantez ("[Laughs] Come here.") etkilenmez. Yalnız
     /// çevirmene gidecek kararlı satırda kullanılır (Mac: OcrNoise.looksBracketGarbled, Android: looksBracketGarbled).
     /// </summary>
-    public static bool LooksBracketGarbled(string text)
+    public static bool LooksBracketGarbled(string text, bool english = true)
     {
         var trimmed = text.Trim();
         int good = 0, bad = 0;
@@ -664,7 +679,7 @@ public static partial class OcrNoise
             var open = token.Length > 1 && (token[0] == '[' || token[0] == '(') && char.IsLetter(token[1]) && char.IsUpper(token[1])
                 && !trimmed.Contains(token[0] == '[' ? ']' : ')');
             if (open) bracketed = true;
-            var clean = !open && CleanCore(core) == core && NormalCase(core) && core.IndexOfAny(['[', ']', '(', ')']) < 0 && !Vowelless(letters);
+            var clean = !open && IsWordlike(core, letters, english);
             if (clean) good += letters.Length; else bad += letters.Length;
         }
         return bracketed && bad * 6 > good + bad;
@@ -682,11 +697,13 @@ public static partial class OcrNoise
     /// gösterip altyazıdan attırmaz, görev satırı da sayılmaz (<see cref="StickyRows"/>, <see cref="MissionLine"/>; GitHub
     /// #854, #882). Mac/iPhone (OcrNoise.isCrumb) ve Android (OcrNoise.isCrumb) aynı kuralı uygular.
     /// </summary>
-    public static bool IsCrumb(string text)
+    public static bool IsCrumb(string text, bool english = true)
     {
         var trimmed = text.Trim();
         if (trimmed.Length == 0) return true;
-        if (LooksGarbled(trimmed)) return true;
+        if (LooksGarbled(trimmed, english)) return true;
+        // Büyük/küçük harfi olmayan yazı (Japonca) oyunun dili İngilizce değilse kırıntı sayılmaz.
+        if (!english && IsUncased(trimmed.FirstOrDefault(char.IsLetter))) return false;
         var words = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Any(char.IsLetter)).ToList();
         if (words.Count > 3) return false;
         var first = trimmed.FirstOrDefault(c => char.IsLetter(c) || char.IsNumber(c));
@@ -703,11 +720,12 @@ public static partial class OcrNoise
     /// gelmeyen iki harf taşıyor ("ijz": "jz") ya da harf-rakam/simge karışık. Yalnız aynı satırın iki okumasından
     /// hangisinin bozuk olduğuna karar verirken kullanılır (<see cref="SubtitleStabilizer"/>); tek başına satır atmaz.
     /// </summary>
-    public static bool IsNonWord(string word)
+    public static bool IsNonWord(string word, bool english = true)
     {
         var core = Split(word).Core;
         var letters = new string(core.Where(char.IsLetter).ToArray());
         if (letters.Length < 2) return false;
+        if (!english) return CleanCore(core, english: false) != core;
         if (CleanCore(core) != core || Vowelless(letters)) return true;
         var lower = letters.ToLowerInvariant();
         for (var i = 0; i + 1 < lower.Length; i++)
@@ -774,13 +792,25 @@ public static partial class OcrNoise
         token.Length > 0 && token.All(c => "?!.,;:".Contains(c)) && !(token.Length >= 2 && token.All(c => c == '.'));
 
     /// <summary>Sözcüğün kendisi; null ise tamamen çöptür.</summary>
-    private static string? CleanCore(string core)
+    /// <summary>
+    /// Parça düzgün bir sözcük mü (<see cref="Score"/>, <see cref="LooksGarbled"/>). Sözcük ortasındaki parantez ("the[lil")
+    /// de okuma karışıklığıdır. İngilizce değilse sözcük biçimine bakılmaz, yalnız simge karışmış parça ceza alır.
+    /// </summary>
+    private static bool IsWordlike(string core, string letters, bool english) => CleanCore(core, english) == core
+        && (!english || (NormalCase(core) && core.IndexOfAny(['[', ']', '(', ')']) < 0 && !Vowelless(letters)));
+
+    /// <summary>Büyük/küçük harfi olmayan harf (kana, kanji).</summary>
+    internal static bool IsUncased(char c) => char.IsLetter(c) && !char.IsUpper(c) && !char.IsLower(c);
+
+    private static string? CleanCore(string core, bool english = true)
     {
         var letters = core.Count(char.IsLetter);
         var digits = core.Count(char.IsNumber);
         var hasSymbol = core.Any(c => Symbols.Contains(c));
         if (letters == 0) return core;  // "24", "$500", "…"
         if (!hasSymbol && digits == 0) return core;
+        // İngilizce değilse harf-rakam karışımı olağandır, yalnız Latin harfli parçaya karışan simge çöptür.
+        if (!english && (!hasSymbol || core.Any(IsUncased))) return core;
         if (!hasSymbol && IsUsualMix(core)) return core;
         // Gerçek sözcüğe yapışmış çöp: baştaki en az 3 harf korunur ("waters2aljd" → "waters").
         var prefix = new string(core.TakeWhile(c => char.IsLetter(c) || c is '\'' or '’' or '-').ToArray());

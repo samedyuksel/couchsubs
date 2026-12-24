@@ -111,13 +111,13 @@ public enum TextMatch {
     /// cümlenin üç çevirisi üst üste duruyordu (GTA V, #26). Sözcük sırasıyla karşılaştırılır (en çok üç sözcükte bir
     /// fark) ya da karakterce çok benzer; uzayan ve baştan/sondan kısalan metin `isSameSubtitle`'a kalır. Daha çok sözcük
     /// okuyan (puanı belirgin yüksek) okuma kötü sayılmaz, yeniden çevrilir (Windows: TextMatch.IsWorseReread).
-    public static func isWorseReread(_ reread: String, of sent: String) -> Bool {
+    public static func isWorseReread(_ reread: String, of sent: String, english: Bool = true) -> Bool {
         let a = normalize(reread), b = normalize(sent)
         let x = cleanWords(a), y = cleanWords(b)
         guard x.count >= 5, !y.isEmpty, !isGrowth(reread, of: sent), !isGrowth(sent, of: reread),
               !addsMeaning(reread, to: sent) else { return false }
         let reads = similarity(x, y) >= 0.65 || isSimilar(a, b, threshold: 0.75)
-        return reads && OcrNoise.score(reread) < OcrNoise.score(sent) + 4
+        return reads && OcrNoise.score(reread, english: english) < OcrNoise.score(sent, english: english) + 4
     }
 
     /// Olumsuzluk sözcükleri; kesme işaretini kaçıran okumalar ("dont", "cant") da sayılır.
@@ -241,14 +241,16 @@ public enum TextMatch {
     /// ekleyen ya da düşüren, gerçek sözcükle uzayan, cümle sonuyla biten kısa ve bozuk sözcüğü onaran okuma
     /// (SubtitleStabilizer düzeltmesi, #854) farklıdır, yeniden çevrilir. Yalnız uzun satırlarda (`jitterLetters`)
     /// geçerlidir (Windows: TextMatch.IsJitterOf, Android: TextMatch.isJitterOf).
-    public static func isJitter(_ reread: String, of shown: String) -> Bool {
+    /// `english` false: kısa sözcük listesi ve sözcük biçimi İngilizceye göre olduğundan eklenen parça çöp sayılmaz
+    /// ("…je ne sais pas" / "…je ne sais pas où"), uzayan satır yeniden çevrilir.
+    public static func isJitter(_ reread: String, of shown: String, english: Bool = true) -> Bool {
         let x = normalize(reread).split(separator: " ").map(String.init)
         let y = normalize(shown).split(separator: " ").map(String.init)
         let a = x.joined(), b = y.joined()
         guard min(a.count, b.count) >= jitterLetters else { return false }
         if addsMeaning(reread, to: shown) || addsMeaning(shown, to: reread) { return false }
         if x.count == y.count {
-            return isSimilar(a, b, threshold: 0.9) && !SubtitleStabilizer.repairsWords(x, y)
+            return isSimilar(a, b, threshold: 0.9) && !SubtitleStabilizer.repairsWords(x, y, english: english)
         }
         // Cümle ortasında kesilen okuma (satırın bir bölümü okunamadı): gösterilen tamamı kalır. Cümle sonuyla biten kısa
         // okuma aynı sözlerle başlayan ayrı bir söz olabilir; ona dokunulmaz.
@@ -256,6 +258,7 @@ public enum TextMatch {
             return !SubtitleStabilizer.endsSentence(reread)
                 && (isLooseGrowth(shown, of: reread) || isSimilar(a, b, threshold: 0.9))
         }
+        guard english else { return false }
         // Uzayan okuma ancak eklenen parçalar çöpse aynı satırdır; gerçek sözcükle uzayan satır yeniden çevrilir.
         let prefix = x.starts(with: y), suffix = x.suffix(y.count).elementsEqual(y)
         if prefix || suffix { return (prefix ? Array(x.dropFirst(y.count)) : Array(x.dropLast(y.count))).allSatisfy(isJunkToken) }

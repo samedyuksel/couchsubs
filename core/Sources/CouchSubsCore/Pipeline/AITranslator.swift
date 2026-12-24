@@ -50,6 +50,10 @@ public final class AITranslator: TextTranslator, OnlineTranslating {
         try await core.translateAll(texts) { [fallback] line in try await fallback.translate(line) }
     }
 
+    public func translateParts(_ texts: [String]) async throws -> (parts: [String?], error: Error?) {
+        try await core.translateParts(texts) { [fallback] line in try await fallback.translate(line) }
+    }
+
     public var translatesTogether: Bool { true }
 
     public func cachedTranslation(_ text: String) -> String? { core.cached(text) }

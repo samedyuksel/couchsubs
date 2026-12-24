@@ -229,6 +229,70 @@ public class AiTranslatorTests
         }
     }
 
+    /// <summary>
+    /// Tek zaman aşımı bir dakika boyunca bütün satırları ücretsiz motora düşürmez: 15 sn, art arda sürerse 30 ve en çok
+    /// 60 sn beklenir; hizmet çevirince sıfırlanır. Geçersiz anahtar bir dakika, yerel model 5 sn bekler (değişmedi).
+    /// Mac/iPhone: testTemporaryErrorPausesGrowAndReset, Android: RateLimitTest.temporaryErrorPausesGrowAndReset.
+    /// </summary>
+    [Fact]
+    public async Task TemporaryErrorPausesGrowAndReset()
+    {
+        var time = DateTimeOffset.UnixEpoch;
+        Func<HttpRequestMessage, string, HttpResponseMessage> reply = Echo;
+        var fake = new FakeAi((request, body) => reply(request, body));
+        AiTranslator Make(AiProvider provider) => new(provider, "key", null, new FakeLocal(), new HttpClient(fake), new TranslationCache(),
+            budget: new RequestBudget(1000)) { Now = () => time };
+        async Task Expect(AiTranslator translator, params (int Second, bool Asks)[] steps)
+        {
+            foreach (var (second, asks) in steps)
+            {
+                time = DateTimeOffset.UnixEpoch.AddSeconds(second);
+                var before = fake.Requests.Count;
+                await translator.TranslateAsync($"Line at {second}.");
+                Assert.True(asks == fake.Requests.Count > before, $"{second}. saniye");
+            }
+        }
+
+        reply = (_, _) => throw new TaskCanceledException("zaman aşımı", new TimeoutException());
+        var cloud = Make(AiProvider.Gemini);
+        await Expect(cloud, (0, true), (14, false), (15, true), (44, false), (45, true), (104, false), (105, true), (164, false));
+        Assert.Equal(OnlineKeyState.Busy, cloud.LastError);
+        reply = Echo;
+        await Expect(cloud, (165, true));
+        Assert.Null(cloud.LastError);
+        reply = (_, _) => Json("{}", HttpStatusCode.ServiceUnavailable);
+        await Expect(cloud, (166, true), (180, false), (181, true), (210, false), (211, true));
+
+        reply = (_, _) => Json("{}", HttpStatusCode.Unauthorized);
+        await Expect(Make(AiProvider.OpenAi), (300, true), (315, false), (359, false), (360, true), (419, false), (420, true));
+
+        reply = (_, _) => Json("{}", HttpStatusCode.ServiceUnavailable);
+        await Expect(Make(AiProvider.Local), (500, true), (504, false), (505, true), (509, false), (510, true));
+    }
+
+    private sealed class HalfLocal : ITextTranslator
+    {
+        public Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default) =>
+            text == "Two" ? Task.FromException<string>(new InvalidOperationException("yerel")) : Task.FromResult("yerel: " + text);
+    }
+
+    /// <summary>
+    /// Hizmet yanıt vermezken yerel çeviri tek parçada hata verirse öbür parçalar gelir, hata ayrıca döner; TranslateAllAsync
+    /// eskisi gibi hata fırlatır. Mac/iPhone: testPartsSurviveAFailedFallback, Android: RateLimitTest.partsSurviveAFailedFallback.
+    /// </summary>
+    [Fact]
+    public async Task PartsSurviveAFailedFallback()
+    {
+        var fake = new FakeAi((_, _) => Json("{}", HttpStatusCode.ServiceUnavailable));
+        var translator = new AiTranslator(AiProvider.Gemini, "key", null, new HalfLocal(), new HttpClient(fake), new TranslationCache(),
+            budget: new RequestBudget(1000));
+        var parts = new string?[3];
+        var error = await translator.TranslatePartsAsync(["One", "Two", "Three"], (i, text) => parts[i] = text);
+        Assert.Equal(["yerel: One", null, "yerel: Three"], parts);
+        Assert.IsType<InvalidOperationException>(error);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => translator.TranslateAllAsync(["One", "Two", "Three"]));
+    }
+
     [Fact]
     public async Task CancelledLocalRequestDoesNotFallbackCacheOrPauseNextTranslation()
     {

@@ -38,13 +38,16 @@ object SceneText {
     const val CENTER_TOLERANCE = 0.12
 
     /** [block] bir sahne yazısı mı. Satır kutuları [area]'ya oranlıdır; [area] okunan alanın karedeki yeridir. */
-    fun isSceneText(block: Reading, area: TextBox, band: SubtitleBand? = null): Boolean = reason(block, area, band) != null
+    fun isSceneText(block: Reading, area: TextBox, band: SubtitleBand? = null, english: Boolean = true): Boolean =
+        reason(block, area, band, english = english) != null
 
     /**
      * Blok sahne yazısıysa atılma nedeni (altyazı günlüğü için), değilse null. [darkInk]: satır kutusu (okunan alanın
      * görüntüsüne oranla) açık zeminde koyu yazı mı ([InkTone.sampler]); verilmezse renge bakılmaz.
+     * [english]: oyunun dili İngilizce mi; değilse İngilizce sözcük listesine bakan rozet kuralı ([badgeWord]) uygulanmaz.
      */
-    fun reason(block: Reading, area: TextBox, band: SubtitleBand? = null, darkInk: ((TextBox) -> Boolean)? = null): String? {
+    fun reason(block: Reading, area: TextBox, band: SubtitleBand? = null, darkInk: ((TextBox) -> Boolean)? = null,
+               english: Boolean = true): String? {
         val first = block.lines.firstOrNull() ?: return null
         if (SpeakerPrefix.split(first.text) != null || block.lines.any { it.box == null }) return null
         val box = block.box?.placedIn(area) ?: return null
@@ -73,7 +76,7 @@ object SceneText {
         }
         if (block.lines.size == 1 && words <= SHORT_WORDS && middle > EDGE_BAND && middle < 1 - EDGE_BAND) {
             // Rozet/ad: sondaki ünlem ya da nokta konuşma izi sayılmaz (#1777); hatırlanır (SceneTextMemory).
-            if (badgeWord(first.text) != null) return BADGE_REASON
+            if (english && badgeWord(first.text) != null) return BADGE_REASON
             if (!looksSpoken(first.text)) return MIDDLE_REASON
         }
         return null
@@ -362,13 +365,13 @@ class SubtitleBand {
     }
 
     /** Seçilen altyazı bloğu kesin altyazıysa yüksekliği hatırlanır. Satır kutuları [area]'ya oranlıdır. */
-    fun record(block: Reading, area: TextBox) {
+    fun record(block: Reading, area: TextBox, english: Boolean = true) {
         val first = block.lines.firstOrNull() ?: return
         val box = block.box?.placedIn(area) ?: return
         if (!SceneText.isCentered(box)) return
         val sure = SpeakerPrefix.split(first.text) != null || SceneText.wordCount(block.text) >= SURE_WORDS ||
             block.lines.any { SceneText.looksSpoken(it.text) }
-        if (!sure || SceneText.isSceneText(block, area)) return
+        if (!sure || SceneText.isSceneText(block, area, english = english)) return
         val line = (box.bottom - box.top) / block.lines.size
         spans.removeAll { abs(it.top - box.top) < line / 2 && abs(it.bottom - box.bottom) < line / 2 }
         spans.add(Span(box.top, box.bottom, line, block.lines.map { it.text }))

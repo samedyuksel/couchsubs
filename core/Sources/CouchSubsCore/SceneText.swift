@@ -38,14 +38,16 @@ public enum SceneText {
     public static let centerTolerance = 0.12
 
     /// `block` bir sahne yazısı mı. Satır kutuları `area`'ya oranlıdır; `area` okunan alanın karedeki yeridir.
-    public static func isSceneText(_ block: Reading, in area: TextBox, band: SubtitleBand = SubtitleBand()) -> Bool {
-        reason(block, in: area, band: band) != nil
+    public static func isSceneText(_ block: Reading, in area: TextBox, band: SubtitleBand = SubtitleBand(),
+                                   english: Bool = true) -> Bool {
+        reason(block, in: area, band: band, english: english) != nil
     }
 
     /// Blok sahne yazısıysa atılma nedeni (altyazı günlüğü için), değilse nil. `darkInk`: satır kutusu (okunan alanın
     /// görüntüsüne oranla) açık zeminde koyu yazı mı (`InkTone.sampler`); verilmezse renge bakılmaz.
+    /// `english`: oyunun dili İngilizce mi; değilse İngilizce sözcük listesine bakan rozet kuralı (`badgeWord`) uygulanmaz.
     public static func reason(_ block: Reading, in area: TextBox, band: SubtitleBand = SubtitleBand(),
-                              darkInk: ((TextBox) -> Bool)? = nil) -> String? {
+                              darkInk: ((TextBox) -> Bool)? = nil, english: Bool = true) -> String? {
         guard let first = block.lines.first, SpeakerPrefix.split(first.text) == nil else { return nil }
         let placed = block.lines.compactMap { $0.box?.placed(in: area) }
         guard placed.count == block.lines.count, let box = block.box?.placed(in: area) else { return nil }
@@ -73,7 +75,7 @@ public enum SceneText {
         }
         if block.lines.count == 1, words <= shortWords, middle > edgeBand, middle < 1 - edgeBand {
             // Rozet/ad: sondaki ünlem ya da nokta konuşma izi sayılmaz (#1777); hatırlanır (`SceneTextMemory`).
-            if badgeWord(first.text) != nil { return badgeReason }
+            if english, badgeWord(first.text) != nil { return badgeReason }
             if !looksSpoken(first.text) { return middleReason }
         }
         return nil
@@ -376,11 +378,11 @@ public struct SubtitleBand: Equatable, Sendable {
     }
 
     /// Seçilen altyazı bloğu kesin altyazıysa yüksekliği hatırlanır. Satır kutuları `area`'ya oranlıdır.
-    public mutating func record(_ block: Reading, in area: TextBox) {
+    public mutating func record(_ block: Reading, in area: TextBox, english: Bool = true) {
         guard let first = block.lines.first, let box = block.box?.placed(in: area), SceneText.isCentered(box) else { return }
         let sure = SpeakerPrefix.split(first.text) != nil || SceneText.wordCount(block.text) >= Self.sureWords
             || block.lines.contains { SceneText.looksSpoken($0.text) }
-        guard sure, !SceneText.isSceneText(block, in: area) else { return }
+        guard sure, !SceneText.isSceneText(block, in: area, english: english) else { return }
         let span = Span(top: box.top, bottom: box.bottom, line: (box.bottom - box.top) / Double(block.lines.count),
                         texts: block.lines.map(\.text))
         if let index = spans.firstIndex(where: { abs($0.top - span.top) < span.line / 2 && abs($0.bottom - span.bottom) < span.line / 2 }) {

@@ -14,11 +14,16 @@ object OcrNoise {
         "^(?:[A-Za-z]{1,4}\\d{1,4}|\\d+(?:st|nd|rd|th|s|k|K|m|km|kg|cm|mm|p|x|fps|hp|HP|XP|xp|v|V|D|d)|[xX]\\d{1,3}|\\d+[.,]\\d+[A-Za-z]{0,3}|\\d{1,2}[:.]\\d{2}(?:am|pm|AM|PM)?)$"
     )
 
-    /** [keepIdentifiers]: oyun telefonundaki kullanıcı adı ve etiketler ("@vice.305", "#NightRide", "2gether") çöp sayılmaz. */
-    fun clean(line: String, keepIdentifiers: Boolean = false): String {
+    /**
+     * [keepIdentifiers]: oyun telefonundaki kullanıcı adı ve etiketler ("@vice.305", "#NightRide", "2gether") çöp sayılmaz.
+     * [english]: oyunun dili İngilizce mi. Değilse İngilizceye özgü okuma kuralları ("l" → "I", "'Il" → "I'll", baştaki
+     * sayının ve işaretin atılması, harf-rakam karışık parçanın çöp sayılması) uygulanmaz: Fransızca "2ème", Almanca
+     * "3 Tage", Japonca "残り3分だ" gerçek yazıdır. Yalnız simge karışmış çöp ("ou$3e") atılır. Mac/iPhone ve Windows aynı.
+     */
+    fun clean(line: String, keepIdentifiers: Boolean = false, english: Boolean = true): String {
         // Eşya alma bildirimi (withoutPickupNotice) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
         // cümleye yapışık kalıyordu (#1713).
-        if (!keepIdentifiers) withoutPickupNotice(line)?.let { return clean(it) }
+        if (english && !keepIdentifiers) withoutPickupNotice(line)?.let { return clean(it) }
         val kept = mutableListOf<String>()
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         for ((index, token) in tokens.withIndex()) {
@@ -34,7 +39,7 @@ object OcrNoise {
             }
             val (lead, core, trail) = split(token)
             // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (isMisreadIll).
-            if (trail.isEmpty() && isMisreadIll(lead, core) && index + 1 < tokens.size &&
+            if (english && trail.isEmpty() && isMisreadIll(lead, core) && index + 1 < tokens.size &&
                 tokens[index + 1].firstOrNull { it.isLetter() }?.isLowerCase() == true &&
                 (kept.isEmpty() || kept.last().last() in ":.?!…")
             ) {
@@ -43,7 +48,7 @@ object OcrNoise {
             }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır; ardından küçük harfle başlayan sözcük yoksa
             // ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
-            val pronoun = misreadI(core)
+            val pronoun = if (english) misreadI(core) else null
             if (pronoun != null) {
                 val next = if (index + 1 < tokens.size) tokens[index + 1].firstOrNull { it.isLetter() } ?: '\u0000' else '\u0000'
                 val endsQuestionOrExclamation = trail.any { it == '?' || it == '!' }
@@ -53,7 +58,8 @@ object OcrNoise {
             // Yalnız "?!", ".", "," gibi işaretlerden oluşan parça: satır başında ya da cümle bittikten sonra yazı tanımanın
             // uydurmasıdır; sözcükten ayrı düşmüşse sözcüğe yapışır ("going ?!").
             if (core.isEmpty() && isStrayPunctuation(token)) {
-                if (kept.isNotEmpty() && kept.last().last() !in ".?!…,;:") kept[kept.size - 1] = kept.last() + token
+                // Fransızcada "?", "!", ":" sözcükten ayrı yazılır ("Quoi... ?"): önceki sözcüğe yapışır, atılmaz.
+                if (kept.isNotEmpty() && (!english || kept.last().last() !in ".?!…,;:")) kept[kept.size - 1] = kept.last() + token
                 continue
             }
             // Harfsiz, rakamsız ve yalnız simgeden oluşan parça ("_", "~", "=") yazı tanımanın uydurmasıdır: renkli
@@ -62,15 +68,15 @@ object OcrNoise {
                 if (trail.isNotEmpty() && kept.isNotEmpty()) kept[kept.size - 1] = kept.last() + trail
                 continue
             }
-            val fixed = cleanCore(core)
+            val fixed = cleanCore(core, english)
             if (fixed != null) kept.add(lead + fixed + trail)
             // Atılan çöpün ardındaki noktalama cümleye aittir ("ou$3e," → virgül kalır).
             else if (trail.isNotEmpty() && kept.isNotEmpty()) kept[kept.size - 1] = kept.last() + trail
         }
         // Altyazının yanındaki göstergenin sayısı satırın başına yapışıyor ("9? We'll lose", "23m CESARE: Here!").
-        if (kept.size >= 3 && leadingNumber.matches(kept[0]) && kept[1][0].isUpperCase()) kept.removeAt(0)
+        if (english && kept.size >= 3 && leadingNumber.matches(kept[0]) && kept[1][0].isUpperCase()) kept.removeAt(0)
         val cleaned = kept.joinToString(" ")
-        return if (keepIdentifiers) cleaned else withoutLeadingMark(cleaned)
+        return if (keepIdentifiers) cleaned else withoutLeadingMark(cleaned, english)
     }
 
     /** Satır sonunda yazı tanımanın uydurduğu kapanış imleri (altyazı kutusunun ya da ekran öğesinin kenarı). */
@@ -81,9 +87,11 @@ object OcrNoise {
      * okunuşu ("'Ill", "II", "lll"); simgenin okunuşu olan tek küçük harf ("t"). GitHub #1735 g0049 (beta.131, GTA 6):
      * "Stranger: Fucking pussy! 'Ill" ve "Caden O: Come on, man! Yeah, whoa... t" aynı replik yeniden çevrilip TV'de
      * kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Mac/iPhone ve Windows aynı.
+     * İngilizce değilse yalnız "1" ve "l": "Il" (Fransızca) ve "e" (İspanyolca) gerçek sözcüktür.
      */
-    internal fun isTrailingCrumb(token: String): Boolean {
+    internal fun isTrailingCrumb(token: String, english: Boolean = true): Boolean {
         if (token == "1" || token == "l") return true
+        if (!english) return false
         if (token.length == 1 && token[0] in GLYPH_LETTERS) return true
         val core = token.trimStart('\'', '’', '`')
         return core.length in 2..3 && core.all { it in "Il|1i" } && core.any { it != 'i' }
@@ -99,7 +107,7 @@ object OcrNoise {
      * telefon yazısı (keepIdentifiers) bu kuraldan geçmez. Mac/iPhone (OcrNoise.withoutTrailingMark) ve Windows
      * (OcrNoise.WithoutTrailingMark) aynı kuralı uygular.
      */
-    fun withoutTrailingMark(line: String, others: String = ""): String {
+    fun withoutTrailingMark(line: String, others: String = "", english: Boolean = true): String {
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
         if (tokens.size < 2) return line
         var changed = false
@@ -107,7 +115,7 @@ object OcrNoise {
             // Tek başına kapanış imleri (" )", " ]", " |").
             tokens.removeAt(tokens.size - 1)
             changed = true
-        } else if (tokens[tokens.size - 2].last() in ".?!…" && isTrailingCrumb(tokens.last())) {
+        } else if (tokens[tokens.size - 2].last() in ".?!…" && isTrailingCrumb(tokens.last(), english)) {
             // Cümle bittikten sonra tek başına "1", "l", konuşma işaretinin okunuşu ("'Ill", "II") ya da simge harfi ("t").
             tokens.removeAt(tokens.size - 1)
             changed = true
@@ -200,10 +208,16 @@ object OcrNoise {
      * ("Mafia II") dokunulmaz; tek başına "I" ancak renkli adın okunuşuysa atılır ([nameMark], #1576); "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
      * işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular ([Reading.withoutLeadingMarks]).
      * Mac/iPhone (OcrNoise.withoutLeadingMark) ve Windows (OcrNoise.WithoutLeadingMark) aynı kuralı uygular.
+     * İngilizce değilse yalnız madde imi ve dik çizgi ("•", "|") atılır: "Il", "e", "y", "M." gibi kısa parçalar gerçek
+     * sözcüktür.
      */
-    fun withoutLeadingMark(line: String): String {
-        withoutPickupNotice(line)?.let { return it }
+    fun withoutLeadingMark(line: String, english: Boolean = true): String {
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (!english) {
+            val words = tokens.dropWhile { token -> token.all { it in BULLETS || it == '|' || it == '¦' } }
+            return if (words.isEmpty() || words.size == tokens.size) line else words.joinToString(" ")
+        }
+        withoutPickupNotice(line)?.let { return it }
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
         val label = garbledLabel(tokens)
@@ -573,32 +587,43 @@ object OcrNoise {
 
     private val SENTENCE_PRONOUNS = setOf("i", "he", "she", "we", "they", "let", "nah", "uh")
 
-    /** Bir okumanın ne kadar sözcük gibi göründüğü; aynı karenin iki okumasından iyisini seçmek için. */
-    fun score(text: String): Int {
+    /**
+     * Bir okumanın ne kadar sözcük gibi göründüğü; aynı karenin iki okumasından iyisini seçmek için. İngilizce değilse
+     * sözcük biçimine bakılmaz, yalnız simge karışmış parça ceza alır.
+     */
+    fun score(text: String, english: Boolean = true): Int {
         var score = 0
         for (token in text.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
             val core = split(token).second
             val letters = core.filter { it.isLetter() }
             if (letters.isEmpty()) continue
-            val clean = cleanCore(core) == core && normalCase(core) && core.none { it in "[]()" } && !vowelless(letters)
+            val clean = isWordlike(core, letters, english)
             score += if (clean) letters.length else -2 * letters.length
         }
         return score
+    }
+
+    /** Parça düzgün bir sözcük mü ([score], [looksGarbled]). Sözcük ortasındaki parantez ("the[lil") de okuma karışıklığıdır. */
+    private fun isWordlike(core: String, letters: String, english: Boolean): Boolean {
+        if (cleanCore(core, english) != core) return false
+        return !english || (normalCase(core) && core.none { it in "[]()" } && !vowelless(letters))
     }
 
     /**
      * Okuma çöp gibi mi: harflerinin altıda birinden çoğu bozuk sözcüklerde (karışık büyük-küçük harf, simge, ünlüsüz
      * "Gtt"). Altyazılar geçişte birbirinin üstüne solarken yazı tanıma iki satırı karıştırıp noktayla biten bir çöp
      * okuyabiliyor ("Gtt solkolfege."); nokta yüzünden ilk karede çevrilmesin (Mac: OcrNoise.looksGarbled).
+     * Sözcük biçimi ölçüsü İngilizceye göredir; başka dilde hiçbir satır çöp sayılmaz.
      */
-    fun looksGarbled(text: String): Boolean {
+    fun looksGarbled(text: String, english: Boolean = true): Boolean {
+        if (!english) return false
         var good = 0
         var bad = 0
         for (token in text.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
             val core = split(token).second
             val letters = core.filter { it.isLetter() }
             if (letters.isEmpty()) continue
-            val clean = cleanCore(core) == core && normalCase(core) && core.none { it in "[]()" } && !vowelless(letters)
+            val clean = isWordlike(core, letters, true)
             if (clean) good += letters.length else bad += letters.length
         }
         return bad * 6 > good + bad
@@ -611,7 +636,7 @@ object OcrNoise {
      * altıda birinden çoğu bozuk sözcüklerde). Kapanan parantez ("[Laughs] Come here.") etkilenmez. Yalnız çevirmene
      * gidecek kararlı satırda kullanılır (Mac: OcrNoise.looksBracketGarbled, Windows: LooksBracketGarbled).
      */
-    fun looksBracketGarbled(text: String): Boolean {
+    fun looksBracketGarbled(text: String, english: Boolean = true): Boolean {
         val trimmed = text.trim()
         var good = 0
         var bad = 0
@@ -623,7 +648,7 @@ object OcrNoise {
             val open = token.length > 1 && (token[0] == '[' || token[0] == '(') && token[1].isLetter() && token[1].isUpperCase() &&
                 !trimmed.contains(if (token[0] == '[') ']' else ')')
             if (open) bracketed = true
-            val clean = !open && cleanCore(core) == core && normalCase(core) && core.none { it in "[]()" } && !vowelless(letters)
+            val clean = !open && isWordlike(core, letters, english)
             if (clean) good += letters.length else bad += letters.length
         }
         return bracketed && bad * 6 > good + bad
@@ -640,11 +665,13 @@ object OcrNoise {
      * Büyük harfle başlayan kısa konuşma ("Go!", "Okay.") kırıntı değildir. Kırıntı yanındaki uzun konuşmayı "eski"
      * gösterip altyazıdan attırmaz, görev satırı da sayılmaz ([StickyRows], [MissionLine]; GitHub #854, #882).
      * Mac/iPhone (OcrNoise.isCrumb) ve Windows (OcrNoise.IsCrumb) aynı kuralı uygular.
+     * Büyük/küçük harfi olmayan yazı (Japonca) oyunun dili İngilizce değilse kırıntı sayılmaz.
      */
-    fun isCrumb(text: String): Boolean {
+    fun isCrumb(text: String, english: Boolean = true): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return true
-        if (looksGarbled(trimmed)) return true
+        if (looksGarbled(trimmed, english)) return true
+        if (!english && trimmed.firstOrNull { it.isLetter() }?.let(::isUncased) == true) return false
         val words = trimmed.split(Regex("\\s+")).filter { word -> word.any { it.isLetter() } }
         if (words.size > 3) return false
         val first = trimmed.firstOrNull { it.isLetter() || TextMatch.isNumber(it) }
@@ -660,13 +687,17 @@ object OcrNoise {
      * taşıyor ("ijz": "jz") ya da harf-rakam/simge karışık. Yalnız aynı satırın iki okumasından hangisinin bozuk olduğuna
      * karar verirken kullanılır ([SubtitleStabilizer]); tek başına satır atmaz.
      */
-    fun isNonWord(word: String): Boolean {
+    fun isNonWord(word: String, english: Boolean = true): Boolean {
         val core = split(word).second
         val letters = core.filter { it.isLetter() }
         if (letters.length < 2) return false
+        if (!english) return cleanCore(core, false) != core
         if (cleanCore(core) != core || vowelless(letters)) return true
         return letters.lowercase().zipWithNext { a, b -> "$a$b" }.any { it in impossiblePairs }
     }
+
+    /** Büyük/küçük harfi olmayan harf (kana, kanji). */
+    internal fun isUncased(character: Char): Boolean = character.isLetter() && !character.isUpperCase() && !character.isLowerCase()
 
     /** İngilizce sözcüklerde yan yana gelmeyen harf çiftleri (yazı tanımanın "lives" → "Ijz" gibi uydurmalarında çıkar). */
     private val impossiblePairs = setOf(
@@ -720,13 +751,17 @@ object OcrNoise {
     private fun isStrayPunctuation(token: String) =
         token.isNotEmpty() && token.all { it in "?!.,;:" } && !(token.length >= 2 && token.all { it == '.' })
 
-    /** Sözcüğün kendisi; null ise tamamen çöptür. */
-    private fun cleanCore(core: String): String? {
+    /**
+     * Sözcüğün kendisi; null ise tamamen çöptür. İngilizce değilse harf-rakam karışımı olağandır, yalnız Latin harfli
+     * parçaya karışan simge çöptür.
+     */
+    private fun cleanCore(core: String, english: Boolean = true): String? {
         val letters = core.count { it.isLetter() }
         val digits = core.count(TextMatch::isNumber)
         val hasSymbol = core.any { it in SYMBOLS }
         if (letters == 0) return core
         if (!hasSymbol && digits == 0) return core
+        if (!english && (!hasSymbol || core.any(::isUncased))) return core
         if (!hasSymbol && isUsualMix(core)) return core
         // Gerçek sözcüğe yapışmış çöp: baştaki en az 3 harf korunur ("waters2aljd" → "waters").
         val prefix = core.takeWhile { it.isLetter() || it == '\'' || it == '’' || it == '-' }
