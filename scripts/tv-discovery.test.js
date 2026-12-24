@@ -1178,12 +1178,13 @@ test('eşleştirmeye kapalı sunucu (409): yönlendirme gösterilir, kendiliğin
   const auth = { key: secureKey, id: secureId, reject: true };
   const tv = startTv({ saved: secureAddress, alive: new Set([secureAddress]), auth });
   tv.clock.advance(1000);
-  assert.match(tv.element('pairing').textContent, /Çeviriyi başlat/);
-  assert.doesNotMatch(tv.element('pairing').textContent, /Tamam/);
+  assert.match(tv.element('pairing').textContent, /çeviriyi başlatın; kod burada çıkar/);
+  // Uygulamalarda "TV eşleştir" adında düğme yok.
+  assert.doesNotMatch(tv.element('pairing').textContent, /Tamam|TV eşleştir/);
   assert.strictEqual(tv.lastOpened(), undefined);
   tv.clock.advance(6000);
   assert(tv.requests.filter(r => r.method === 'POST').length >= 2);
-  assert.match(tv.element('pairing').textContent, /Çeviriyi başlat/);
+  assert.match(tv.element('pairing').textContent, /çeviriyi başlatın; kod burada çıkar/);
   auth.reject = false;
   tv.clock.advance(6000);
   assert.match(tv.element('pairing').textContent, /123456/);
