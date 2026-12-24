@@ -53,7 +53,7 @@ final class PhoneModel: ObservableObject {
     }
     var tvAppRowState: TVAppRowState {
         let brand = installedTVApp?.brand ?? tv?.brand
-        return .of(missing: tvAppMissing, updateFound: tvAppUpdate != nil, installed: tvAppVersion, bundled: brand.flatMap(TVPackages.version(for:)))
+        return .of(missing: tvAppMissing, updateFound: tvAppUpdate != nil, installed: tvAppVersion, bundled: Showcase.tvAppVersion ?? brand.flatMap(TVPackages.version(for:)))
     }
     /// LG: TV'deki paket güncel ama açık uygulama kapatıp açtıktan sonra da eski sürümde (beta.89); değer çalışan sürüm.
     /// Ana ekran "TV'de CouchSubs'ı kapatıp yeniden açın" der.
@@ -564,6 +564,12 @@ final class PhoneModel: ObservableObject {
 
     /// Ayarlardaki paket listesi; paketler güncellenince yeniden okunur.
     func reloadPackList() {
+        #if DEBUG
+        if Showcase.on {
+            installedPacks = Showcase.packs
+            return
+        }
+        #endif
         let packs = self.packs
         Task { [weak self] in
             let list = await Task.detached(priority: .utility) { packs.packs }.value
@@ -939,6 +945,37 @@ final class PhoneModel: ObservableObject {
         stop()
         demoMode = false
     }
+
+    #if DEBUG
+    /// Ekran görüntülerinin örnek durumu (`Showcase`): oturum açılmaz, yalnız ekranın okuduğu değerler dolar.
+    func applyShowcase() {
+        guard Showcase.on else { return }
+        settings.translationEngine = .gemini
+        reportedTVApp = tv.flatMap { tv in Showcase.tvAppVersion.map { (tv.host, $0) } }
+        if Showcase.connecting {
+            isRunning = true
+            runningSince = Date()
+            sessionState = .connecting
+            reconnectOffer.reset(now: Date(timeIntervalSinceNow: -60))
+        }
+        guard Showcase.running else { return }
+        isRunning = true
+        sessionState = .streaming
+        tvClients = 1
+        // 23 dakika 14 saniyedir sürüyor.
+        runningSince = Date().addingTimeInterval(-1_394)
+        recentLines = Showcase.lines.enumerated().map { index, line in
+            RecentLine(id: Showcase.lines.count - index, source: line.english, translation: line.turkish, fromPack: index != 2)
+        }
+        sessionLines = 128
+        sessionPackLines = 121
+        packInUse = Showcase.game
+        phoneLines = Showcase.lines.prefix(2).enumerated().reversed().map { index, line in
+            SubtitleStack.Line(id: index, text: line.turkish, role: index == 0 ? .current : .previous)
+        }
+        gameChoice.choose(Showcase.game)
+    }
+    #endif
 
     func start() async {
         guard !isRunning, !isStarting, canStart || demoMode else { return }
@@ -2598,7 +2635,7 @@ final class PhoneModel: ObservableObject {
     func flushPool() async { await pool.flush() }
 
     func refreshTranslatorStatus() async {
-        if onlineTranslationActive {
+        if onlineTranslationActive || Showcase.on {
             translatorStatus = .ready
             return
         }
@@ -3223,7 +3260,7 @@ final class PhoneModel: ObservableObject {
     /// TV'deki CouchSubs sürümünü sessizce okur (Samsung sdb, Android TV adb, LG ssh; geliştirici modu kapalıysa
     /// sorulamaz); telefondaki paketten eskiyse `tvAppUpdate` dolar. Uygulama açılınca ve TV her bağlandığında çağrılır.
     func checkTVApp(force: Bool = false) async {
-        guard !checkingTVApp else { return }
+        guard !checkingTVApp, !Showcase.on else { return }
         if !force, let last = tvAppCheckedAt, Date().timeIntervalSince(last) < 60 { return }
         let target: (TVBrand, String, UInt16?)
         if let installed = installedTVApp {

@@ -1,0 +1,62 @@
+# GEÇİCİ: scripts/ios-screenshots.sh denemesi (dal feat/duzen-iphone). Birleştirmeden önce silinir; kalıcı iş akışı screenshots.yml.
+name: ios-ekran-deneme
+on:
+  push:
+    branches: [feat/duzen-iphone]
+    paths: [".github/workflows/ios-ekran-deneme.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-ekran-deneme
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  iphone:
+    name: iPhone ve iPad görüntüleri
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 third-party/chiaki-ng
+      - id: key
+        run: |
+          echo "chiaki=$(git rev-parse HEAD:third-party/chiaki-ng)" >> "$GITHUB_OUTPUT"
+          echo "xcode=$(xcodebuild -version | tr '\n' ' ' | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: third-party/build/ios-iphonesimulator
+          key: cchiaki-sim-${{ steps.key.outputs.chiaki }}-${{ steps.key.outputs.xcode }}-${{ hashFiles('scripts/build-chiaki-ios.sh', 'third-party/patches/**') }}
+      - name: Araçlar
+        run: |
+          XCODEGEN_VERSION=2.48.0
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then brew install cmake ninja pkg-config protobuf; fi
+          echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+          xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -E "iPhone 1[4-7]|13-inch"
+      - name: CChiaki (simülatör)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: SLICES=iphonesimulator JOBS=4 ./scripts/build-chiaki-ios.sh
+      - run: ./scripts/make-cchiaki-xcframework.sh 2>&1 | grep -v "has no symbols"
+      - run: mkdir -p dist/tv-app
+      - name: Görüntüler
+        env:
+          DERIVED: ${{ runner.temp }}/dd-ios
+        run: |
+          CHECK=1 ./scripts/ios-screenshots.sh "$RUNNER_TEMP/ekran"
+          export APP="$DERIVED/Build/Products/Debug-iphonesimulator/CouchSubs.app"
+          LANGS=tr DEVICES=iphone CONTENT_SIZE=accessibility-large CHECK=1 ./scripts/ios-screenshots.sh "$RUNNER_TEMP/ekran-buyuk"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-ekran
+          path: |
+            ${{ runner.temp }}/ekran
+            ${{ runner.temp }}/ekran-buyuk
+          retention-days: 7

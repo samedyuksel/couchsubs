@@ -513,7 +513,12 @@ struct PS5PairScreen: View {
             }
         }
         .perdeAmbient()
-        .task { await search() }
+        .task {
+            #if DEBUG
+            if Showcase.on { pin = Showcase.pairingCode }
+            #endif
+            await search()
+        }
         .sheet(isPresented: $showManual) {
             VStack(alignment: .leading, spacing: Mobile.Space.gap) {
                 ScreenTitle(title: "Can't find the PS5?",
@@ -675,7 +680,8 @@ struct TargetScreen: View {
                 }
                 // Android TV / Google TV ağ aramasında çıkmaz (uygulaması telefonu kendisi bulur): Play Store'dan kurulum
                 // adımları ve "TV'de kurdum, devam" buradan açılır.
-                if !allTVs.contains(where: { $0.brand == .androidTV }) {
+                // Mağaza görüntüsünde başka platformun adı geçmez (App Store kuralı).
+                if !Showcase.on, !allTVs.contains(where: { $0.brand == .androidTV }) {
                     RowDivider()
                     Button { install = InstallSheet(brand: .androidTV) } label: { googleTVRow }
                         .buttonStyle(.plain).disabled(working != nil)
@@ -711,7 +717,8 @@ struct TargetScreen: View {
             }
             // TV uygulaması yoksa ya da eskiyse bu telefondan kurulur (ilk kurulumda da).
             Button { install = InstallSheet(brand: nil) } label: {
-                InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone", caption: "Samsung · LG · Android TV",
+                InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone",
+                         caption: LocalizedStringKey((["Samsung", "LG"] + (Showcase.on ? [] : ["Android TV"])).joined(separator: " · ")),
                          emphasis: model.tvAppMissing ? .warning : .none, chevron: true)
             }
             .buttonStyle(.plain)

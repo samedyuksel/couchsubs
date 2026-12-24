@@ -435,7 +435,12 @@ struct RunningScreen: View {
                 }
             }
             // "Arka planda sürdür (Resim içinde resim)": bu önizleme uygulamadan çıkınca küçük pencereye geçer (BackgroundPiP).
-            if model.backgroundPiP && BackgroundPiP.isSupported {
+            if let frame = Showcase.running ? Showcase.frame : nil {
+                Tile {
+                    Image(decorative: frame, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: Mobile.Radius.control))
+                }
+            } else if model.backgroundPiP && BackgroundPiP.isSupported {
                 BackgroundPiPTile()
             } else {
                 Text("Keep CouchSubs open on the screen while you play, or turn on “Keep translating in the background (Picture in Picture)” in Settings › App. iOS stops the connection when the app goes to the background; the screen stays on while translating.")
@@ -839,7 +844,7 @@ struct SubtitleScreen: View {
                 }
                 if model.sessionState == .streaming {
                     IconButton(symbol: model.screenState == .idle ? "text.viewfinder" : "xmark.circle",
-                               label: model.screenState == .idle ? "Translate screen" : "Remove screen translations") {
+                               label: model.screenState == .idle ? "Translate the Screen" : "Remove screen translations") {
                         model.translateScreen()
                     }
                 }

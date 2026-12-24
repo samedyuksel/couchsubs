@@ -134,6 +134,9 @@ extension PhoneServices {
 
 final class LivePhoneServices: PhoneServices {
     func discoverConsoles() async -> [ConsoleInfo] {
+        #if DEBUG
+        if Showcase.on { return [Showcase.console] }
+        #endif
         // İlk aramada iOS "Yerel Ağ" izin penceresini açar; kullanıcı izin verene kadar giden istekler düşer. Bulunamazsa
         // bir kez daha aranır.
         var found = await Console.discover()
@@ -149,6 +152,9 @@ final class LivePhoneServices: PhoneServices {
     }
 
     func discoverTVs() async -> [LGTV] {
+        #if DEBUG
+        if Showcase.on { return [Showcase.tv] }
+        #endif
         async let lg = LGDiscovery.search()
         async let samsung = SamsungDiscovery.search()
         return await lg + samsung

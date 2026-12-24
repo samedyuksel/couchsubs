@@ -643,6 +643,7 @@ struct MobileScreen<Header: View, Content: View, Bottom: View>: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .opensAtEnd(Showcase.scrollsToEnd)
         .softScrollEdges()
         .edgeBar(.top) {
             header
@@ -681,6 +682,11 @@ struct MobileScreen<Header: View, Content: View, Bottom: View>: View {
 }
 
 extension View {
+    /// Yalnız ekran görüntüsü kipinde (`Showcase.scrollsToEnd`): sayfa sonundan açılır.
+    @ViewBuilder func opensAtEnd(_ on: Bool) -> some View {
+        if on, #available(iOS 17, *) { defaultScrollAnchor(.bottom) } else { self }
+    }
+
     /// iPad'in geniş penceresinde ortada en çok `Mobile.Layout.column` genişliğinde sütun; `on` false ise (iPhone, dar
     /// bölünmüş pencere) görünüm hiç değişmez.
     @ViewBuilder func padColumn(_ on: Bool) -> some View {
