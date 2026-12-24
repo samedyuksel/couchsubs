@@ -96,8 +96,20 @@ class SdbTest {
     fun keyIsReusedAcrossRuns() {
         val file = File(Files.createTempDirectory("sdb").toFile(), "adbkey")
         val first = AdbKey.loadOrCreate(file)
+        val exists = file.exists()
+        val bytes = file.readBytes()
+        val factory = java.security.KeyFactory.getInstance("RSA")
+        val steps = StringBuilder("var=$exists boy=${bytes.size} saglayicilar=${java.security.Security.getProviders().map { it.name }} fabrika=${factory.provider} ")
+        runCatching {
+            val key = factory.generatePrivate(java.security.spec.PKCS8EncodedKeySpec(bytes))
+            steps.append("anahtar=${key.javaClass.name} arayuz=${key.javaClass.interfaces.map { it.name }} crt=${key is java.security.interfaces.RSAPrivateCrtKey} ")
+            val crt = key as java.security.interfaces.RSAPrivateCrtKey
+            steps.append("us=${crt.publicExponent} modul=${crt.modulus == first.publicKey.modulus} ")
+            val pub = factory.generatePublic(java.security.spec.RSAPublicKeySpec(crt.modulus, crt.publicExponent))
+            steps.append("acik=${pub.javaClass.name} ")
+        }.onFailure { steps.append("HATA ${it.stackTraceToString().take(1500)}") }
         val second = AdbKey.loadOrCreate(file)
-        assertEquals(first.publicKey.modulus, second.publicKey.modulus)
+        assertEquals("TANI $steps", first.publicKey.modulus, second.publicKey.modulus)
     }
 
     @Test
