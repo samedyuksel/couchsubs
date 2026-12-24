@@ -114,19 +114,10 @@ jobs:
           ./scripts/make-cchiaki-xcframework.sh 2>&1 | grep -v "has no symbols"
           "./$SCRIPT" "$OUT"
 
-      # GEÇİCİ: dal denemesinde Mac birim testleri (son commit'te kalkar).
-      - name: Mac testleri
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.platform == 'mac' }}
-        run: |
-          xcodebuild test-without-building -project mac/CouchSubs.xcodeproj -scheme CouchSubs -destination 'platform=macOS' \
-            -derivedDataPath build/screenshots/derived-mac -only-testing:CouchSubsTests \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 120 > "$RUNNER_TEMP/test.log" 2>&1 || true
-          grep -E "error:|Test Case .*failed|Executed [0-9]+ tests" "$RUNNER_TEMP/test.log" | sort -u | head -80
-
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.script.outputs.found == 'true' }}
         with:
           name: ekran-goruntuleri-${{ matrix.platform }}
-          path: ${{ env.OUT }}/**/*.png
+          path: ${{ env.OUT }}
           if-no-files-found: error
           retention-days: 14

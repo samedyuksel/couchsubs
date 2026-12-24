@@ -56,6 +56,7 @@ final class StoreScreenshotTests: XCTestCase {
             // Ana ekranın sayaçları (kare hızı, ortalama gecikme) birkaç saniyede oturur.
             try await Task.sleep(for: .seconds(4))
             try save(name, capture(window))
+            try diagnose(window, name: name, folder: folder)
             window.close()
         }
 
@@ -91,6 +92,7 @@ final class StoreScreenshotTests: XCTestCase {
             let window = show(AnyView(WizardView().environmentObject(setup)), size: size)
             try await Task.sleep(for: .seconds(3))
             try save(name, capture(window))
+            try diagnose(window, name: name, folder: folder)
             window.close()
         }
         windows.forEach { $0.close() }
@@ -188,6 +190,50 @@ final class StoreScreenshotTests: XCTestCase {
         rep.size = bounds.size
         view.cacheDisplay(in: bounds, to: rep)
         return try XCTUnwrap((rep.retagging(with: .sRGB) ?? rep).cgImage)
+    }
+
+    // GEÇİCİ tanı: koşucuda kaydırılan içerik neden boş çıkıyor.
+    private func diagnose(_ window: NSWindow, name: String, folder: URL) throws {
+        guard Bundle.main.preferredLocalizations.first == "tr" else { return }
+        let out = folder.appendingPathComponent("tani")
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let view = try XCTUnwrap(window.contentView?.superview)
+        func rep() throws -> NSBitmapImageRep {
+            let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2),
+                                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            rep.size = view.bounds.size
+            return rep
+        }
+        let layer = try rep()
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: layer))
+        view.layer?.render(in: context.cgContext)
+        context.flushGraphics()
+        try write(XCTUnwrap(layer.cgImage), to: out.appendingPathComponent("\(name)-layer.png"))
+        typealias Snap = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+           let image = unsafeBitCast(symbol, to: Snap.self)(.null, 8, UInt32(window.windowNumber), 1 << 3)?.takeRetainedValue() {
+            try write(image, to: out.appendingPathComponent("\(name)-sunucu.png"))
+        }
+        var text = "ekran \(NSScreen.main?.backingScaleFactor ?? 0) \(NSScreen.main?.frame ?? .zero) görünür \(window.occlusionState.contains(.visible))\n"
+        func walk(_ view: NSView, _ depth: Int) {
+            let layer = view.layer
+            text += String(repeating: " ", count: depth) + "\(type(of: view)) \(view.frame) gizli:\(view.isHidden) alfa:\(view.alphaValue) katman:\(layer.map { "\(type(of: $0)) o\($0.opacity) s\($0.contentsScale) f\($0.filters?.count ?? 0) c\($0.contents != nil) m\($0.mask != nil)" } ?? "-")\n"
+            if depth < 24 { view.subviews.forEach { walk($0, depth + 1) } }
+        }
+        walk(view, 0)
+        try text.write(to: out.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+        if let scroll = first(NSScrollView.self, in: view), let document = scroll.documentView {
+            let rep = try XCTUnwrap(document.bitmapImageRepForCachingDisplay(in: document.bounds))
+            document.cacheDisplay(in: document.bounds, to: rep)
+            try write(XCTUnwrap(rep.cgImage), to: out.appendingPathComponent("\(name)-belge.png"))
+        }
+    }
+
+    private func first<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+        if let match = view as? T { return match }
+        for child in view.subviews.reversed() { if let match = first(type, in: child) { return match } }
+        return nil
     }
 
     private func context(_ size: CGSize) throws -> CGContext {
