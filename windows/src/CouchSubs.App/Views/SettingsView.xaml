@@ -760,7 +760,7 @@
                             </StackPanel>
                         </c:Card>
                         <c:Card Title="{t:T 'Set Up Again'}">
-                            <c:Unit Hint="{t:T 'Go through the setup steps again; your settings are kept.'}">
+                            <c:Unit Hint="{t:T 'The console, account and TV pairing are removed; translation and appearance settings are kept.'}">
                                 <Button Content="{t:T 'Set Up Again…'}" Style="{StaticResource DangerButton}" HorizontalAlignment="Left" Click="OnReset" />
                             </c:Unit>
                         </c:Card>

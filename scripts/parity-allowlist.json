@@ -20,7 +20,6 @@
   },
   "mobile_settings": {
     "pairs": {
-      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back.": "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.",
       "In games with a ready pack this engine only translates the missing lines.": "In games with a ready pack, this engine only translates missing lines.",
       "Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks. It is kept in the Keychain.": "Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks; it is stored encrypted on the phone.",
       "The API key could not be saved to this iPhone's keychain.": "The API key could not be saved to this phone's secure storage.",
@@ -35,8 +34,6 @@
     },
     "iphone_only": {
       "In OBS on a computer on the same Wi-Fi, add a Browser source with this address (width 1920, height 1080).": "Yerleşim farkı: Android aynı adımı altyazının yeri seçilirken 'Subtitles go only to OBS…' açıklamasının sonunda verir (target_obs_body).",
-      "Sign out of Microsoft?": "Android'de Microsoft'tan çıkış henüz onay sormuyor; eklenince bu satır silinir.",
-      "Translation stops and the Microsoft sign-in is removed from this device. The Xbox you chose, your TV and your translation settings are kept.": "bkz. 'Sign out of Microsoft?'.",
       "LG": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
       "Samsung": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
       "Android TV": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",

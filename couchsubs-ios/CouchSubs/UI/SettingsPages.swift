@@ -607,7 +607,7 @@ private struct AppPage: View {
         }
         Tile(spacing: 0) {
             Button { confirmSetUpAgain = true } label: {
-                SettingsLinkRow(title: "Set Up Again", hint: "Go through the setup steps again; your settings are kept.")
+                SettingsLinkRow(title: "Set Up Again", hint: "The console, account and TV pairing are removed; translation and appearance settings are kept.")
             }
             RowDivider()
             NavigationLink(value: Route.settingsPage(.advanced)) {
@@ -623,7 +623,7 @@ private struct AppPage: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The saved PS5, account and TV connection will be removed.")
+            Text("The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this device; translation and appearance settings are kept.")
         }
         .onChange(of: usageData) { value in app.analytics.setCollection(value) }
         // Bağlantı bildirimi açılınca izin hemen istenir (yoksa ilk çeviride).

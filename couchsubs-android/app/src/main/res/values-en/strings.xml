@@ -1052,7 +1052,7 @@
     <string name="ss_log_send_note">Sends this session\'s log so a problem can be looked into; you get a code to share.</string>
     <string name="ss_setup_again_q">Set up again?</string>
     <string name="ss_setup_again_confirm">Set up again</string>
-    <string name="ss_setup_again_confirm_body">The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this phone; translation and appearance settings are kept.</string>
+    <string name="ss_setup_again_confirm_body">The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this device; translation and appearance settings are kept.</string>
     <string name="ss_other_engine">Other Engine</string>
     <string name="ss_other_engine_note">OpenAI, Claude or DeepSeek with your own key.</string>
     <string name="ss_placement_note">On the TV and in OBS: where the Turkish line sits next to the English subtitle.</string>

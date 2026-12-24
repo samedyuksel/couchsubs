@@ -2312,7 +2312,7 @@ public partial class SettingsView : UserControl
     internal static bool ConfirmReset(Window? owner)
     {
         var text = Localizer.Current;
-        return MessageBox.Show(owner, text["The saved PS5, account and TV connection will be removed."], text["Set up again?"],
+        return MessageBox.Show(owner, text["The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this device; translation and appearance settings are kept."], text["Set up again?"],
             MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
     }
 

@@ -899,7 +899,7 @@ private struct AppSettingsPage: View {
             DSCard(spacing: DS.space("xs"), scrolls: false) {
                 SubpageRow(title: "Help", hint: "Answers to common questions on the CouchSubs site.") { openURL(Self.helpPage) }
                 SubpageRow(title: "About CouchSubs") { model.showAbout = true }
-                SubpageRow(title: "Set Up Again", hint: "Go through the setup steps again; your settings are kept.") { confirmReset = true }
+                SubpageRow(title: "Set Up Again", hint: "The console, account and TV pairing are removed; translation and appearance settings are kept.") { confirmReset = true }
                 SubpageRow(title: "Advanced", hint: "Wait times, reading and technical settings.") { section = .advanced }
             }
             DSCard(scrolls: false) {
@@ -911,7 +911,7 @@ private struct AppSettingsPage: View {
         .confirmationDialog("Set up again?", isPresented: $confirmReset) {
             Button("Set up again", role: .destructive) { model.resetSetup() }
         } message: {
-            Text("The saved PS5, account and TV connection will be removed.")
+            Text("The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this device; translation and appearance settings are kept.")
         }
     }
 

@@ -5212,18 +5212,18 @@
         }
       }
     },
-    "The saved PS5, account and TV connection will be removed.": {
+    "The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this device; translation and appearance settings are kept.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The saved PS5, account and TV connection will be removed."
+            "value": "The saved console, the PSN account or Microsoft sign-in, and the TV pairing are removed from this device; translation and appearance settings are kept."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kayıtlı konsol, PSN hesabı, Xbox (Microsoft) girişi ve TV eşleşmesi silinir. Çeviri ve görünüm ayarları kalır."
+            "value": "Kayıtlı konsol, PSN hesabı ya da Microsoft girişi ve TV eşleşmesi bu cihazdan silinir; çeviri ve görünüm ayarları kalır."
           }
         }
       }
@@ -16497,7 +16497,7 @@
     "Privacy": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Privacy"}}, "tr": {"stringUnit": {"state": "translated", "value": "Gizlilik"}}}},
     "Data and Privacy": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Data and Privacy"}}, "tr": {"stringUnit": {"state": "translated", "value": "Veri ve Gizlilik"}}}},
     "Set Up Again": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set Up Again"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yeniden Kur"}}}},
-    "Go through the setup steps again; your settings are kept.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Go through the setup steps again; your settings are kept."}}, "tr": {"stringUnit": {"state": "translated", "value": "Konsol, hesap ve TV eşleşmesi silinir; çeviri ve görünüm ayarları kalır."}}}},
+    "The console, account and TV pairing are removed; translation and appearance settings are kept.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The console, account and TV pairing are removed; translation and appearance settings are kept."}}, "tr": {"stringUnit": {"state": "translated", "value": "Konsol, hesap ve TV eşleşmesi silinir; çeviri ve görünüm ayarları kalır."}}}},
     "Wait times, reading and technical settings.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wait times, reading and technical settings."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bekleme süreleri, okuma ve teknik ayarlar."}}}},
     "Restore Advanced Defaults": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Restore Advanced Defaults"}}, "tr": {"stringUnit": {"state": "translated", "value": "Gelişmiş Ayarları Varsayılana Döndür"}}}},
     "Only the settings on this page go back to their defaults.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only the settings on this page go back to their defaults."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yalnız bu sayfadaki ayarlar varsayılana döner."}}}},

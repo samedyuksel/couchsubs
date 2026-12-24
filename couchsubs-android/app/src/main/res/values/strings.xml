@@ -1062,7 +1062,7 @@
     <string name="ss_log_send_note">Bir sorunun incelenebilmesi için bu oturumun günlüğünü gönderir; paylaşacağınız bir kod alırsınız.</string>
     <string name="ss_setup_again_q">Yeniden kurulsun mu?</string>
     <string name="ss_setup_again_confirm">Yeniden kur</string>
-    <string name="ss_setup_again_confirm_body">Kayıtlı konsol, PSN hesabı ya da Microsoft girişi ve TV eşleşmesi bu telefondan silinir; çeviri ve görünüm ayarları kalır.</string>
+    <string name="ss_setup_again_confirm_body">Kayıtlı konsol, PSN hesabı ya da Microsoft girişi ve TV eşleşmesi bu cihazdan silinir; çeviri ve görünüm ayarları kalır.</string>
     <string name="ss_other_engine">Diğer Motor</string>
     <string name="ss_other_engine_note">Kendi anahtarınızla OpenAI, Claude ya da DeepSeek.</string>
     <string name="ss_placement_note">TV\'de ve OBS\'te Türkçe satırın İngilizce altyazıya göre yeri.</string>
