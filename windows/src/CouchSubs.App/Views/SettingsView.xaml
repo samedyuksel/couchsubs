@@ -102,7 +102,7 @@
                             <!-- Ücretsiz seçiliyken anahtar ekleme: düğme o motorun anahtar alanını açar; motor ancak anahtar kaydedilince
                                  değişir (Mac, iPhone ve Android ile aynı). -->
                             <c:SpacedStack x:Name="AddKeyRow" Gap="s">
-                                <TextBlock Text="{t:T 'For better translation, get a free Gemini key.'}" TextWrapping="Wrap" FontSize="{DynamicResource smallFontSize}" />
+                                <TextBlock x:Name="GeminiKeyTip" Text="{t:T 'For better translation, get a free Gemini key.'}" TextWrapping="Wrap" FontSize="{DynamicResource smallFontSize}" />
                                 <WrapPanel>
                                     <Button x:Name="AddGeminiKey" Content="{t:T 'Add a Gemini Key'}" Tag="Gemini" Margin="{t:Sp '0,0,xs,0'}" Click="OnAddKey" />
                                     <Button x:Name="AddDeepLKey" Content="{t:T 'Add a DeepL Key'}" Tag="DeepL" Click="OnAddKey" />

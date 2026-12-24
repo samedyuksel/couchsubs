@@ -806,7 +806,8 @@ public static class PerdeBrushes
         using (var g = geometry.Open())
         {
             g.BeginFigure(new Point(0, h), true, true);
-            const int steps = 48;
+            // Büyük çizimde (tam ekran) kenar köşeli görünmesin: en çok 8 noktada bir köşe (Mac DSSceneRidge).
+            var steps = Math.Max(48, (int)(w / 8));
             for (var index = 0; index <= steps; index++)
             {
                 var t = (double)index / steps;

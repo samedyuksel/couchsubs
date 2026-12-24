@@ -1320,7 +1320,7 @@ public partial class SettingsView : UserControl
         EnglishOnlyHint.Visibility = engine != TranslationEngine.Free && controller.Settings.SourceLanguage != "en" ? Visibility.Visible : Visibility.Collapsed;
         if (engine != TranslationEngine.Free) addingKey = null;
         // Anahtarı kayıtlı motor yukarıdan seçilir; ekleme düğmesi yalnız anahtarı olmayanlar için.
-        AddGeminiKey.Visibility = engine == TranslationEngine.Free && !controller.HasKey(TranslationEngine.Gemini) ? Visibility.Visible : Visibility.Collapsed;
+        GeminiKeyTip.Visibility = AddGeminiKey.Visibility = engine == TranslationEngine.Free && !controller.HasKey(TranslationEngine.Gemini) ? Visibility.Visible : Visibility.Collapsed;
         AddDeepLKey.Visibility = engine == TranslationEngine.Free && !controller.HasKey(TranslationEngine.DeepL) ? Visibility.Visible : Visibility.Collapsed;
         AddKeyRow.Visibility = AddGeminiKey.Visibility == Visibility.Visible || AddDeepLKey.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;

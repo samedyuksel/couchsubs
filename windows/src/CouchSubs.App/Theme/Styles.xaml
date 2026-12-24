@@ -1004,7 +1004,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="c:NavItem">
-                    <Border x:Name="Row" MinHeight="52" Padding="{m:Sp 's,xxs'}" CornerRadius="{DynamicResource radius.tile}" Background="Transparent"
+                    <Border x:Name="Row" MinHeight="52" Padding="{m:Sp 's,xs'}" CornerRadius="{DynamicResource radius.tile}" Background="Transparent"
                             BorderThickness="1" BorderBrush="Transparent">
                         <Grid VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
