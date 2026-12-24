@@ -693,6 +693,21 @@
     }
   }
 
+  // Pencerede görünen görüntünün genişliği (yoksa 0). Tizen sonucu doğrudan döndürür; geri çağrıyla veren sürüm de desteklenir.
+  function videoWidth(callback) {
+    var report = function (info) { callback((info && Number(info.width)) || 0); };
+    var info = null;
+    try {
+      info = tizen.tvwindow.getVideoResolution('MAIN');
+    } catch (e) {
+      try {
+        tizen.tvwindow.getVideoResolution(report, function () { report(null); }, 'MAIN');
+        return;
+      } catch (again) {}
+    }
+    report(info);
+  }
+
   // CouchSubs uygulaması TV uygulamasını açarken parametreleri PAYLOAD içinde verir.
   function paramsOf(appControl) {
     var data = (appControl && appControl.data) || [];
@@ -871,6 +886,31 @@
           } catch (e) {}
         }
         callback(pick ? pick.number : null, pick ? 'HDMI ' + pick.number : null, connected.length);
+      });
+    },
+
+    // Gösterilen girişe bağlı cihaz var mı (app.js, "Bağlı olmayan giriş"). Samsung boş girişi de hatasız açtığından bağlı
+    // giriş listesine, kaynağın sinyaline (Tizen 5.5+) ve TV'nin bildirdiği görüntü ölçüsüne bakılır; çalışan görüntü
+    // yanlışlıkla boş sayılmasın diye biri yeterlidir. callback({connected: [numara], live, text}); TV giriş listesini
+    // vermiyorsa callback(null).
+    inputLinks: function (port, callback) {
+      hdmiSources(function (connected, disconnected) {
+        if (!connected.length && !disconnected.length) return callback(null);
+        var ports = connected.map(function (s) { return s.number; });
+        var signal = null;
+        var other = false; // Pencerede başka kaynak var: sinyali ve görüntü ölçüsü bu girişin değildir.
+        try {
+          var source = tizen.tvwindow.getSource();
+          other = !!source && (source.type !== 'HDMI' || source.number !== port);
+          if (source && !other && typeof source.signal === 'boolean') signal = source.signal;
+        } catch (e) {}
+        videoWidth(function (width) {
+          callback({
+            connected: ports,
+            live: ports.indexOf(port) >= 0 || signal === true || (signal === null && !other && width > 0),
+            text: (ports.join(',') || '-') + ' signal ' + (signal === null ? '?' : signal ? 'yes' : 'no') + ' video ' + width
+          });
+        });
       });
     },
 

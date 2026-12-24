@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.149';
+  var APP_VERSION = '0.9.150';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -72,6 +72,10 @@
   // tuşunun TV'yi bu girişe geçirmesini kullanıcının başka girişe geçmesinden ayırır (/events?hdmi=2).
   var shownPort = 0;
   var streamPort = 0;
+  // Bu akış TV'de elle seçilen girişi bildirdi (/events?hdmiBy=tv, bkz. unsharedChoice); bu ana kadar gelen ilk giriş
+  // uygulanmaz (0: beklenmiyor).
+  var streamMarked = false;
+  var skipAppInputUntil = 0;
 
   var bottomPercent = 7;
   // Çevirinin yeri: oyundaki İngilizce altyazının üstünü örterek (cover), üstünde (above), altında (below)
@@ -447,12 +451,15 @@
   }
 
   // Kullanıcı girişi kendisi seçti (sayı tuşu, ◀▶, giriş kutusu): seçim saklanır, otomatik deneme sırası bırakılır.
+  // by: girişi kimin seçtiği (`hdmiBy`): 'tv' kumandayla, 'setup' telefon/bilgisayar, 'found' LG'nin bulduğu (moveInput).
   // Uygulamanın az önce kendiliğinden bıraktığı giriş yeniden seçildiyse (geçişi geri aldı) o giriş için bir daha
   // kendiliğinden geçilmez (#1598, aşağıda). Bekçinin gördüğü eski girişler unutulur.
-  function chooseHdmi(port) {
+  function chooseHdmi(port, by) {
     autoQueue = [];
     hdmiPort = port;
     save('hdmi', hdmiPort);
+    save('hdmiBy', by || 'tv');
+    resetLinkWatch();
     if (load('hdmiMovedFrom') === String(port)) save('hdmiPinned', port);
     save('hdmiSeen', '[]');
     userChoiceAt = Date.now();
@@ -466,17 +473,74 @@
   function chooseHdmiFromComputer(port) {
     if (port === shownPort && port === hdmiPort) {
       autoQueue = [];
+      if (load('hdmi') !== String(port) || load('hdmiBy') !== 'tv') save('hdmiBy', 'setup');
       save('hdmi', port);
       return;
     }
-    chooseHdmi(port);
+    chooseHdmi(port, 'setup');
+  }
+
+  // Kayıtlı girişi kim seçti: 'tv', 'setup', 'found'; kayıt yoksa ''. İşareti olmayan eski kayıt, telefonun/bilgisayarın
+  // gönderdiği girişle aynıysa oradan gelmiş, değilse TV'de seçilmiş sayılır.
+  function savedBy() {
+    var saved = load('hdmi');
+    if (!saved) return '';
+    return load('hdmiBy') || (saved === load('appHdmi') ? 'setup' : 'tv');
+  }
+
+  // --- TV'de seçilen girişi telefona/bilgisayara bildirme ---
+  // Kullanıcı kumandayla girişi düzeltince telefondaki/bilgisayardaki "TV Girişi" eski değerde kalıyordu. Elle seçilen
+  // giriş akış adresinde işaretle gider (/events?hdmi=2&hdmiBy=tv), uygulama kendi ayarına yazar. Otomatik denemeler, LG'nin
+  // bulduğu giriş ve işareti olmayan eski kayıtlar bildirilmez. Android TV'de girişi TV uygulamasının kendisi bulur.
+  // `appInputs`: sunucu adresi → o uygulamanın son gönderdiği giriş. Giriş yalnız o uygulamanın bildiği değerden farklıysa
+  // bildirilir: telefon ve bilgisayar birlikte kullanılırken birinin eski değeri TV'deki seçimi geri almaz, TV kapalıyken
+  // telefonda değiştirilen giriş de ezilmez.
+  var ECHO_MS = 10000;
+  var sharedChoices = [];
+
+  function appInputs() {
+    try { return JSON.parse(load('appInputs') || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function unsharedChoice() {
+    return !platform.pickPort && load('hdmiBy') === 'tv' && load('hdmi') === String(shownPort) &&
+      appInputs()[server] !== String(shownPort);
+  }
+
+  // Telefonun/bilgisayarın gönderdiği giriş (stil `hdmiInput`): yalnız değer değişince açılır, TV'de seçilen giriş ezilmez.
+  // Seçimi bildiren akışın ilk değeri uygulamanın henüz düzeltmediği eski değerdir. ◀▶ ile girişler hızlı gezilirken
+  // bildirilen ara değerler geç geri gelir (yankı); ikisi de yalnız not edilir.
+  function applyAppInput(value) {
+    if (!(value >= 1 && value <= 4)) return;
+    var port = String(value);
+    var byHand = !platform.pickPort && load('hdmiBy') === 'tv';
+    var inputs = appInputs();
+    var known = byHand ? inputs[server] : load('appHdmi');
+    var skip = Date.now() < skipAppInputUntil;
+    skipAppInputUntil = 0;
+    if (inputs[server] !== port) {
+      if (Object.keys(inputs).length >= 8) inputs = {};
+      inputs[server] = port;
+      save('appInputs', JSON.stringify(inputs));
+    }
+    save('appHdmi', port);
+    if (port === known) return;
+    if (byHand && (skip || echoed(port))) return;
+    chooseHdmiFromComputer(Number(port));
+  }
+
+  function echoed(port) {
+    var now = Date.now();
+    return sharedChoices.some(function (c) { return String(c.port) === port && now - c.at < ECHO_MS; });
   }
 
   function showHdmi(port) {
     setStatus('st-hdmi', hdmiText(port));
     shownPort = port;
     // Akış başka girişle açılmışsa bilgisayar/telefon yeni girişi öğrensin diye yeniden açılır (giriş değişince bir kez).
-    if (eventSource && server && streamPort !== port && !pausedByHidden && !demoRunning()) connectStream(server, 'hdmi');
+    // Aynı giriş kumandayla onaylandıysa (kendiliğinden açılmıştı) seçim de böyle bildirilir.
+    if (eventSource && server && (streamPort !== port || (!streamMarked && unsharedChoice())) && !pausedByHidden &&
+      !demoRunning()) connectStream(server, 'hdmi');
     var statuses = {
       loading: ['loading', 'muted'],
       ready: ['videoReady', 'ok'],
@@ -486,6 +550,7 @@
     };
     watchPicture(port);
     scheduleInputChecks();
+    watchLink();
     platform.showHdmi(port, $('video-host'), function (kind) {
       setStatus('st-video', t(statuses[kind][0]), statuses[kind][1]);
       // Giriş değişince çözünürlük de değişir; görüntü gelince yeniden okunur.
@@ -607,8 +672,17 @@
   // Seçilen giriş kaydedilir; sonraki açılışlarda sorulmaz.
   function askConsoleInput(port) {
     if (noPictureClosed || demoRunning()) return;
+    linkAsked = true;
     choosingInput = true;
     showChoices(port, t('pickInputTitle'), t('pickInput').replace('%1', port), false);
+  }
+
+  // Gösterilen girişte bağlı cihaz yok (aşağıda, checkLink). others: bağlı öbür girişler; ilki seçili gelir.
+  function showNoSignal(port, others) {
+    if (noPictureClosed || noPictureShown() || demoRunning()) return;
+    choosingInput = false;
+    showChoices(port, t('noPictureTitle'), t('noSignal').replace('%1', port) + ' ' + t('noPictureChoose'), false);
+    if (others.length) focusNoPicture(others[0] - 1);
   }
 
   function showChoices(port, title, text, stillBlackHelp) {
@@ -893,17 +967,18 @@
     autoQueue = [];
     hdmiPort = to;
     save('hdmi', to);
+    save('hdmiBy', 'found');
     save('hdmiMovedFrom', from);
     save('hdmiSeen', '[]');
     tvLog('hdmi moved ' + from + '>' + to + ' (' + why + ')');
     showHdmi(to);
     setStatus('st-hdmi', hdmiText(to, 'movedInput'));
-    showInputNote(from, to);
+    showInputNote(from, to, 'inputMovedText');
   }
 
-  function showInputNote(from, to) {
+  function showInputNote(from, to, text) {
     $('input-note-title').textContent = t('inputMovedTitle').replace('%1', from);
-    $('input-note-text').textContent = t('inputMovedText').replace('%2', to);
+    $('input-note-text').textContent = t(text).replace('%2', to);
     $('input-note').className = '';
     clearTimeout(inputNoteTimer);
     inputNoteTimer = setTimeout(hideInputNote, INPUT_NOTE_MS);
@@ -912,6 +987,133 @@
   function hideInputNote() {
     clearTimeout(inputNoteTimer);
     $('input-note').className = 'hidden';
+  }
+
+  // --- Bağlı olmayan giriş (Samsung, #1934) ---
+  // Samsung boş HDMI girişini de sorunsuz açıp "oynatılıyor" bildiriyor: kayıtlı giriş yokken (HDMI 1) ya da yanlışken
+  // ekran siyah kalıyor, "görüntü gelmiyor" kutusu çıkmıyor, konsol sonradan uyanınca girişlere yeniden bakılmıyordu.
+  // platform.inputLinks (yalnız Samsung) bağlı girişleri verir; giriş gösterildikten sonra ilk 3 dk LINK_MS, sonra
+  // LINK_SLOW_MS arayla sorulur, aynı yanıt LINK_REPEAT kez üst üste gelmeden hiçbir şey yapılmaz (giriş gidip gelmesin).
+  // - Giriş bir kez canlı görülünce izleme biter: çalışan kuruluma, sonradan uyuyan konsola dokunulmaz. Boşken açılan giriş
+  //   canlanınca bir kez yeniden açılır.
+  // - Giriş boş, tek bağlı giriş var: kayıt yoksa oraya geçilir. Giriş telefondan/bilgisayardan geldiyse konsola uyanması
+  //   için LINK_SAVED_MOVE_MS verilir; geçiş kaydedilmez, kayıtlı giriş bağlanınca geri dönülür. Kumandayla seçilen
+  //   girişten kendiliğinden çıkılmaz.
+  // - Giriş boş, birden çok bağlı giriş var ya da hiç yok: giriş kutusu açılır (hiç yoksa LINK_BOX_MS sonra).
+  // - Kayıt yokken açılan giriş canlı ama ilk 3 dk içinde ikinci bir cihaz bağlandı (konsol uyandı): giriş bir kez sorulur.
+  var LINK_FIRST_MS = 3000;
+  var LINK_MS = 4000;
+  var LINK_SLOW_MS = 15000;
+  var LINK_FAST_FOR_MS = 180000;
+  var LINK_REPEAT = 2;
+  var LINK_BOX_MS = 20000;
+  var LINK_SAVED_MOVE_MS = 60000;
+  var LINK_MOVES = 3; // Kullanıcı seçene kadar en çok bu kadar kendiliğinden geçiş/yeniden açma.
+  var linkTimer = null;
+  var linkSince = 0;
+  var linkLast = '';
+  var linkRun = 0;
+  var linkDead = false;
+  var linkMoves = 0;
+  var linkReturn = 0; // Kendiliğinden bırakılan kayıtlı giriş; bağlanınca dönülür.
+  var linkAsked = false;
+
+  function watchesLink() { return typeof platform.inputLinks === 'function' && !platform.pickPort; }
+
+  // Giriş gösterildi (showHdmi): izleme baştan başlar.
+  function watchLink() {
+    if (!watchesLink()) return;
+    linkDead = false;
+    restartLink();
+  }
+
+  function restartLink() {
+    linkSince = Date.now();
+    linkLast = '';
+    linkRun = 0;
+    clearTimeout(linkTimer);
+    linkTimer = setTimeout(checkLink, LINK_FIRST_MS);
+  }
+
+  // Girişi kullanıcı ya da uygulama seçti: kendiliğinden geçişlerin sayısı ve dönülecek giriş unutulur.
+  function resetLinkWatch() {
+    linkMoves = 0;
+    linkReturn = 0;
+  }
+
+  function nextLink() {
+    clearTimeout(linkTimer);
+    linkTimer = setTimeout(checkLink, Date.now() - linkSince < LINK_FAST_FOR_MS ? LINK_MS : LINK_SLOW_MS);
+  }
+
+  function checkLink() {
+    linkTimer = null;
+    var port = hdmiPort;
+    if (port !== shownPort || demoRunning() || document.hidden || leaving || hdmiHeld || sourceTipShown()) return nextLink();
+    try {
+      platform.inputLinks(port, function (links) {
+        // Yanıt beklerken giriş değiştiyse yeni izleme kurulmuştur.
+        if (port !== shownPort || linkTimer !== null) return;
+        if (!links) return nextLink();
+        var state = (links.live ? '+' : '-') + links.connected.join(',');
+        if (state !== linkLast) tvLog('hdmi links ' + links.text + ' (showing ' + port + ')');
+        linkRun = state === linkLast ? linkRun + 1 : 1;
+        linkLast = state;
+        if (linkRun < LINK_REPEAT || !settleLink(port, links)) nextLink();
+      });
+    } catch (e) {}
+  }
+
+  // true: izleme bitti ya da giriş yeniden açıldı (izlemeyi showHdmi kurdu).
+  function settleLink(port, links) {
+    var by = savedBy();
+    var waited = Date.now() - linkSince;
+    var others = links.connected.filter(function (p) { return p !== port; });
+    if (linkReturn && others.indexOf(linkReturn) >= 0) {
+      var back = linkReturn;
+      linkReturn = 0;
+      openLinked(port, back, 'saved input connected');
+      return true;
+    }
+    if (links.live) {
+      if (linkDead && linkMoves < LINK_MOVES) {
+        linkMoves++;
+        tvLog('hdmi reopen ' + port + ' (connected)');
+        showHdmi(port);
+        return true;
+      }
+      if (linkDead) notePicture(port, 'playing');
+      linkDead = false;
+      if (!by && !linkAsked) {
+        if (!others.length || !server || !eventSource) return waited >= LINK_FAST_FOR_MS;
+        askConsoleInput(port);
+      }
+      return !linkReturn;
+    }
+    if (!linkDead) {
+      linkDead = true;
+      pictureOk = false;
+      setStatus('st-video', t('noSignalShort'), 'bad');
+    }
+    var mayMove = !by || (by !== 'tv' && waited >= LINK_SAVED_MOVE_MS && !noPictureClosed);
+    if (others.length === 1 && mayMove && linkMoves < LINK_MOVES) {
+      linkMoves++;
+      if (by && Number(load('hdmi')) === port) linkReturn = port;
+      openLinked(port, others[0], 'not connected');
+      return true;
+    }
+    // Telefon/bilgisayar bağlı değilken bekleme ekranı (ne yapılacağı, eşleşme kodu) kutuyla kapatılmaz.
+    if (server && eventSource && (waited >= LINK_BOX_MS || (!by && others.length > 1))) showNoSignal(port, others);
+    return false;
+  }
+
+  // Kendiliğinden geçiş: kaydedilmez (Samsung girişteki cihazın konsol olduğunu bildirmez), TV'de kısa not çıkar.
+  function openLinked(from, to, why) {
+    hdmiPort = to;
+    tvLog('hdmi moved ' + from + '>' + to + ' (' + why + ')');
+    showHdmi(to);
+    setStatus('st-hdmi', Number(load('hdmi')) === to ? hdmiText(to) : hdmiText(to, 'auto'));
+    showInputNote(from, to, 'inputOpenedText');
   }
 
   // --- Altyazı ---
@@ -3686,10 +3888,7 @@
     if ($('subtitle-text').rawText !== undefined && shown) setLineText('subtitle-text', shown, !!shownParagraphs, fontBase, $('subtitle-text').speakers);
     layout();
     // Kurulumda bilgisayarda seçilen TV girişi: yalnız değer değişince açılır (TV'de elle seçilen giriş ezilmez).
-    if (style.hdmiInput >= 1 && style.hdmiInput <= 4 && String(style.hdmiInput) !== load('appHdmi')) {
-      save('appHdmi', style.hdmiInput);
-      chooseHdmiFromComputer(Number(style.hdmiInput));
-    }
+    applyAppInput(style.hdmiInput);
     if (style.bottomPercent >= 0 && String(style.bottomPercent) !== load('appBottom')) {
       save('appBottom', style.bottomPercent);
       save('bottom', '');
@@ -3858,7 +4057,7 @@
         pairRequest('POST', address, '/pair', function (ticket, status) {
           if (generation !== connectionGeneration) return;
           if (status === 409) {
-            // Bilgisayar/telefon şu an eşleştirme kabul etmiyor (çeviri sürmüyor, "TV eşleştir" açılmamış ya da başka
+            // Bilgisayar/telefon şu an eşleştirme kabul etmiyor (çeviri sürmüyor, eşleştirme penceresi açılmamış ya da başka
             // istek bekliyor). "Eşleştirme tamamlanmadı, Tamam'a basın" yazıp Tamam'ı boşa bastırmak yerine ne yapılacağı
             // söylenir ve birkaç saniyede bir kendiliğinden yeniden denenir; onay penceresi açılınca kod hemen çıkar.
             pairingActive = false;
@@ -3982,12 +4181,15 @@
     }
     setStatus('st-conn', t('connecting'), 'muted');
     streamPort = shownPort;
+    streamMarked = unsharedChoice();
+    skipAppInputUntil = streamMarked ? Date.now() + ECHO_MS : 0;
+    if (streamMarked) sharedChoices = sharedChoices.concat({ port: shownPort, at: Date.now() }).slice(-8);
     // Sürüm (v) akışla bildirilir: bilgisayar ve telefon TV'deki uygulamanın eski kaldığını LG geliştirici moduna
     // bağlanamasa da bununla anlar ve "TV uygulamasını güncelle" der (GitHub #884, #891). 0.9.69'den eski TV
     // uygulamaları v göndermez; CouchSubs v'siz TV'yi eski sayar.
     // store=play: uygulama Google Play'den kurulmuş; telefon/bilgisayar güncellemeyi kendisi kurmaz, Play Store'u gösterir.
     eventSource = new EventSource(authenticatedUrl(address, '/events?v=' + APP_VERSION + (shownPort ? '&hdmi=' + shownPort : '')
-      + (fromPlayStore() ? '&store=play' : '')));
+      + (streamMarked ? '&hdmiBy=tv' : '') + (fromPlayStore() ? '&store=play' : '')));
     lastActivity = Date.now();
     // Bu bağlantının akışı. Kapatılmış eski akışın sırada bekleyen geri çağrıları (onopen, onerror, ping, olaylar) yok
     // sayılır: eski akışın geç gelen hatası o anki bağlantı numarasını okuyup 5 sn sonra eski adrese yeniden bağlanıyordu.
@@ -4915,6 +5117,8 @@
       if (!resumeAfterHidden()) reviveStream();
       noteVisible();
       checkInput('visible');
+      // Boş girişin süreleri öne gelişten sayılır (izleme bitmediyse).
+      if (linkTimer !== null) restartLink();
     }
   }
   // Ekranın görünmez olduğunu document.hidden'dan başka yoldan bilen platform (Android TV: Activity onStop/onStart) çağırır.
@@ -5065,8 +5269,12 @@
       runNoPicture(noPictureActions[noPictureFocus]);
     } else if (code === 48) { // 0: elle seçimi unut, konsolu yeniden ara
       save('hdmi', '');
+      save('hdmiBy', '');
       save('hdmiPinned', '');
       save('hdmiMovedFrom', '');
+      resetLinkWatch();
+      linkAsked = false;
+      watchLink();
       autoSelectConsole(function () {
         setStatus('st-hdmi', hdmiPort + ' (' + t('consoleNotFound') + ')', 'bad');
       });

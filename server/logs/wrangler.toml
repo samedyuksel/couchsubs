@@ -6,7 +6,8 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
-# Günlükler logs/<kod>.gz, saatlik IP sayaçları rate/<saat>/<özet>. Kova: `npx wrangler r2 bucket create couchsubs-logs`.
+# Günlükler logs/<kod>.gz, saatlik IP sayaçları rate/<saat>/<özet>, günlük sayaçlar rate-day/<gün>/<özet|total>.
+# Kova: `npx wrangler r2 bucket create couchsubs-logs`.
 # 30 gün sonra silme R2 yaşam döngüsü kuralıyla (README) ve ayrıca aşağıdaki günlük temizlikle.
 [[r2_buckets]]
 binding = "LOGS"

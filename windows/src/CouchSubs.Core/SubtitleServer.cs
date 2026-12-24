@@ -468,6 +468,14 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// TV'nin adresiyle (bilinmiyorsa boş; bkz. <see cref="SubtitleAccess.TvHost"/>) çağrılır (iş parçacığı havuzunda).</summary>
     public event Action<string, string>? TvAppVersionReported;
 
+    /// <summary>Kullanıcı girişi TV'de kumandayla seçti (TV 0.9.150+, <c>/events?hdmi=2&amp;hdmiBy=tv</c>): giriş ve TV'nin adresi
+    /// (bilinmiyorsa boş; iş parçacığı havuzunda). Uygulama kendi "TV girişi" ayarına yazar. Mac/iPhone ve Android ile aynı.</summary>
+    public event Action<int, string>? TvInputChosen;
+
+    /// <summary>Akışın bildirdiği giriş TV'de elle seçildiyse numarası; TV'nin kendiliğinden açtığı giriş ve eski TV
+    /// uygulaması null.</summary>
+    public static int? ParseChosenInput(string? hdmi, string? by) => by == "tv" ? ParseHdmiPort(hdmi) : null;
+
     /// <summary>
     /// Sürümü bildiren TV kayıtlı (seçilen) TV mi? Adreslerden biri bilinmiyorsa evet sayılır (Android TV adressiz
     /// eşlenebilir). Aynı ağda iki TV varken (LG ve Android TV) öbür TV'nin uygulaması bağlanıp sürümünü bildirince bu
@@ -1257,6 +1265,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                     // TV uygulamasının sistemi (Tizen/webOS/Android TV): yanlış markayla kaydedilmiş TV'nin onarımı için (#1862).
                     global::CouchSubs.Core.LgTv.TvAppPlatforms.Record(peer, request.UserAgent);
                     TvAppVersionReported?.Invoke(version, peer);
+                    if (ParseChosenInput(request.Parameter("hdmi"), request.Parameter("hdmiBy")) is { } chosen) TvInputChosen?.Invoke(chosen, peer);
                 }
                 await OpenStream(tcp, obs, cors, checkedKey, obs ? null : ParseHdmiPort(request.Parameter("hdmi")), unreported, viewerKind);
             }

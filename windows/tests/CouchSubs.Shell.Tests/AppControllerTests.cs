@@ -3637,6 +3637,19 @@ public class TvAppInstallTests
         Assert.Equal(TvAppKind.Unknown, controller.TvApp.Kind);
     }
 
+    /// <summary>TV'de kumandayla seçilen giriş "TV girişi" ayarına yazılır; başka TV'nin seçimi yazılmaz.</summary>
+    [Fact]
+    public async Task InputChosenOnTheTvIsSaved()
+    {
+        var controller = Make(new FakeServices());
+        await controller.PairAsync(Tv);
+        controller.TryHdmiInput(1, confirmed: true);
+        controller.TvInputChosen(3, "203.0.113.7");
+        Assert.Equal(1, controller.Settings.Style.HdmiInput);
+        controller.TvInputChosen(3, Tv.Host);
+        Assert.Equal(3, controller.Settings.Style.HdmiInput);
+    }
+
     /// <summary>#884, #891: anahtar bu bilgisayarda yokken TV'deki LG uygulaması eski kalıyor, hiç uyarı çıkmıyordu. TV
     /// sürümünü altyazı akışıyla bildirir (bildirmeyen eski sayılır); ana ekran "TV uygulamasını güncelle" der.</summary>
     [Fact]

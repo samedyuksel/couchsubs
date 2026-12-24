@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accepts } from "../src/filter.js";
-import worker, { key, resetStatsCache, STATS_KEY, gameName, titleId, unavailableFor, ownApp, QUOTA_BLOCK, SATURATED, BUDGET_ID, BUDGET_BLOCK } from "../src/index.js";
+import worker, { key, resetStatsCache, STATS_KEY, gameName, titleId, unavailableFor, ownApp, QUOTA_BLOCK, SATURATED, BUDGET_ID, BUDGET_BLOCK,
+  NET_DAILY_LIMIT, NET_LARGE, clientNet, dropOldNets } from "../src/index.js";
 import { periodOf, sightingsTable, rotateSightings, PERIOD_DAYS } from "../src/sightings.js";
 import { GENERAL, jobPackId, nameJobs, runAutopack } from "../src/autopack.js";
 import { gameKey, gameSlug } from "../src/games.js";
@@ -841,4 +842,76 @@ test("dönem bakımı önceki, şimdiki ve sonraki tabloyu kurar; iki eski döne
     `DROP TABLE IF EXISTS ${sightingsTable(n - 2)}`, `DROP TABLE IF EXISTS ${sightingsTable(n - 3)}`,
   ]);
   assert.ok(sqls.slice(0, 3).every((s) => s.endsWith("WITHOUT ROWID")));
+});
+
+// Kurulum kimliği istemcide üretilir: her istekte yeni kimlikle gelen tek kaynak günlük yazma tavanını tek başına
+// doldurabiliyordu. Ağın (IPv6'da /64) sayılan satırları günde NET_DAILY_LIMIT'i aşamaz; olağan gönderim D1'e ek yazmaz.
+const fromNet = (env, ip, n, count, headers = {}) => worker.fetch(new Request("https://pool.test/v1/lines", {
+  method: "POST",
+  headers: { "cf-connecting-ip": ip, ...headers },
+  body: JSON.stringify({
+    install: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, app: "0.1.0-beta.46",
+    lines: Array.from({ length: count }, (_, i) => ({ text: `Keep moving number ${n} ${i} now.` })),
+  }),
+}), env);
+const netRows = (DB) => [...DB.quotas].filter(([k]) => k.startsWith("net:"));
+// Cloudflare'in Rate Limiting bağı gibi: sayım eşiğin altındaysa geçer, `delta` eklenir; reddedilen sayılmaz.
+const limiter = (limit) => {
+  const counts = new Map();
+  return { counts, limit: async ({ key, delta = 1 }) => {
+    const n = counts.get(key) ?? 0;
+    if (n >= limit) return { success: false };
+    counts.set(key, n + delta);
+    return { success: true };
+  } };
+};
+
+test("ağ: IPv6'da /64, IPv4'te adresin kendisi", () => {
+  assert.equal(clientNet("203.0.113.9"), "203.0.113.9");
+  assert.equal(clientNet("2a02:0e0:12:3400:1:2:3:4"), "2a02:e0:12:3400::/64");
+  assert.equal(clientNet("2a02:e0:12:3400::9"), "2a02:e0:12:3400::/64");
+});
+
+test("olağan gönderimde ağ sayacı D1'e yazılmaz; büyük istek ve dakikalık eşiği aşan ağ sayılır, IP yazılmaz", async () => {
+  const DB = fakeDB();
+  const env = { DB, NET_LIMITER: limiter(60), ADMIN_TOKEN: "gizli" };
+  for (let i = 1; i <= 6; i++) assert.equal((await fromNet(env, "203.0.113.9", i, 10)).status, 200);
+  assert.equal(netRows(DB).length, 0);
+  // Eşik doldu: sonraki istek sayılır ama kabul edilir.
+  assert.equal((await fromNet(env, "203.0.113.9", 7, 10)).status, 200);
+  assert.deepEqual(netRows(DB).map(([, n]) => n), [10]);
+  // Kuyruğu birikmiş istemci: eşiğe bakılmadan sayılır; aynı /64 tek ağdır.
+  assert.equal((await fromNet(env, "2a02:e0:12:3400::1", 8, NET_LARGE + 1)).status, 200);
+  assert.equal((await fromNet(env, "2a02:e0:12:3400::2", 9, NET_LARGE + 1)).status, 200);
+  assert.deepEqual(netRows(DB).map(([, n]) => n).sort((a, b) => a - b), [10, 2 * (NET_LARGE + 1)]);
+  assert.ok(![...DB.quotas.keys()].some((k) => k.includes("203.0.113") || k.includes("2a02")));
+  // Bağ kurulmamışsa ya da hata verirse olağan gönderim engellenmez, sayılmaz.
+  for (const broken of [undefined, { limit: async () => { throw new Error("x"); } }]) {
+    const other = fakeDB();
+    assert.equal((await fromNet({ DB: other, NET_LIMITER: broken }, "203.0.113.9", 1, 10)).status, 200);
+    assert.equal(netRows(other).length, 0);
+  }
+});
+
+test("ağın günlük sınırı dolunca yeni kurulum kimliği de 429 alır; başka ağ etkilenmez, satır yazılmaz", async () => {
+  const DB = fakeDB();
+  const env = { DB, ADMIN_TOKEN: "gizli" };
+  assert.equal((await fromNet(env, "203.0.113.9", 1, 200)).status, 200);
+  const [id] = netRows(DB)[0];
+  DB.quotas.set(id, NET_DAILY_LIMIT);
+  DB.writes = 0;
+  const reply = await fromNet(env, "203.0.113.9", 2, 200);
+  assert.equal(reply.status, 429);
+  assert.deepEqual(await reply.json(), { error: "net_quota" });
+  const wait = Number(reply.headers.get("retry-after"));
+  assert.ok(wait >= 60 && wait <= 86400 + 600, String(wait));
+  assert.equal(DB.writes, 0);
+  assert.equal((await fromNet(env, "198.51.100.7", 3, 200)).status, 200);
+});
+
+test("geçmiş günlerin ağ sayaçları gece silinir; kurulum kotasına ve yazma sayacına dokunulmaz", async () => {
+  const calls = [];
+  const env = { DB: { prepare: (sql) => ({ bind: (...args) => ({ run: async () => { calls.push([sql, args]); } }) }) } };
+  await dropOldNets(env, new Date("2026-12-24T03:02:00Z"));
+  assert.deepEqual(calls, [["DELETE FROM quota WHERE install>='net:' AND install<'net;' AND day<?", ["2026-12-24"]]]);
 });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import Network
 import XCTest
 @testable import CouchSubsCore
 
@@ -73,6 +74,59 @@ final class SubtitleServerTests: XCTestCase {
         XCTAssertNil(SubtitleServer.hdmiPort("12"))
         XCTAssertNil(SubtitleServer.hdmiPort(nil))
         XCTAssertEqual(SubtitleServer.hdmiPort("4"), 4)
+    }
+
+    /// Yalnız kumandayla seçilen giriş (hdmiBy=tv) uygulamaya bildirilir; TV'nin kendi açtığı giriş ve OBS bildirilmez.
+    func testReportsOnlyTheInputChosenOnTheTV() async throws {
+        XCTAssertEqual(SubtitleServer.chosenInput(hdmi: "2", by: "tv"), 2)
+        XCTAssertNil(SubtitleServer.chosenInput(hdmi: "2", by: nil))
+        XCTAssertNil(SubtitleServer.chosenInput(hdmi: "2", by: "auto"))
+        XCTAssertNil(SubtitleServer.chosenInput(hdmi: "7", by: "tv"))
+        XCTAssertNil(SubtitleServer.chosenInput(hdmi: nil, by: "tv"))
+        let server = SubtitleServer(port: 0)
+        let chosen = LockedList()
+        server.onTVInputChosen = { port, _ in chosen.append(port) }
+        let port = try await server.start()
+        defer { server.stop() }
+        for query in ["hdmi=1", "viewer=obs&hdmi=4&hdmiBy=tv", "hdmi=3&hdmiBy=tv"] {
+            let (bytes, _) = try await URLSession.shared.bytes(from: URL(string: "http://127.0.0.1:\(port)/events?\(query)")!)
+            if query.hasSuffix("3&hdmiBy=tv") { try await waitUntil { !chosen.values.isEmpty } }
+            bytes.task.cancel()
+        }
+        XCTAssertEqual(chosen.values, [3])
+    }
+
+    private final class LockedList: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [Int] = []
+        func append(_ value: Int) { lock.withLock { list.append(value) } }
+        var values: [Int] { lock.withLock { list } }
+    }
+
+    /// İsteğini tamamlamayan bağlantı süre dolunca kapanır; açık /events akışı ve tamamlanan istek etkilenmez.
+    func testClosesConnectionsThatNeverFinishTheirRequest() async throws {
+        let server = SubtitleServer(port: 0)
+        server.requestTimeout = 0.5
+        let port = try await server.start()
+        defer { server.stop() }
+        let (stream, _) = try await URLSession.shared.bytes(from: URL(string: "http://127.0.0.1:\(port)/events?v=0.9.150")!)
+        try await waitUntil { server.connectedClients == 1 }
+
+        let closed = LockedList()
+        let half = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .tcp)
+        half.start(queue: .global())
+        half.send(content: Data("GET /hello HTTP/1.1\r\nHost: x\r\n".utf8), completion: .idempotent)
+        half.receive(minimumIncompleteLength: 1, maximumLength: 64) { data, _, isComplete, error in
+            if data == nil, isComplete || error != nil { closed.append(1) }
+        }
+        let started = Date()
+        try await waitUntil { !closed.values.isEmpty }
+        XCTAssertGreaterThan(Date().timeIntervalSince(started), 0.3)
+        half.cancel()
+
+        try await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertEqual(server.connectedClients, 1, "akış açık kalmalı")
+        stream.task.cancel()
     }
 
     /// TV uygulaması sürümünü akışla bildirir; bildirmeyen TV (0.9.69'den eski) eski sayılır, OBS sayılmaz (#884, #891).

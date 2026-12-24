@@ -224,6 +224,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         server.ScreenGone += OnScreenGone;
         server.LegacyClientConnected += OnLegacyClient;
         server.TvAppVersionReported += OnTvAppVersion;
+        server.TvInputChosen += OnTvInputChosen;
         server.PairingRequested += OnPairingRequest;
         server.TvStale += OnTvStale;
         server.ViewerConnected += OnViewerConnected;
@@ -241,6 +242,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         server.ScreenGone -= OnScreenGone;
         server.LegacyClientConnected -= OnLegacyClient;
         server.TvAppVersionReported -= OnTvAppVersion;
+        server.TvInputChosen -= OnTvInputChosen;
         server.PairingRequested -= OnPairingRequest;
         server.TvStale -= OnTvStale;
         server.ViewerConnected -= OnViewerConnected;
@@ -385,6 +387,17 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         var fromPlay = server.TvAppFromPlay;
         post(() => TvAppReported(version, host, fromPlay));
+    }
+
+    private void OnTvInputChosen(int input, string host) => post(() => TvInputChosen(input, host));
+
+    /// <summary>TV'de elle seçilen giriş (yalnız kayıtlı TV'den) "TV girişi" ayarına yazılır; TV'nin otomatik denemeleri
+    /// yazılmaz. Dört platformda aynı.</summary>
+    public void TvInputChosen(int input, string host)
+    {
+        if (!SubtitleServer.IsFromSavedTv(host, tv?.Host) || settings.Style.HdmiInput == input) return;
+        TryHdmiInput(input, confirmed: true);
+        SubtitleLog.Write($"TV girişi TV'de seçildi: HDMI {input}, ayara yazıldı");
     }
 
     /// <summary>

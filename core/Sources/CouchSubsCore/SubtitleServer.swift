@@ -490,6 +490,13 @@ public final class SubtitleServer: @unchecked Sendable {
     /// adresiyle (bilinmiyorsa boş; bkz. `SubtitleAccess.tvHost`) ana iş parçacığında çağrılır.
     public var onTVAppVersion: (@Sendable (_ version: String, _ host: String) -> Void)?
 
+    /// Kullanıcı girişi TV'de kumandayla seçti (TV 0.9.150+, `/events?hdmi=2&hdmiBy=tv`): giriş ve TV'nin adresi
+    /// (bilinmiyorsa boş), ana iş parçacığında. Uygulama kendi "TV girişi" ayarına yazar. Windows ve Android ile aynı.
+    public var onTVInputChosen: (@Sendable (_ port: Int, _ host: String) -> Void)?
+
+    /// Akışın bildirdiği giriş TV'de elle seçildiyse numarası; TV'nin kendiliğinden açtığı giriş ve eski TV uygulaması nil.
+    static func chosenInput(hdmi: String?, by: String?) -> Int? { by == "tv" ? hdmiPort(hdmi) : nil }
+
     /// `v` parametresi: yalnız rakam ve nokta, en çok 20 karakter; yoksa ya da bozuksa boş (eski TV sayılır).
     static func tvAppVersion(_ value: String?) -> String {
         guard let value, !value.isEmpty, value.count <= 20, value.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else { return "" }
@@ -1189,21 +1196,30 @@ public final class SubtitleServer: @unchecked Sendable {
             return
         }
         connection.start(queue: queue)
-        readRequest(connection, buffer: Data())
+        // İsteğini tamamlamayan bağlantı (yarım başlık, sessiz soket) açık kalmaz. Yalnız başlık okunurken geçerlidir; /events
+        // akışını etkilemez (Windows ve Android ile aynı süre).
+        let deadline = DispatchWorkItem { connection.cancel() }
+        queue.asyncAfter(deadline: .now() + requestTimeout, execute: deadline)
+        readRequest(connection, buffer: Data(), deadline: deadline)
     }
 
-    private func readRequest(_ connection: NWConnection, buffer: Data) {
+    /// İstek başlığının tamamlanması için tanınan süre (sn).
+    var requestTimeout: TimeInterval = 10
+
+    private func readRequest(_ connection: NWConnection, buffer: Data, deadline: DispatchWorkItem) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             var buffer = buffer
             if let data { buffer.append(data) }
             if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
+                deadline.cancel()
                 let head = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
                 self.route(connection, requestLine: head)
             } else if isComplete || error != nil || buffer.count > 65536 {
+                deadline.cancel()
                 connection.cancel()
             } else {
-                self.readRequest(connection, buffer: buffer)
+                self.readRequest(connection, buffer: buffer, deadline: deadline)
             }
         }
     }
@@ -1271,6 +1287,10 @@ public final class SubtitleServer: @unchecked Sendable {
                 // TV uygulamasının sistemi (Tizen/webOS/Android TV): yanlış markayla kaydedilmiş TV'nin onarımı için (#1862).
                 TVAppPlatform.Registry.shared.record(host: peer, userAgent: request.userAgent)
                 if let handler = onTVAppVersion { DispatchQueue.main.async { handler(version, peer) } }
+                if let handler = onTVInputChosen,
+                   let port = Self.chosenInput(hdmi: request.parameter("hdmi"), by: request.parameter("hdmiBy")) {
+                    DispatchQueue.main.async { handler(port, peer) }
+                }
             }
             openStream(connection, viewer: obs, legacy: unreported, cors: cors,
                        viewerKind: ViewerLinkLog.kind(request.parameter("viewer")))

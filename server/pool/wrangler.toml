@@ -39,3 +39,10 @@ invocation_logs = false
 # D1'de ayda 50 milyon satır yazımı ücrete dahil; 1,3 milyon/gün bunun altında kalır. 0 havuzu durdurur.
 [vars]
 DAILY_WRITE_BUDGET = "1300000"
+
+# Ağ başına dakikalık eşik (src/index.js countedNet): aşan ağın satırları D1'de günlük sınıra sayılır; bu bağ isteği tek
+# başına reddettirmez ve D1'e yazmaz. limit: 60 sn'deki satır. `delta` alanı kullanılır; Wrangler 4.36+ gerekir.
+[[ratelimits]]
+name = "NET_LIMITER"
+namespace_id = "18120"
+simple = { limit = 60, period = 60 }

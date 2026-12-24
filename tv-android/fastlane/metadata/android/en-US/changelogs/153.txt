@@ -1,0 +1,1 @@
+0.9.150: Shorter pairing instructions (start translation on your phone or computer; the code appears on the TV); the list of remote keys now suits remotes without number or color keys.

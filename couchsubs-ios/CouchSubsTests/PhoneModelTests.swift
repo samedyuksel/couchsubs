@@ -160,6 +160,18 @@ final class PhoneModelTests: XCTestCase {
         model.stop()
     }
 
+    /// TV'de kumandayla seçilen giriş "TV girişi" ayarına yazılır; başka TV'nin seçimi yazılmaz.
+    func testInputChosenOnTheTVIsSaved() async throws {
+        let model = makeModel()
+        try await model.pair(LGTV(name: "LG", host: "192.168.1.30", brand: .lg))
+        model.settings.style.hdmiInput = 1
+        model.tvInputChosen(3, from: "192.168.1.41")
+        XCTAssertEqual(model.settings.style.hdmiInput, 1)
+        model.tvInputChosen(3, from: "192.168.1.30")
+        XCTAssertEqual(model.settings.style.hdmiInput, 3)
+        model.stop()
+    }
+
     /// #985: Android TV DHCP'den yeni adres aldı. Kurulum TV'yi yeni adreste bulup kaydı güncelliyordu ama çeviri sürerken
     /// çalışan bekçi eski adresi tutuyor, TV uygulaması hep eski adreste açılmaya çalışılıyordu. Bekçi yeni adresle yeniden
     /// kurulur; eski bekçinin geç gelen açma sonucu yok sayılır.

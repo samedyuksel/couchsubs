@@ -300,6 +300,9 @@ class SubtitleServer(
         /** `hdmi` parametresi: 1-4 arası tek rakam, değilse null. */
         fun hdmiPort(value: String?): Int? = value?.singleOrNull()?.takeIf { it in '1'..'4' }?.let { it - '0' }
 
+        /** Akışın bildirdiği giriş TV'de elle seçildiyse numarası; TV'nin kendiliğinden açtığı giriş ve eski TV uygulaması null. */
+        fun chosenInput(hdmi: String?, by: String?): Int? = if (by == "tv") hdmiPort(hdmi) else null
+
         /**
          * `/hello` yanıtı: uygulama, kurulum kimliği, bağlı TV sayısı ve `live` (Mac ve Windows ile aynı biçim). `live`: bu
          * telefon çeviriyor ve altyazıyı TV'ye gönderiyor (1) ya da boşta (0). Aynı ağda iki CouchSubs varken TV kayıtlı ama
@@ -664,6 +667,12 @@ class SubtitleServer(
 
     /** TV uygulaması altyazı akışına her bağlandığında bildirdiği sürümle (boş: eski TV uygulaması) çağrılır (sunucunun iş parçacığında). */
     @Volatile var onTvAppVersion: ((version: String, host: String) -> Unit)? = null
+
+    /**
+     * Kullanıcı girişi TV'de kumandayla seçti (TV 0.9.150+, `/events?hdmi=2&hdmiBy=tv`): giriş ve TV'nin adresi (sunucunun
+     * iş parçacığında). Uygulama kendi "TV girişi" ayarına yazar. Mac/iPhone ve Windows ile aynı.
+     */
+    @Volatile var onTvInputChosen: ((port: Int, host: String) -> Unit)? = null
 
     /**
      * Bu telefonun paketindeki TV uygulamasının sürümü: `link` olayının `latest` alanıyla TV'ye bildirilir. TV'deki
@@ -1118,6 +1127,7 @@ class SubtitleServer(
                         // TV uygulamasının sistemi (Tizen/webOS/Android TV): yanlış markayla kaydedilmiş TV'nin onarımı için (#1862).
                         TvAppPlatform.record(peer, request.userAgent)
                         onTvAppVersion?.invoke(version, peer)
+                        chosenInput(request.parameter("hdmi"), request.parameter("hdmiBy"))?.let { onTvInputChosen?.invoke(it, peer) }
                     }
                     openStream(socket, obs, cors, checkedKey, unreported, ViewerLinkLog.kind(request.parameter("viewer")))
                 }

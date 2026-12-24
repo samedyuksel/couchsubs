@@ -5,16 +5,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import worker, {
-  ALPHABET, CODE, HOURLY_LIMIT, MAX_BYTES, cleanup, hourWindow, inflatedSize, newCode, normalizeCode, objectKey,
+  ALPHABET, CODE, DAILY_LIMIT, DAILY_TOTAL, HOURLY_LIMIT, MAX_BYTES, cleanup, clientNet, dayWindow, hourWindow, inflatedSize,
+  newCode, normalizeCode, objectKey,
 } from "../src/index.js";
 
 function fakeR2() {
   const objects = new Map();
+  let version = 0;
   const bucket = {
     objects,
     async put(key, value, options = {}) {
+      // Koşul tutmazsa R2 yazmaz ve null döner.
+      const match = options.onlyIf?.etagMatches;
+      if (match !== undefined && objects.get(key)?.etag !== match) return null;
       const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
-      objects.set(key, { bytes, uploaded: options.uploaded ?? new Date(), customMetadata: options.customMetadata ?? {} });
+      const etag = `e${++version}`;
+      objects.set(key, { bytes, etag, uploaded: options.uploaded ?? new Date(), customMetadata: options.customMetadata ?? {} });
+      return { key, etag };
     },
     async head(key) {
       return objects.has(key) ? { key } : null;
@@ -23,6 +30,7 @@ function fakeR2() {
       const o = objects.get(key);
       if (!o) return null;
       return {
+        etag: o.etag,
         customMetadata: o.customMetadata,
         uploaded: o.uploaded,
         body: new Blob([o.bytes]).stream(),
@@ -130,6 +138,82 @@ test("IP başına saatte 5 yükleme; sonraki saatte yeniden açılır; IP açık
   assert.equal((await worker.fetch(post(gz("başka ip"), { "cf-connecting-ip": "198.51.100.7" }), e, {}, NOW)).status, 201);
   assert.equal((await worker.fetch(post(gz("yeni saat")), e, {}, NOW + 3600 * 1000)).status, 201);
   for (const key of e.LOGS.objects.keys()) assert.ok(!key.includes("203.0.113.9"), key);
+});
+
+test("IPv6'da /64 tek gönderen sayılır; IPv4 adresi olduğu gibi", () => {
+  assert.equal(clientNet("203.0.113.9"), "203.0.113.9");
+  assert.equal(clientNet("::ffff:203.0.113.9"), "203.0.113.9");
+  assert.equal(clientNet("2A02:0E0:12:3400:aaaa:bbbb:cccc:1"), "2a02:e0:12:3400::/64");
+  assert.equal(clientNet("2a02:e0:12:3400::1"), "2a02:e0:12:3400::/64");
+  assert.equal(clientNet("2a02:e0::1"), "2a02:e0:0:0::/64");
+  assert.equal(clientNet("::1"), "0:0:0:0::/64");
+  assert.equal(clientNet(null), "unknown");
+});
+
+test("aynı /64'teki değişen IPv6 adresleri saatlik sınırı paylaşır, başka /64 paylaşmaz", async () => {
+  const e = env();
+  const from = (ip) => worker.fetch(post(gz("g"), { "cf-connecting-ip": ip }), e, {}, NOW);
+  for (let i = 1; i <= HOURLY_LIMIT; i++) assert.equal((await from(`2a02:e0:12:3400::${i}`)).status, 201);
+  assert.equal((await from("2a02:e0:12:3400::99")).status, 429);
+  assert.equal((await from("2a02:e0:12:3401::1")).status, 201);
+});
+
+test("ağ başına günlük sınır gün sonuna kadar; ertesi gün açılır", async () => {
+  const e = env();
+  assert.deepEqual(dayWindow(NOW), { day: "20261129", retryAfter: 9 * 3600 + 40 * 60 });
+  const start = Date.UTC(2026, 10, 29);
+  let sent = 0;
+  for (let hour = 0; hour < 23; hour++) for (let i = 0; i < HOURLY_LIMIT; i++) {
+    const res = await worker.fetch(post(gz("g")), e, {}, start + hour * 3600 * 1000);
+    if (res.status === 201) sent++;
+    else assert.equal(res.headers.get("retry-after"), String((24 - hour) * 3600));
+  }
+  assert.equal(sent, DAILY_LIMIT);
+  assert.equal((await worker.fetch(post(gz("başka ev"), { "cf-connecting-ip": "198.51.100.7" }), e, {}, start + 22 * 3600 * 1000)).status, 201);
+  assert.equal((await worker.fetch(post(gz("ertesi gün")), e, {}, start + 24 * 3600 * 1000)).status, 201);
+});
+
+test("bütün gönderenlerin günlük toplamı dolunca yükleme durur", async () => {
+  const e = env();
+  await e.LOGS.put("rate-day/20261129/total", String(DAILY_TOTAL - 1));
+  assert.equal((await worker.fetch(post(gz("son")), e, {}, NOW)).status, 201);
+  const full = await worker.fetch(post(gz("fazla"), { "cf-connecting-ip": "198.51.100.7" }), e, {}, NOW);
+  assert.equal(full.status, 429);
+  assert.equal(full.headers.get("retry-after"), String(dayWindow(NOW).retryAfter));
+  assert.equal([...e.LOGS.objects.keys()].filter((k) => k.startsWith("logs/")).length, 1);
+});
+
+test("aynı anda gelen yüklemeler sınırı aşamaz (koşullu sayaç)", async () => {
+  const e = env();
+  await e.LOGS.put("rate-day/20261129/total", String(DAILY_TOTAL - 2));
+  const replies = await Promise.all(Array.from({ length: 6 }, (_, i) =>
+    worker.fetch(post(gz(`g${i}`), { "cf-connecting-ip": `198.51.100.${i + 1}` }), e, {}, NOW)));
+  assert.ok(replies.filter((r) => r.status === 201).length <= 2);
+  assert.ok(Number(await (await e.LOGS.get("rate-day/20261129/total")).text()) <= DAILY_TOTAL);
+});
+
+test("sayaç yazımı sürekli çakışırsa yükleme gün sonuna değil birkaç saniye sonraya bırakılır", async () => {
+  const e = env();
+  const put = e.LOGS.put;
+  let failures = 1;
+  e.LOGS.put = async (key, ...rest) => {
+    if (key.endsWith("/total") && failures-- > 0) throw new Error("put: too many requests");
+    return put(key, ...rest);
+  };
+  assert.equal((await worker.fetch(post(gz("bir kez çakıştı")), e, {}, NOW)).status, 201);
+  failures = Infinity;
+  const busy = await worker.fetch(post(gz("hep çakışıyor")), e, {}, NOW);
+  assert.equal(busy.status, 429);
+  assert.equal(busy.headers.get("retry-after"), "5");
+});
+
+test("temizlik geçmiş günlerin günlük sayaçlarını siler, bugününkini bırakır", async () => {
+  const e = env();
+  for (const key of ["rate-day/20261128/abc", "rate-day/20261128/total", "rate-day/20261129/abc", "rate-day/20261129/total"]) {
+    await e.LOGS.put(key, "1", { uploaded: new Date(NOW - 10 * 3600 * 1000) });
+  }
+  assert.equal(await cleanup(e, NOW), 2);
+  assert.deepEqual([...e.LOGS.objects.keys()].sort(), ["rate-day/20261129/abc", "rate-day/20261129/total"]);
 });
 
 test("temizlik 30 günden eski günlükleri ve eski sayaçları siler", async () => {
