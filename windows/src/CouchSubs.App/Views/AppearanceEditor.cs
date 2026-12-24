@@ -41,6 +41,8 @@ public sealed class AppearanceEditor : Grid
     /// <summary>Yalnız ekran görüntüsü aracı: önizlemenin örnek satırları (mağaza ve README'de özgün cümleler).</summary>
     internal static (string Name, string Line)[]? PreviewSample { get; set; }
     private static (string Name, string Line)[] Sample => PreviewSample ?? AppSample;
+    /// <summary>Örnekteki konuşanlar, her biri bir kez (aynı kişi iki satır söyleyebilir): renk satırları ve renk sırası.</summary>
+    private static string[] SampleNames => [.. Sample.Select(item => item.Name).Distinct()];
     private static readonly (string Name, string Line)[] AppSample = [("Jason", "Tamam. Gidelim."), ("Lucia", "Yakınımda kal. Bunu birlikte yapacağız."), ("Cal", "Bir sürü silah sesi duyuyorum!")];
 
     private readonly AppController controller;
@@ -71,7 +73,7 @@ public sealed class AppearanceEditor : Grid
     private int singleName;
     private int[] perCharacter = [1, 2, 0];
     /// <summary>"Karaktere Göre"de listelenen kişiler: bu oturumda görülenler, yoksa örnek adlar.</summary>
-    private string[] characters = [.. Sample.Select(item => item.Name)];
+    private string[] characters = SampleNames;
     private bool loading = true;
 
     public AppearanceEditor(AppController controller)
@@ -393,7 +395,7 @@ public sealed class AppearanceEditor : Grid
         previewLines.Children.Clear();
         for (var i = 0; i < Sample.Length; i++)
         {
-            var nameColor = nameMode == 0 ? fg : nameMode == 1 ? NameColors[singleName].Value : NameColors[perCharacter[i % perCharacter.Length]].Value;
+            var nameColor = nameMode == 0 ? fg : nameMode == 1 ? NameColors[singleName].Value : NameColors[perCharacter[Array.IndexOf(SampleNames, Sample[i].Name) % perCharacter.Length]].Value;
             var line = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = Math.Round(size.Value * 0.5), Foreground = new SolidColorBrush(fg), TextAlignment = TextAlignment.Center };
             line.Inlines.Add(new System.Windows.Documents.Run(Sample[i].Name + ":") { Foreground = new SolidColorBrush(nameColor) });
             // Tüm Satır: cümle de karakterin renginde.
