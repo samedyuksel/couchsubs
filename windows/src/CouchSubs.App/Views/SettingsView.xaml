@@ -615,10 +615,11 @@
                                      amber kenarlı); altında durum cümlesi. -->
                                 <StackPanel>
                                     <ContentControl x:Name="TvCardHost" Focusable="False" />
-                                    <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,s,0,0'}">
-                                        <Ellipse x:Name="TvStatusDot" Width="8" Height="8" VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" />
+                                    <!-- Uzun durum (ör. Play Store'dan güncelleme yolu) alt satıra iner. -->
+                                    <DockPanel LastChildFill="True" Margin="{t:Sp '0,s,0,0'}">
+                                        <Ellipse x:Name="TvStatusDot" DockPanel.Dock="Left" Width="8" Height="8" VerticalAlignment="Center" Margin="{t:Sp '0,0,xs,0'}" />
                                         <TextBlock Text="{Binding TvStatusText}" Style="{StaticResource HintText}" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    </DockPanel>
                                     <!-- Süren iş (kendiliğinden başlayan TV uygulaması güncellemesi dahil) ve hangi adımda olunduğu;
                                          biten işin kısa süre görünen sonucu ya da açık hata (Mac ile aynı). -->
                                     <StackPanel x:Name="TvProgressPanel" Orientation="Horizontal" Margin="{t:Sp '0,xs,0,0'}" Visibility="Collapsed">

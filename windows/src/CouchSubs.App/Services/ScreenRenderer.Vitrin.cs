@@ -20,24 +20,29 @@ namespace CouchSubs.App.Services;
 /// README ve sürüm sayfası görüntüleri (<c>COUCHSUBS_RENDER_SET=vitrin</c>, dil <c>COUCHSUBS_RENDER_LANG</c>) ve yerleşim
 /// denetimi (<c>yerlesim</c>). Uygulamanın kendi ekranları, örnek verilerle: konsol ve TV bağlı, çeviri sürüyor, oyun
 /// tanınmış, Canlı Akış dolu. Görüntülerde gerçek oyun karesi, kişisel veri, hata ve reklam bandı yoktur; sahne uygulamanın
-/// kendi çizimi, cümleler özgündür (Mac StoreScreenshotTests ile aynı veri ve dosya adları).
+/// kendi çizimi, oyun adı uydurma, cümleler deneme modunun özgün satırları (dört platformda aynı veri: Android
+/// VitrinScreenshots.kt, Mac StoreScreenshotTests).
 /// </summary>
 public static partial class ScreenRenderer
 {
     /// <summary>Vitrin takımının görüntü sayısı (bir dil); windows.yml en az bu sayıyı bekler.</summary>
     public const int ShowcaseCount = 8;
 
-    /// <summary>Özgün (hiçbir oyundan alınmamış) örnek konuşma; en yenisi sonda.</summary>
-    private static readonly (string Source, string Translation)[] ShowcaseLines =
+    /// <summary>Tanınmış oyun: gerçek oyun adı görüntülerde en az geçsin diye uydurma ad.</summary>
+    private const string ShowcaseGame = "North Harbor";
+
+    /// <summary>Örnek konuşma (deneme modunun satırları, iki uydurma konuşanla); en yenisi sonda.</summary>
+    private static readonly (string Source, string Translation)[] ShowcaseLines = [.. new[] { 9, 4, 6, 0, 1, 2 }.Select((line, index) =>
+    {
+        var speaker = index % 2 == 0 ? "Elias" : "Mara";
+        return ($"{speaker}: {DemoScript.Lines[line].English}", $"{speaker}: {DemoScript.Lines[line].Turkish}");
+    })];
+
+    /// <summary>Paketler sayfasının örnek listesi (paketler depoda yok).</summary>
+    private static readonly IReadOnlyList<GamePackLibrary.Info> ShowcasePacks =
     [
-        ("Eren: Snow by midnight. We should move.", "Eren: Gece yarısına kar var. Yola çıkalım."),
-        ("Maya: Give me a minute, the map is soaked.", "Maya: Bir dakika ver, harita sırılsıklam."),
-        ("Eren: I marked the ferry on the back.", "Eren: Feribotu arkasına işaretledim."),
-        ("Maya: You think of everything, don't you?", "Maya: Sen de her şeyi düşünüyorsun, değil mi?"),
-        ("Eren: Not everything. I forgot the matches.", "Eren: Her şeyi değil. Kibritleri unuttum."),
-        ("Maya: The lighthouse went dark an hour ago.", "Maya: Deniz feneri bir saat önce söndü."),
-        ("Eren: Then we take the old coast road.", "Eren: O zaman eski sahil yolundan gideriz."),
-        ("Maya: Keep your lantern low. Someone's out there.", "Maya: Fenerini kısık tut. Dışarıda biri var."),
+        new("gta-6", "Grand Theft Auto VI", 683_718, true), new("red-dead-redemption-2", "Red Dead Redemption 2", 195_421, true),
+        new("mafia-the-old-country", "Mafia: The Old Country", 18_064, true),
     ];
 
     private static void RunShowcase(Application app, string folder)
@@ -51,7 +56,7 @@ public static partial class ScreenRenderer
         // Ana ekranın sayaçları (kare hızı, satır sayısı) birkaç saniyede oturur.
         Save(() => Home(Showcase()), Width, Height, File("01-ana"), settleMs: 2600);
         Save(() => Overlay(Showcase()), 1280, 720, File("02-altyazi-penceresi"));
-        Save(() => Detach(Shell(Showcase(), ShellTab.Settings, SettingsDestination.Packs)), Width, Height, File("03-oyun-paketleri"));
+        Save(() => Detach(Shell(Showcase(packs: ShowcasePacks), ShellTab.Settings, SettingsDestination.Packs)), Width, Height, File("03-oyun-paketleri"));
         Save(() => Detach(Shell(Showcase(), ShellTab.Settings, SettingsDestination.Translation)), Width, Height, File("04-ayarlar"));
         Save(() => Detach(Shell(Showcase(), ShellTab.Settings, SettingsDestination.Subtitles)), Width, Height, File("05-ayarlar-altyazi"));
         Save(() => new OnboardingView(ShowcaseSetup(OnboardingStep.Console)), Width, Height, File("06-kurulum-konsol"));
@@ -103,7 +108,7 @@ public static partial class ScreenRenderer
         var turkish = Localizer.Current.Language == "tr";
         CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = new CultureInfo(turkish ? "tr-TR" : "en-US");
         SettingsView.PreviewVersion = AppVersion.Development;
-        AppearanceEditor.PreviewSample = [.. ShowcaseLines.TakeLast(3).Select(line => line.Translation.Split(": ", 2)).Select(parts => (parts[0], parts[1]))];
+        AppearanceEditor.PreviewSample = [("Elias", DemoScript.Lines[5].Turkish.Split(" Burada")[0]), ("Mara", DemoScript.Lines[2].Turkish), ("Elias", DemoScript.Lines[6].Turkish)];
     }
 
     /// <summary>Ana ekran penceresi: bu oturum bir dakikadan uzun süredir açık, örnek kareler saniyede on kez sayılır.</summary>
@@ -131,16 +136,16 @@ public static partial class ScreenRenderer
     }
 
     private static IReadOnlyList<LgTv> ShowcaseTvs => Localizer.Current.Language == "tr"
-        ? [new("Salon TV", "192.168.1.30"), new("Yatak Odası TV", "192.168.1.31")]
-        : [new("Living Room TV", "192.168.1.30"), new("Bedroom TV", "192.168.1.31")];
+        ? [new("Salon TV", "192.168.1.50"), new("Yatak Odası TV", "192.168.1.51")]
+        : [new("Living Room TV", "192.168.1.50"), new("Bedroom TV", "192.168.1.51")];
 
     /// <summary>Kurulumu bitmiş uygulama: konsol ve TV bağlı, oyun tanınmış, uygulama güncel; istenirse çeviri sürüyor.</summary>
-    private static AppController Showcase(bool running = true, bool free = false)
+    private static AppController Showcase(bool running = true, bool free = false, IReadOnlyList<GamePackLibrary.Info>? packs = null)
     {
         var values = new Dictionary<string, object>
         {
             [StoreKeys.AccountId] = new byte[8],
-            [StoreKeys.Console] = new RegisteredConsole("192.168.1.20", "PS5-101", new byte[16], new byte[16]),
+            [StoreKeys.Console] = new RegisteredConsole("192.168.1.103", "PS5-002", new byte[16], new byte[16]),
             [StoreKeys.Tv] = ShowcaseTvs[0],
             [StoreKeys.TvKey] = "key",
         };
@@ -148,12 +153,9 @@ public static partial class ScreenRenderer
         var settings = new UserSettings { SettingsLayoutNoticeSeen = true, UsageNoticeSeen = true };
         var controller = new AppController(new ShowcaseServices(), new ShowcaseStore(values),
             new ShowcaseSettings(free ? settings : settings.WithEngine(TranslationEngine.Gemini)), new DemoSleep(), Localizer.Current, action => action());
-        Set(controller, nameof(AppController.InstalledPacks), (IReadOnlyList<GamePackLibrary.Info>)
-        [
-            new("alan-wake-2", "Alan Wake 2", 4_120, true), new("red-dead-redemption-2", "Red Dead Redemption 2", 38_400, true),
-            new("hogwarts-legacy", "Hogwarts Legacy", 8_553, true), new("ac-valhalla", "Assassin's Creed Valhalla", 25_857, true),
-        ]);
-        controller.ChooseGame("Alan Wake 2");
+        // Uydurma oyunun paketi yalnız ana ekranda ("Paket Var"); Paketler sayfası gerçek paket adlarını gösterir.
+        Set(controller, nameof(AppController.InstalledPacks), packs ?? [new("north-harbor", ShowcaseGame, 212, true)]);
+        controller.ChooseGame(ShowcaseGame);
         if (running) Start(controller);
         return controller;
     }
@@ -165,7 +167,7 @@ public static partial class ScreenRenderer
         for (var index = 0; index < ShowcaseLines.Length; index++)
         {
             var age = ShowcaseLines.Length - 1 - index;
-            history.Add(ShowcaseLines[index].Source, ShowcaseLines[index].Translation, index == 3 ? LineOrigin.Engine : LineOrigin.Pack,
+            history.Add(ShowcaseLines[index].Source, ShowcaseLines[index].Translation, index == 2 ? LineOrigin.Engine : LineOrigin.Pack,
                 now.AddSeconds(-9 * age - 2));
         }
         var delays = (Queue<int>)Field("recentDelays").GetValue(controller)!;
@@ -218,7 +220,7 @@ public static partial class ScreenRenderer
     {
         public override IUpdater? Updater { get; } = new CurrentVersion();
         public override Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() =>
-            Task.FromResult<IReadOnlyList<ConsoleInfo>>([new("192.168.1.20", "PS5-101", true)]);
+            Task.FromResult<IReadOnlyList<ConsoleInfo>>([new("192.168.1.103", "PS5-002", true)]);
         public override Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => Task.FromResult(ShowcaseTvs);
     }
 
