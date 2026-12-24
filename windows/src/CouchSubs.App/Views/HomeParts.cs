@@ -32,6 +32,9 @@ public sealed class HomeTile : Button
     private readonly Ellipse dot = new() { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = Sp.T("xxs", "0", "0", "0") };
     private readonly TextBlock value = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 40 };
     private readonly TextBlock detail = new() { FontSize = 11, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+    /// <summary>Karonun açtığı iş ("Seç", "Değiştir"): ek bilginin yanında amber yazı.</summary>
+    private readonly TextBlock link = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, Visibility = Visibility.Collapsed };
+    private readonly DockPanel more = new() { HorizontalAlignment = HorizontalAlignment.Left };
     /// <summary>Dikkat isteyen karo (Xbox'ta oyun seçilmedi): amber halka (Mac HomeTile highlighted).</summary>
     private bool highlighted;
 
@@ -55,8 +58,12 @@ public sealed class HomeTile : Button
         texts.Children.Add(head);
         value.Margin = Sp.T("0", "line", "0", "0");
         texts.Children.Add(value);
-        detail.Margin = Sp.T("0", "line", "0", "0");
-        texts.Children.Add(detail);
+        link.SetResourceReference(TextBlock.ForegroundProperty, "amberTextBrush");
+        more.Margin = Sp.T("0", "line", "0", "0");
+        DockPanel.SetDock(link, Dock.Right);
+        more.Children.Add(link);
+        more.Children.Add(detail);
+        texts.Children.Add(more);
         var row = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(icon);
@@ -73,8 +80,10 @@ public sealed class HomeTile : Button
         frame.BorderThickness = new Thickness(highlighted ? 1.5 : 1);
     }
 
-    /// <summary>Karoyu doldurur. <paramref name="cover"/> verilirse simge karesi yerine oyunun kapağı (adından degrade).</summary>
-    public void Show(string name, string text, string? more, StatusTone tone, string glyph, IconTone iconTone, string? cover = null, bool highlight = false)
+    /// <summary>Karoyu doldurur. <paramref name="cover"/> verilirse simge karesi yerine oyunun kapağı (adından degrade);
+    /// <paramref name="note"/> üzerine gelince görünen not (yoksa değerin tamamı).</summary>
+    public void Show(string name, string text, string? info, StatusTone tone, string glyph, IconTone iconTone, string? cover = null, bool highlight = false,
+                     string? action = null, string? note = null)
     {
         if (highlighted != highlight)
         {
@@ -83,9 +92,13 @@ public sealed class HomeTile : Button
         }
         key.Text = name;
         value.Text = text;
-        value.ToolTip = text;
-        detail.Text = more ?? "";
-        detail.Visibility = string.IsNullOrEmpty(more) ? Visibility.Collapsed : Visibility.Visible;
+        value.ToolTip = note ?? text;
+        detail.Text = info ?? "";
+        detail.Visibility = string.IsNullOrEmpty(info) ? Visibility.Collapsed : Visibility.Visible;
+        link.Text = action ?? "";
+        link.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+        link.Margin = string.IsNullOrEmpty(info) ? new Thickness(0) : Sp.T("xs", "0", "0", "0");
+        more.Visibility = string.IsNullOrEmpty(info) && action is null ? Visibility.Collapsed : Visibility.Visible;
         dot.SetResourceReference(Shape.FillProperty, tone switch
         {
             StatusTone.Good => "successBrush",
@@ -103,7 +116,8 @@ public sealed class HomeTile : Button
             square.Tone = iconTone;
         }
         else icon.Content = new IconSquare { Glyph = glyph, Tone = iconTone, Size = 36 };
-        AutomationProperties.SetName(this, string.IsNullOrEmpty(more) ? $"{name}: {text}" : $"{name}: {text} · {more}");
+        AutomationProperties.SetName(this, $"{name}: {string.Join(" · ", new[] { text, info, action }.Where(part => !string.IsNullOrEmpty(part)))}");
+        AutomationProperties.SetHelpText(this, note ?? "");
     }
 }
 

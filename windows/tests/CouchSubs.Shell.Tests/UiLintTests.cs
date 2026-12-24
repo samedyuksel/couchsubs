@@ -268,7 +268,7 @@ public class UiLintTests
         }
         Assert.True(problems.Count == 0, "Boş kalabilen kart:\n" + string.Join("\n", problems));
         var settings = File.ReadAllText(Path.Combine(App, "Views", "SettingsView.xaml"));
-        Assert.Contains("<s:TvAppCard Shown=\"{Binding ShowsOnTv}\" />", settings);
+        Assert.Contains("<s:TvAppCard Shown=\"{Binding ShowsOnTv}\" HidesReady=\"True\" />", settings);
     }
 
     /// <summary>"Dosya: öğe adı" → gerekçe. Soluk (faint) renk okunacak yazıda kullanılmaz; yalnız bunlar.</summary>

@@ -48,10 +48,11 @@ public partial class MainView : UserControl
         // Uzun pencerede perde boş yüksekliği doldurur (sol sütun en az 2/3, en çok %70), kalan boşlukta içerik cam
         // çubukların arasında dikeyde ortalanır (Mac HomeStage.leftWidth).
         Page.SizeChanged += (_, _) => FitStage();
-        // Sağ sütun en az perde + düğmeler kadar; Canlı Akış listesi kalan yüksekliği doldurur (en az 200), bildirimler
-        // uzayınca sütun sayfayla birlikte büyür ve liste kesilmez.
-        foreach (var part in new FrameworkElement[] { Stage, Tiles, Notices, ProblemCard, FeedCard })
+        // Sağ sütun en az perde + düğmeler kadar; Canlı Akış listesi kalan yüksekliği doldurur (FitRight).
+        foreach (var part in new FrameworkElement[] { Stage, Tiles, Notices, TvCard, ProblemCard, FeedCard })
             part.SizeChanged += (_, _) => FitRight();
+        // Düğmelerin altında kart belirince perde büyümez, kart görünür kalır.
+        Notices.SizeChanged += (_, _) => FitStage();
         Loaded += (_, _) =>
         {
             connectionWatch.Start();
@@ -128,7 +129,7 @@ public partial class MainView : UserControl
             ShowUpdate();
         if (e.PropertyName is nameof(AppController.NeedsXboxLink) or nameof(AppController.OffersReconnect) or nameof(AppController.ShowsOnTv)
             or nameof(AppController.NeedsTv) or nameof(AppController.CanReconnectTv) or nameof(AppController.ShowTvAppUpdate)
-            or nameof(AppController.CanReinstallTvApp) or nameof(AppController.ShowTvOpenHint) or nameof(AppController.ShowTestTvHint)
+            or nameof(AppController.TvNeedsAttention) or nameof(AppController.TvAppOutdated) or nameof(AppController.CanReinstallTvApp) or nameof(AppController.ShowTvOpenHint) or nameof(AppController.ShowTestTvHint)
             or nameof(AppController.TvAppUpdating) or nameof(AppController.TvClients) or nameof(AppController.IsRunning)
             or nameof(AppController.Settings) or nameof(AppController.CanStart) or nameof(AppController.DemoMode))
             ShowNotices();
@@ -158,10 +159,10 @@ public partial class MainView : UserControl
         var total = Math.Max(0, Page.ActualWidth - 2 * gap - gap);
         var free = Page.ActualHeight - inset.Top - inset.Bottom - 2 * gap;
         var fill = (free - Sp.V("m") - Palette.Size["button"]) * 16 / 9;
-        var left = Math.Floor(Math.Min(Math.Max(total * 2 / 3, fill), total * 0.7));
+        var left = Math.Floor(Notices.ActualHeight > 0 ? total * 2 / 3 : Math.Min(Math.Max(total * 2 / 3, fill), total * 0.7));
         // Keep enough room for both the preview controls and two status tiles.
         var stacked = total < 900;
-        Grid.SetColumnSpan(Stage, stacked ? 3 : 1);
+        Grid.SetColumnSpan(LeftColumn, stacked ? 3 : 1);
         Grid.SetRow(Right, stacked ? 1 : 0);
         Grid.SetColumn(Right, stacked ? 0 : 2);
         Grid.SetColumnSpan(Right, stacked ? 3 : 1);
@@ -174,26 +175,33 @@ public partial class MainView : UserControl
 
     private bool stacked;
 
-    /// <summary>Yan yanayken sağ sütun perde kadar uzun; Canlı Akış listesi karolar, bildirimler ve kart başlığından kalan
-    /// yüksekliği alır (en az 200). Alt alta dizilince liste 200'de kalır, sayfa kayar.</summary>
+    /// <summary>
+    /// Yan yanayken sağ sütun sol sütunla aynı hizada biter: en az perde + düğmeler kadar; altlarında kart varsa pencerenin
+    /// görünen yüksekliğine kadar uzar. Canlı Akış listesi karolar, TV kartı ve kart başlığından kalan yüksekliği alır. Alt alta
+    /// dizilince liste 200'de kalır, sayfa kayar.
+    /// </summary>
     private void FitRight()
     {
-        const double least = 200;
-        var stage = stacked ? 0 : Stage.ActualHeight;
-        if (Math.Abs(Right.MinHeight - stage) > 0.5) Right.MinHeight = stage;
-        var room = least;
+        // Kart çerçevesiyle birlikte en az ~256 (Mac LiveFeedCard); kalan yükseklik fazlaysa hepsi.
+        var least = stacked ? 200 : 96;
+        var inset = Body.Parent is Border holder ? holder.Padding : new Thickness(0);
+        var visible = Page.ActualHeight - inset.Top - inset.Bottom - 2 * Sp.V("l");
+        var height = stacked ? 0 : Math.Max(Stage.ActualHeight, Math.Min(Stage.ActualHeight + Notices.ActualHeight, visible));
+        if (Math.Abs(Right.MinHeight - height) > 0.5) Right.MinHeight = height;
+        double room = least;
         if (!stacked && FeedCard.Visibility == Visibility.Visible)
         {
-            var others = Tiles.ActualHeight + Tiles.Margin.Top + Tiles.Margin.Bottom
-                + Notices.ActualHeight + Notices.Margin.Top + Notices.Margin.Bottom
-                + (ProblemCard.Visibility == Visibility.Visible ? ProblemCard.ActualHeight + ProblemCard.Margin.Top + ProblemCard.Margin.Bottom : 0);
+            var others = Taken(Tiles) + Taken(TvCard) + Taken(ProblemCard);
             // Kart çerçevesi, başlık, sayılar ve ayraç: listenin karttaki üst kenarı + alt iç boşluk ve kenarlık.
             var chrome = FeedScroll.TranslatePoint(new System.Windows.Point(0, 0), FeedCard).Y
                 + FeedCard.Padding.Bottom + FeedCard.BorderThickness.Bottom;
-            room = Math.Max(least, Math.Floor(stage - others - chrome));
+            room = Math.Max(least, Math.Floor(height - others - chrome));
         }
         if (Math.Abs(FeedScroll.MaxHeight - room) > 0.5) FeedScroll.MaxHeight = room;
     }
+
+    private static double Taken(FrameworkElement part) =>
+        part.Visibility == Visibility.Visible ? part.ActualHeight + part.Margin.Top + part.Margin.Bottom : 0;
 
     /// <summary>Kayıt arka planda hazırlanır; hazır olunca arayüz iş parçacığında gösterilir.</summary>
     private void OnCrashChanged() => Dispatcher.BeginInvoke(ShowCrash);
@@ -216,6 +224,8 @@ public partial class MainView : UserControl
     {
         if (Services.CrashWatch.CopySummary()) CrashCopyButton.Content = Localizer.Current["Copied"];
     }
+
+    private void OnSendLog(object sender, RoutedEventArgs e) => ShellWindow.SendLog(sender as FrameworkElement);
 
     private void OnDismissCrash(object sender, RoutedEventArgs e)
     {
@@ -298,8 +308,6 @@ public partial class MainView : UserControl
         Toggle.IsEnabled = !controller.IsStarting && (running || demo || controller.CanStart);
         // "Ekranı Karart" (#1584): çeviri sürerken dördüncü düğme (Mac ile aynı sıra ve oran).
         DimButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        DimGap.Width = running ? new GridLength(Sp.V("s")) : new GridLength(0);
-        DimColumn.Width = running ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         ShowTranslatorCards();
         // Çevrimiçi motor çeviremiyor; satırlar bu arada cihaz üstü modelle geliyor.
         var issue = running ? controller.OnlineIssue : null;
@@ -364,7 +372,10 @@ public partial class MainView : UserControl
         else SettingsView.Open(Window.GetWindow(this), controller, controller.ShowsOnTv ? SettingsDestination.Devices : SettingsDestination.Subtitles);
     }
 
-    private void OnGameTile(object sender, RoutedEventArgs e) => controller.AskGame();
+    private void OnGameTile(object sender, RoutedEventArgs e)
+    {
+        if (!controller.DemoMode) controller.AskGame();
+    }
 
     private void OnEngineTile(object sender, RoutedEventArgs e) => SettingsView.Open(Window.GetWindow(this), controller, SettingsDestination.Translation);
 
@@ -425,9 +436,12 @@ public partial class MainView : UserControl
         var game = controller.PlayedGame;
         var hasPack = game is not null && settings.GamePacks && packs.Any(item => controller.PackEnabled(item) && item.Titles.Append(item.Title).Any(title => GameName.Key(title) == GameName.Key(game)));
         // Xbox oynanan oyunu bildirmez: oyun seçilmediyse karo amber halkayla vurgulanır (zorlayıcı kart açılmaz).
+        // Oyun tek yerde: ad, paket durumu ve "Seç" / "Değiştir". Deneme karelerinde oyun yoktur, karo yalnız durumu gösterir.
         var needsGame = controller.XboxNeedsGame;
-        GameTile.Show(text["Game"], game ?? text["Not Recognized"], hasPack ? text["Pack"] : needsGame ? text["Choose"] : null,
-            needsGame ? StatusTone.Warning : game is null ? StatusTone.Idle : StatusTone.Good, "\uE9CE", IconTone.Gray, game, needsGame);
+        GameTile.Show(text["Game"], game ?? text["Not Recognized"], hasPack ? text["Pack Available"] : null,
+            needsGame ? StatusTone.Warning : game is null ? StatusTone.Idle : StatusTone.Good, "\uE9CE", IconTone.Gray, game, needsGame,
+            controller.DemoMode ? null : text[game is null ? "Choose" : "Change"],
+            needsGame ? text["Xbox doesn't report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone."] : null);
 
         var engineTone = controller.TranslatorNeedsWarning || (running && controller.OnlineIssue is not null) ? StatusTone.Warning : StatusTone.Good;
         var engine = settings.Engine == TranslationEngine.Free ? text["Free Translation"] : settings.Engine.DisplayName();
@@ -437,13 +451,11 @@ public partial class MainView : UserControl
         ScreenButton.ToolTip = HotkeyText.Title(settings, HotkeyAction.Screen, "Translate the screen (%@)");
     }
 
-    /// <summary>Sağ sütundaki konsol ve TV bildirim kartları yalnız yapılacak bir şey varken görünür.</summary>
+    /// <summary>Konsol kartı (düğmelerin altında) ve TV kartı (karoların altında) yalnız yapılacak bir şey varken görünür.</summary>
     private void ShowNotices()
     {
         ConsoleCard.Visibility = controller.NeedsXboxLink || controller.OffersReconnect ? Visibility.Visible : Visibility.Collapsed;
-        var tvNeedsWork = controller.ShowsOnTv && (controller.NeedsTv || controller.CanReconnectTv && controller.IsRunning || controller.ShowTvAppUpdate
-            || controller.CanReinstallTvApp || controller.ShowTvOpenHint || controller.ShowTestTvHint || controller.TvAppUpdating);
-        TvCard.Visibility = tvNeedsWork ? Visibility.Visible : Visibility.Collapsed;
+        TvCard.Visibility = controller.TvNeedsAttention ? Visibility.Visible : Visibility.Collapsed;
         DemoButton.Visibility = !controller.CanStart && !controller.IsRunning && !controller.DemoMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -496,6 +508,8 @@ public partial class MainView : UserControl
         }
         var lastLine = controller.History.FirstOrDefault()?.Date;
         var silent = HomeProblem.SilentSeconds(now, lastLine, sessionStartedAt ?? now);
+        // Bağlantı sorununda günlük tek basışta gönderilir; menü ve kapalı altyazı kullanıcının kendi düzelteceği iş.
+        ProblemLog.Visibility = kind == HomeProblemKind.PictureStopped ? Visibility.Visible : Visibility.Collapsed;
         SilentFor.Text = controller.IsRunning ? text.Format("%lld s silent", silent) : text["Issue"];
         var pictureGap = controller.LastFrameAt is { } last ? (int)(now - last).TotalSeconds : 0;
         switch (kind)
@@ -644,16 +658,12 @@ public partial class MainView : UserControl
         Process.Start(new ProcessStartInfo("ms-settings:regionlanguage") { UseShellExecute = true });
 
     /// <summary>
-    /// Oynanan oyun karosu (yalnız çeviri sürerken): "Oynanan oyun: X · Değiştir" ya da "Hangi oyunu oynuyorsunuz?" kartı
-    /// (Mac, iPhone ve Android ile aynı metin ve davranış).
+    /// "Hangi oyunu oynuyorsunuz?" kartı (Oyun karosuna basınca ya da oyun tanınamayınca açılır) ve oyunun kayıtlı
+    /// alanları. Xbox'ta neden seçmek gerektiği kartta ve karonun ipucunda. Oyunun adı, paketi ve "Seç / Değiştir" Oyun karosunda (ShowChips).
     /// </summary>
     private void ShowGame()
     {
-        var text = Localizer.Current;
-        // Deneme karelerinde oyun yoktur: oyun karosu gösterilmez.
-        GameCard.Visibility = controller.IsRunning && !controller.DemoMode ? Visibility.Visible : Visibility.Collapsed;
         var asking = controller.AskingGame;
-        GameRow.Visibility = asking ? Visibility.Collapsed : Visibility.Visible;
         var wasAsking = GameAsk.Visibility == Visibility.Visible;
         // Kart klavyeyle kapatıldıysa odak açılmadan önceki düğmeye döner.
         if (asking && !wasAsking) focusBeforeAsk = System.Windows.Input.Keyboard.FocusedElement;
@@ -668,12 +678,10 @@ public partial class MainView : UserControl
             Theme.Motion.EnterFrom((FrameworkElement)GameAsk.Children[0], 12, Theme.Motion.Page);
             FocusGameSearch();
         }
-        PlayedGameText.Text = controller.PlayedGame ?? text["Not known"];
-        GameChangeButton.Content = text[controller.PlayedGame is null ? "Choose" : "Change"];
-        XboxGameNote.Visibility = controller.XboxNeedsGame && !asking ? Visibility.Visible : Visibility.Collapsed;
+        XboxAskNote.Visibility = controller.XboxNeedsGame ? Visibility.Visible : Visibility.Collapsed;
         if (asking) ShowGameSuggestions();
         else GameSearch.Text = "";
-        ShowAreaProfile(asking);
+        ShowAreaProfile();
     }
 
     /// <summary>Kart açılmadan önce klavye odağı neredeydi.</summary>
@@ -711,16 +719,19 @@ public partial class MainView : UserControl
     /// Oyunun kayıtlı alanları: uygulandıysa "X için kayıtlı alanlar kullanılıyor · Geri al"; oyun yalnız paketten
     /// tanındıysa "X için kayıtlı alanlar var. Kullanılsın mı? · Kullan / Hayır" (Mac, iPhone ve Android ile aynı).
     /// </summary>
-    private void ShowAreaProfile(bool asking)
+    private void ShowAreaProfile()
     {
         var text = Localizer.Current;
         var offered = controller.OfferedAreaProfileGame;
         var active = controller.AreaProfileGame;
-        AreaProfileRow.Visibility = !asking && (offered ?? active) is not null ? Visibility.Visible : Visibility.Collapsed;
+        AreaProfileRow.Visibility = (offered ?? active) is not null ? Visibility.Visible : Visibility.Collapsed;
         AreaProfileUse.Visibility = AreaProfileNo.Visibility = offered is not null ? Visibility.Visible : Visibility.Collapsed;
         AreaProfileUndo.Visibility = offered is null && active is not null ? Visibility.Visible : Visibility.Collapsed;
         AreaProfileText.Text = offered is not null ? text.Format("Saved areas for %@ are available. Use them?", offered)
             : active is not null ? text.Format("Using the saved areas for %@.", active) : "";
+        // Cevap bekleyen soru düğmelerin altında da görünür (kart açık değilken); uygulanmış alanların "Geri al"ı yalnız kartta.
+        AreaOffer.Visibility = offered is not null && !controller.AskingGame ? Visibility.Visible : Visibility.Collapsed;
+        AreaOfferText.Text = offered is not null ? AreaProfileText.Text : "";
     }
 
     private void OnUseAreaProfile(object sender, RoutedEventArgs e) => controller.UseOfferedAreaProfile();
@@ -757,8 +768,6 @@ public partial class MainView : UserControl
         GameShelf.ScrollToHorizontalOffset(GameShelf.HorizontalOffset - e.Delta / 2.0);
         e.Handled = true;
     }
-
-    private void OnChangeGame(object sender, RoutedEventArgs e) => controller.AskGame();
 
     private void OnDontAskGame(object sender, RoutedEventArgs e) => controller.DismissGame();
 

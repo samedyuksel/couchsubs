@@ -14,7 +14,9 @@ internal sealed class FakeUpdater(string current, string journalPath) : IUpdater
     public string? Latest { get; set; }
     public bool Installed { get; private set; }
     public Exception? InstallError { get; set; }
-    public Task<string?> CheckAsync() => Task.FromResult(Latest);
+    public Exception? CheckError { get; set; }
+    public bool IsDevelopmentBuild { get; set; }
+    public Task<string?> CheckAsync() => CheckError is { } error ? Task.FromException<string?>(error) : Task.FromResult(Latest);
     public Task<IReadOnlyList<ReleaseNoteRun>> ReleaseNotesAsync(string version) => Task.FromResult<IReadOnlyList<ReleaseNoteRun>>([]);
 
     public Task InstallAsync(IProgress<double> progress, Action? beforeRestart = null)

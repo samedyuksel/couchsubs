@@ -384,12 +384,17 @@ public partial class ShellWindow : Window
     private string? sentLogCode;
 
     /// <summary>"Günlüğü Gönder" (Mac LogSendButton): önce altında onay (ne gönderildiği, Gönder / Vazgeç).</summary>
-    private void OnSendLog(object sender, RoutedEventArgs e) => ShowLogSend(confirm: true);
+    private void OnSendLog(object sender, RoutedEventArgs e) => SendLog(null);
 
-    /// <summary>Ayarlar › Uygulama › Günlüğü Gönder: üst çubuktaki aynı akış (onay, gönderim, kod).</summary>
-    public static void SendLog()
+    /// <summary>
+    /// "Günlüğü Gönder" düğmelerinin ortak akışı (onay, gönderim, kod): üst çubuk, Ayarlar › Uygulama, hata kutuları ve bağlantı
+    /// kartları. Kutu basılan düğmenin (<paramref name="near"/>) altında, verilmezse üst çubuktakinin altında açılır.
+    /// </summary>
+    public static void SendLog(FrameworkElement? near)
     {
-        if (current is { } window && window.LogSend.IsEnabled) window.ShowLogSend(confirm: true);
+        if (current is not { } window || !window.LogSend.IsEnabled) return;
+        window.LogSendPopup.PlacementTarget = near ?? window.LogSend;
+        window.ShowLogSend(confirm: true);
     }
 
     private void OnSendLogCancel(object sender, RoutedEventArgs e) => LogSendPopup.IsOpen = false;

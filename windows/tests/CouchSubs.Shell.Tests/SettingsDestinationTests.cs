@@ -25,6 +25,8 @@ public class SettingsDestinationTests
     public void EveryLegacyPageOpensItsNewPlace(int legacy, SettingsDestination expected)
     {
         Assert.Equal(expected, SettingsDestinations.OfLegacyPage(legacy));
+        // Klavye Kısayolları eskiden Okuma'daydı, artık Uygulama'da; doğrudan kendi sayfası açıldığı için eşleme değişmedi.
+        if (expected == SettingsDestination.Shortcuts) return;
         // Gezinmede seçili görünen bölüm, eski bölümün yeni bölümüdür (SettingsChoices eşlemesi).
         var group = SettingsChoices.GroupOfLegacyPage(legacy)!.Value;
         Assert.Equal(SettingsDestinations.Of(group).Parent(), expected.Parent());
@@ -51,7 +53,7 @@ public class SettingsDestinationTests
         Assert.Equal(SettingsDestination.Translation, SettingsDestination.Dubbing.Parent());
         Assert.Equal(SettingsDestination.Reading, SettingsDestination.ExtraAreas.Parent());
         Assert.Equal(SettingsDestination.Reading, SettingsDestination.GameProfiles.Parent());
-        Assert.Equal(SettingsDestination.Reading, SettingsDestination.Shortcuts.Parent());
+        Assert.Equal(SettingsDestination.App, SettingsDestination.Shortcuts.Parent());
         foreach (var group in SettingsChoices.MainGroups)
             Assert.False(SettingsDestinations.Of(group).IsSubpage());
     }

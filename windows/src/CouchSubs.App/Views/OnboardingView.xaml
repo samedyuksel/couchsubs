@@ -2,7 +2,7 @@
 <!-- Kurulum sihirbazı (Mac WizardView, Perde): üstte logo, ortada ilerleme noktaları (şimdiki adım amber hap), sağda "Sonra
      Ayarlarım"; içerik alanı yanlarda 120, üstte 24, altta 40; adım etiketi ("Adım 3 / 4", "Kurulum · Hesap"), başlık,
      açıklama, adım; altta solda Geri (ikincil) ve Deneme modu, sağda adımın kısa notu ve tek ana düğme Devam. Üst çubuk ve
-     alttaki Geri / Devam çubuğu cam katman: adım içeriği ikisinin de arkasından kayar. Kurulumda reklam yok. -->
+     alttaki Geri / Devam çubuğu içeriğin üstünde durur; adım arkalarından kayar. Kurulumda reklam yok. -->
 <UserControl x:Class="CouchSubs.App.Views.OnboardingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -23,9 +23,10 @@
             </Border>
         </ScrollViewer>
 
-        <!-- Cam çubuklar (e3): yarı saydam koyu degrade, tıklamayı geçirir. -->
+        <!-- Cam çubuklar (e3): üstteki yarı saydam koyu degrade. Alttaki Geri / Devam çubuğu düğmelerin ve notun hizasında opaktır
+             (içerik yazıların arkasından görünmez), yalnız üst kenarı yumuşak geçer. Tıklamayı geçirirler. -->
         <Border VerticalAlignment="Top" Height="{DynamicResource shell.topGlass}" Background="{DynamicResource glassBarBrush}" IsHitTestVisible="False" />
-        <Border VerticalAlignment="Bottom" Height="{DynamicResource wizard.bottomGlass}" Background="{DynamicResource glassBarBottomBrush}" IsHitTestVisible="False" />
+        <Border VerticalAlignment="Bottom" Height="{DynamicResource wizard.bottomGlass}" Background="{DynamicResource wizardBarBrush}" IsHitTestVisible="False" />
 
         <Grid VerticalAlignment="Top" Height="{DynamicResource size.titleBarHeight}" Margin="{t:Sp 'l,0'}">
             <Grid.ColumnDefinitions>

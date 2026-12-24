@@ -22,6 +22,7 @@ internal sealed class Updater : IUpdater
         { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 2 * 1024 * 1024 });
 
     public bool CanUpdateItself => manager.IsInstalled;
+    public bool IsDevelopmentBuild => AppVersion.Current(typeof(Updater).Assembly) == AppVersion.Development;
     public Uri DownloadPage { get; } = new("https://couchsubs.enmeraapps.com/#indir");
     public UpdateAttemptJournal? Attempts { get; } =
         new(UpdateAttemptJournal.DefaultPath, AppVersion.Current(typeof(Updater).Assembly));
@@ -63,7 +64,10 @@ internal sealed class Updater : IUpdater
         manager.ApplyUpdatesAndRestart(pending);
     }
 
-    /// <summary>Zip kullanıcısı için: GitHub'daki en son sürümün etiketi, bu sürümden yeniyse.</summary>
+    /// <summary>
+    /// Zip kullanıcısı için: GitHub'daki en son sürümün etiketi, bu sürümden yeniyse. Denetlenemezse hata fırlatır; yoksa
+    /// ağ yokken de "Güncel" yazılırdı.
+    /// </summary>
     private static async Task<string?> LatestTagAsync()
     {
         try
@@ -75,10 +79,9 @@ internal sealed class Updater : IUpdater
             var tag = document.RootElement.GetProperty("tag_name").GetString()?.TrimStart('v');
             return tag is not null && AppVersion.IsNewer(tag, AppVersion.Current(typeof(Updater).Assembly)) ? tag : null;
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
-                                          or KeyNotFoundException or InvalidOperationException)
+        catch (Exception error) when (error is System.Text.Json.JsonException or KeyNotFoundException)
         {
-            return null;
+            throw new InvalidOperationException(error.Message, error);
         }
     }
 }

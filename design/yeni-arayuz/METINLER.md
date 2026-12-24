@@ -930,7 +930,7 @@ satır. Eski bölümlere giden bağlantılar `SettingsGroup.of(legacySection:)` 
 | App | Uygulama |
 | Engine, Speed, Packs | Motor, Hız, Paketler |
 | Where, Look | Yer, Görünüm |
-| Area, On-Screen Text | Alan, Ekran Yazıları |
+| Area, Menu and Mission Text | Alan, Menü ve Görev Yazıları |
 | Console, TV, OBS | Konsol, TV, OBS |
 | Theme, Privacy, Help | Tema, Gizlilik, Yardım |
 | Technical Settings | Teknik Ayarlar |

@@ -98,6 +98,11 @@ public static class ThemeManager
         {
             new(Color.FromArgb(0x00, bg.R, bg.G, bg.B), 0), new(Color.FromArgb(0xEB, bg.R, bg.G, bg.B), 0.28), new(Color.FromArgb(0xFA, bg.R, bg.G, bg.B), 1),
         }, 90));
+        // Kurulumun alt çubuğu: üst %20'de yumuşak geçiş, altı tam opak (düğmelerin arkasından yazı geçmez).
+        resources["wizardBarBrush"] = Frozen(new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Color.FromArgb(0x00, bg.R, bg.G, bg.B), 0), new(Color.FromArgb(0xFF, bg.R, bg.G, bg.B), 0.2), new(Color.FromArgb(0xFF, bg.R, bg.G, bg.B), 1),
+        }, 90));
         resources["glassFillBrush"] = Frozen(new SolidColorBrush(Color.FromArgb((byte)Math.Min(255, glass.A + 0x30), glass.R, glass.G, glass.B)));
         // Durdur düğmesi: üzerine gelince dolu canlı zemin %8 koyulaşır (Mac: siyah %8 örtü).
         var stop = Get("stopFill");

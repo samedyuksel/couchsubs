@@ -11,7 +11,7 @@ namespace CouchSubs.App.Controls;
 /// <summary>
 /// Hata kutusu (Mac DSErrorBox): başlık (ne oldu), iletinin ilk paragrafı (neden), sonraki paragraflar numaralı (çözüm);
 /// altta kutunun düğmeleri (Content; ör. Tekrar Dene) ve her zaman "Günlüğü Kopyala" (maskeli günlük zip'i panoya dosya
-/// olarak). Paragraflar iletide boş satırla ("\n\n") ayrılır. İleti boşsa kutu görünmez.
+/// olarak) ile "Günlüğü Gönder" (üst çubuktaki aynı akış: onay, gönderim, kod). Paragraflar iletide boş satırla ("\n\n") ayrılır. İleti boşsa kutu görünmez.
 /// </summary>
 public class ErrorBox : ContentControl
 {
@@ -21,6 +21,7 @@ public class ErrorBox : ContentControl
 
     private Panel? body;
     private ButtonBase? copyLog;
+    private ButtonBase? sendLog;
 
     static ErrorBox() => DefaultStyleKeyProperty.OverrideMetadata(typeof(ErrorBox), new FrameworkPropertyMetadata(typeof(ErrorBox)));
 
@@ -36,6 +37,9 @@ public class ErrorBox : ContentControl
         if (copyLog is not null) copyLog.Click -= OnCopyLog;
         copyLog = GetTemplateChild("PART_CopyLog") as ButtonBase;
         if (copyLog is not null) copyLog.Click += OnCopyLog;
+        if (sendLog is not null) sendLog.Click -= OnSendLog;
+        sendLog = GetTemplateChild("PART_SendLog") as ButtonBase;
+        if (sendLog is not null) sendLog.Click += OnSendLog;
         Fill();
     }
 
@@ -44,6 +48,7 @@ public class ErrorBox : ContentControl
         var parts = (Message ?? "").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Visibility = parts.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (copyLog is not null) copyLog.Content = Localizer.Current["Copy Log"];
+        if (sendLog is not null) sendLog.Content = Localizer.Current["Send Log"];
         if (body is null) return;
         body.Children.Clear();
         for (var i = 0; i < parts.Length; i++)
@@ -67,6 +72,8 @@ public class ErrorBox : ContentControl
             body.Children.Add(row);
         }
     }
+
+    private void OnSendLog(object sender, RoutedEventArgs e) => ShellWindow.SendLog(sender as FrameworkElement);
 
     private async void OnCopyLog(object sender, RoutedEventArgs e)
     {

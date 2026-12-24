@@ -41,14 +41,13 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         var text = Localizer.Current;
         InstalledVersion.Text = text.Format("Installed version: %@", AppVersion.Current(typeof(SettingsView).Assembly));
+        ShowAppVersion();
         var settings = controller.Settings;
         DataContext = controller;
         GeminiPaidTier.IsChecked = settings.GeminiPaidTier;
         Position.Value = settings.Style.BottomPercent;
         ShowPlacement(settings.Style.Placement);
         TightCover.IsChecked = settings.Style.TightCover;
-        BackgroundShape.SelectedItem = BackgroundShape.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == settings.Style.BackgroundShape.ToString());
-        StackPrevious.IsChecked = settings.Style.StackPrevious;
         MisreadWait.Value = settings.MisreadWaitMs / 1000.0;
         PartialWait.Value = settings.PartialWaitMs / 1000.0;
         ShowWaits();
@@ -97,6 +96,8 @@ public partial class SettingsView : UserControl
         lastTvClients = controller.TvClients;
         wasInstallingTvApp = controller.TvApp.Kind == TvAppKind.Working;
         ShowTvActions();
+        ShowTvAppRow();
+        ShowHdmiInput();
         engine = settings.Engine;
         TranslationDeviceChoice.SelectedItem = TranslationDeviceChoice.Items.Cast<ComboBoxItem>()
             .First(item => (string)item.Tag == settings.TranslationDevice.ToString());
@@ -252,13 +253,6 @@ public partial class SettingsView : UserControl
         MicrosoftAccount.SignedIn = controller.HasXboxAccount;
         MicrosoftAccount.HasOthers = controller.HasXboxAccount;
         if (controller.HasXboxAccount && controller.NeedsXboxLink) MicrosoftAccount.Expanded = true;
-        // TV girişi kartı: PS5'te ve HDMI'ye bağlı TV eşleşmişken (kurulumdaki TV Girişi adımı ile aynı koşul).
-        HdmiCard.Visibility = !xbox && controller.NeedsHdmiStep ? Visibility.Visible : Visibility.Collapsed;
-        var hdmiLoading = loading;
-        loading = true;
-        foreach (var input in new[] { Hdmi1, Hdmi2, Hdmi3, Hdmi4 })
-            input.IsChecked = (string)input.Tag == controller.Settings.Style.HdmiInput?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        loading = hdmiLoading;
         ConsoleXboxLink.Content = Localizer.Current["Choose your Xbox"];
         ConsoleXboxSignedIn.Visibility = controller.HasXboxAccount ? Visibility.Visible : Visibility.Collapsed;
         ShowFrameSource();
@@ -403,6 +397,12 @@ public partial class SettingsView : UserControl
                 TrackTvOutcome();
                 ShowTvActions();
             });
+        if (e.PropertyName is nameof(AppController.AppVersionState) or nameof(AppController.Updating)) Dispatcher.BeginInvoke(ShowAppVersion);
+        if (e.PropertyName is nameof(AppController.TvAppRow) or nameof(AppController.TvApp) or nameof(AppController.TvClients) or nameof(AppController.Tv)
+            or nameof(AppController.HasTv) or nameof(AppController.CanStartTvAppUpdate))
+            Dispatcher.BeginInvoke(ShowTvAppRow);
+        if (e.PropertyName is nameof(AppController.Tv) or nameof(AppController.HasTv) or nameof(AppController.ShowsOnTv) or nameof(AppController.Settings))
+            Dispatcher.BeginInvoke(ShowHdmiInput);
         if (e.PropertyName is nameof(AppController.Ps5AddressProblem)) Dispatcher.BeginInvoke(ShowPs5AddressProblem);
         if (e.PropertyName is nameof(AppController.Console)) Dispatcher.BeginInvoke(ShowConsole);
         if (e.PropertyName is nameof(AppController.Ps5Tone)) Dispatcher.BeginInvoke(ShowPs5BadgeTone);
@@ -709,10 +709,85 @@ public partial class SettingsView : UserControl
             && controller.Settings.Style.DisplayMode != TvDisplayMode.InAppOnly ? Visibility.Visible : Visibility.Collapsed;
         // Türkçenin yeri TV ve OBS içindir; bilgisayar ekranında "ekrandaki konum ayarı işlemiyor" sanılıyordu (Genzo,
         // 2026-11-13). Bilgisayar ekranındaki pencere Altyazı Penceresi kartında taşınır.
-        PlacementCard.Visibility = controller.Settings.Output.UsesPlacement() ? Visibility.Visible : Visibility.Collapsed;
+        // Kart gizlenmez: geçerli değilken denetimler soluk ve kapalı, nedeni üstlerinde yazar.
+        var placed = controller.Settings.Output.UsesPlacement();
+        PlacementControls.IsEnabled = placed;
+        PlacementNote.Visibility = placed ? Visibility.Collapsed : Visibility.Visible;
         SubtitleWindowCard.Visibility = controller.ShowsOnComputer ? Visibility.Visible : Visibility.Collapsed;
-        // İkisinden biri gizliyken kalan kart tek sütunda kalır (boş sütun yok).
-        Grid.SetColumn(SubtitleWindowCard, PlacementCard.Visibility == Visibility.Visible ? 2 : 0);
+    }
+
+    /// <summary>
+    /// Sol menünün altındaki "Uygulama Sürümü": yeşil onayla "Güncel" ya da amber "Güncelleme Var" ve "Güncelle". Durum yalnız
+    /// açılıştaki güncelleme denetiminden gelir; denetlenemediyse yalnız sürüm yazar.
+    /// </summary>
+    private void ShowAppVersion()
+    {
+        var text = Localizer.Current;
+        VersionValue.Text = AppVersion.Short(AppVersion.Current(typeof(SettingsView).Assembly));
+        var state = controller.AppVersionState;
+        var available = state == VersionState.UpdateAvailable;
+        VersionStatus.Visibility = state == VersionState.Unknown ? Visibility.Collapsed : Visibility.Visible;
+        VersionGlyph.Text = available ? "\uE896" : "\uE73E";
+        VersionGlyph.SetResourceReference(TextBlock.ForegroundProperty, available ? "amberTextBrush" : "successBrush");
+        VersionStatusText.Text = state == VersionState.Unknown ? "" : text[available ? "Update Available" : "Up to Date"];
+        // Dar menüde ad ve durum yazısı sığmaz; ikisi de ipucunda okunur.
+        VersionTitle.Visibility = VersionStatusText.Visibility = compactNav ? Visibility.Collapsed : Visibility.Visible;
+        VersionUpdate.Visibility = available && !compactNav ? Visibility.Visible : Visibility.Collapsed;
+        VersionUpdate.IsEnabled = !controller.Updating;
+        VersionRow.ToolTip = compactNav ? string.Join(" · ", new[] { text["App Version"], VersionStatusText.Text }.Where(part => part.Length > 0)) : null;
+    }
+
+    /// <summary>
+    /// "Güncelle": ana ekrandaki güncelleme kartının işi. İlerleme ve hata o kartta göründüğü için ana ekrana dönülür;
+    /// kendini güncelleyemeyen kopyada kurulum dosyasının sayfası açılır.
+    /// </summary>
+    private async void OnUpdateApp(object sender, RoutedEventArgs e)
+    {
+        if (controller.CanUpdateItself && !controller.UpdateFailed) Leave();
+        await controller.InstallUpdateAsync();
+    }
+
+    /// <summary>TV kartındaki "TV Uygulaması" satırı: sürüm, durum ve Kur / Güncelle / Yeniden Kur.</summary>
+    private void ShowTvAppRow()
+    {
+        var text = Localizer.Current;
+        var row = controller.TvAppRow;
+        var state = row.State switch
+        {
+            VersionState.UpToDate => text["Up to Date"],
+            VersionState.UpdateAvailable => text["Update Available"],
+            VersionState.NotInstalled => text["Not installed"],
+            _ => null,
+        };
+        TvAppState.Text = string.Join(" · ", new[] { row.Version ?? (state is null ? text["Unknown"] : null), state }.Where(part => part is { Length: > 0 }));
+        TvAppState.Visibility = TvAppState.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TvAppState.SetResourceReference(TextBlock.ForegroundProperty, row.State switch
+        {
+            VersionState.UpToDate => "successTextBrush", VersionState.UpdateAvailable => "amberTextBrush", _ => "mutedBrush",
+        });
+        TvAppAction.Visibility = row.Action == TvAppRowAction.None ? Visibility.Collapsed : Visibility.Visible;
+        TvAppAction.Content = text[row.Action switch { TvAppRowAction.Update => "Update", TvAppRowAction.Reinstall => "Reinstall", _ => "Install" }];
+    }
+
+    /// <summary>Kurulum ve sonucu, kartın altındaki TV uygulaması kartında görünür (düğmenin yeri değişti, yaptığı iş aynı).</summary>
+    private async void OnTvAppAction(object sender, RoutedEventArgs e)
+    {
+        if (controller.TvAppRow.Action == TvAppRowAction.Update) await controller.UpdateTvAppAsync();
+        else await controller.ReinstallTvAppAsync();
+    }
+
+    /// <summary>TV girişi: seçilen HDMI; seçilemiyorsa soluk ve nedeni.</summary>
+    private void ShowHdmiInput()
+    {
+        var was = loading;
+        loading = true;
+        foreach (var input in new[] { Hdmi1, Hdmi2, Hdmi3, Hdmi4 })
+            input.IsChecked = (string)input.Tag == controller.Settings.Style.HdmiInput?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        loading = was;
+        var note = controller.HdmiInputNote;
+        HdmiControls.IsEnabled = note is null;
+        HdmiNote.Text = note is null ? "" : Localizer.Current[note];
+        HdmiNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnAdjustOverlay(object sender, RoutedEventArgs e) => controller.OverlayAdjusting = true;
@@ -1156,6 +1231,10 @@ public partial class SettingsView : UserControl
     /// <summary>Seçili motor (Çeviri Motoru düğmeleri; kayıttaki motorla başlar).</summary>
     private TranslationEngine engine;
     private TranslationEngine SelectedEngine => engine;
+    /// <summary>"Gemini / DeepL Anahtarı Ekle": anahtar alanı açık olan motor. Anahtar kaydedilene kadar çeviri Ücretsiz'le sürer.</summary>
+    private TranslationEngine? addingKey;
+    /// <summary>Anahtar alanının ait olduğu motor.</summary>
+    private TranslationEngine KeyEngine => addingKey ?? engine;
 
     private void OnGeminiPaidTier(object sender, RoutedEventArgs e)
     {
@@ -1183,6 +1262,7 @@ public partial class SettingsView : UserControl
         var chosen = tag == "Other"
             ? IsOtherEngine(engine) ? engine : lastOtherEngine
             : Enum.Parse<TranslationEngine>(tag);
+        addingKey = null;
         if (chosen != engine)
         {
             engine = chosen;
@@ -1233,8 +1313,16 @@ public partial class SettingsView : UserControl
             _ => "Free. The translation model built into CouchSubs runs on this computer; subtitle text never leaves it.",
         }];
         EnglishOnlyHint.Visibility = engine != TranslationEngine.Free && controller.Settings.SourceLanguage != "en" ? Visibility.Visible : Visibility.Collapsed;
+        if (engine != TranslationEngine.Free) addingKey = null;
+        // Anahtarı kayıtlı motor yukarıdan seçilir; ekleme düğmesi yalnız anahtarı olmayanlar için.
+        AddGeminiKey.Visibility = engine == TranslationEngine.Free && !controller.HasKey(TranslationEngine.Gemini) ? Visibility.Visible : Visibility.Collapsed;
+        AddDeepLKey.Visibility = engine == TranslationEngine.Free && !controller.HasKey(TranslationEngine.DeepL) ? Visibility.Visible : Visibility.Collapsed;
+        AddKeyRow.Visibility = AddGeminiKey.Visibility == Visibility.Visible || AddDeepLKey.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        AddedKeyTitle.Visibility = addingKey is null ? Visibility.Collapsed : Visibility.Visible;
+        AddedKeyTitle.Text = addingKey is null ? "" : text[addingKey == TranslationEngine.DeepL ? "Add a DeepL Key" : "Add a Gemini Key"];
+        engine = KeyEngine;
         KeyPanel.Visibility = engine == TranslationEngine.Free ? Visibility.Collapsed : Visibility.Visible;
-        FreeGeminiOffer.Visibility = engine == TranslationEngine.Free ? Visibility.Visible : Visibility.Collapsed;
         FreeGeminiNotes.Visibility = engine == TranslationEngine.Gemini ? Visibility.Visible : Visibility.Collapsed;
         FreeGeminiLimit.Visibility = controller.Settings.GeminiPaidTier ? Visibility.Collapsed : Visibility.Visible;
         KeyStatus.Visibility = Visibility.Collapsed;
@@ -1254,8 +1342,9 @@ public partial class SettingsView : UserControl
         var provider = engine.Provider();
         KeyLink.NavigateUri = provider?.KeyPage() ?? new Uri("https://www.deepl.com/pro-api");
         KeyLinkText.Text = isLocal ? text["Download Ollama"]
+            : engine == TranslationEngine.Gemini ? text["Get a free key"]
             : provider is { } named ? text.Format("Get a %@ API key", named.DisplayName()) : text["Get a free DeepL API key"];
-        ModelPanel.Visibility = provider is null || isLocal ? Visibility.Collapsed : Visibility.Visible;
+        ModelPanel.Visibility = provider is null || isLocal || addingKey is not null ? Visibility.Collapsed : Visibility.Visible;
         LocalPanel.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
         if (!Instruction.IsKeyboardFocusWithin) Instruction.Text = controller.Settings.AiInstruction;
         LocalKeyLabel.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
@@ -1426,7 +1515,7 @@ public partial class SettingsView : UserControl
 
     private async void OnKeySave(object sender, RoutedEventArgs e)
     {
-        var engine = SelectedEngine;
+        var engine = KeyEngine;
         KeySave.IsEnabled = false;
         KeyBox.IsEnabled = false;
         // Deneme sürerken düğme bekleme durumunu gösterir (Mac'teki "Testing…" ile aynı).
@@ -1446,6 +1535,7 @@ public partial class SettingsView : UserControl
                 var result = await controller.SetAiKeyAsync(provider, KeyBox.Password);
                 var saved = controller.HasKey(engine);
                 if (saved) KeyBox.Clear();
+                UseAddedKey(engine);
                 ShowEngine();
                 ShowAiResult(result, engine);
             }
@@ -1453,6 +1543,7 @@ public partial class SettingsView : UserControl
             {
                 var check = await controller.SetDeepLKeyAsync(KeyBox.Password);
                 if (controller.HasDeepLKey) KeyBox.Clear();
+                UseAddedKey(engine);
                 ShowEngine();
                 ShowDeepLStatus(check);
             }
@@ -1509,13 +1600,23 @@ public partial class SettingsView : UserControl
         Update(s => s.WithModel(provider, id));
     }
 
-    /// <summary>"Ücretsiz anahtar al": Gemini seçilir (anahtar alanı görünür) ve Google AI Studio'nun anahtar sayfası açılır.</summary>
-    private void OnFreeGemini(object sender, RoutedEventArgs e)
+    /// <summary>"Gemini / DeepL Anahtarı Ekle": o motorun anahtar alanı açılır ve odaklanır; seçili motor değişmez.</summary>
+    private void OnAddKey(object sender, RoutedEventArgs e)
     {
-        controller.ChooseFreeGemini();
-        engine = TranslationEngine.Gemini;
+        if (sender is not FrameworkElement { Tag: string tag }) return;
+        addingKey = Enum.Parse<TranslationEngine>(tag);
+        KeyBox.Clear();
         ShowEngine();
-        Process.Start(new ProcessStartInfo(AiProvider.Gemini.KeyPage().AbsoluteUri) { UseShellExecute = true });
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => KeyBox.Focus());
+    }
+
+    /// <summary>Eklenen anahtar kaydedildiyse o motora geçilir; kaydedilmediyse Ücretsiz kalır ve hata alanın altında yazar.</summary>
+    private void UseAddedKey(TranslationEngine added)
+    {
+        if (addingKey != added || !controller.HasKey(added)) return;
+        addingKey = null;
+        engine = added;
+        Update(s => s.WithEngine(added));
     }
 
     private void OnLink(object sender, RequestNavigateEventArgs e) =>
@@ -1581,7 +1682,7 @@ public partial class SettingsView : UserControl
     }
 
     /// <summary>Uygulama › Günlüğü Gönder: üst çubuktaki "Günlüğü Gönder" akışı (onay, kod).</summary>
-    private void OnSendLog(object sender, RoutedEventArgs e) => ShellWindow.SendLog();
+    private void OnSendLog(object sender, RoutedEventArgs e) => ShellWindow.SendLog(sender as FrameworkElement);
 
     /// <summary>Sayfa başka yoldan açılınca gezinmede üst bölüm seçilir; okuma alanı kartı Ek Alanlar ile Okuma arasında taşınır.</summary>
     private void OnSection(object sender, SelectionChangedEventArgs e)
@@ -1643,8 +1744,11 @@ public partial class SettingsView : UserControl
     {
         if (compact == compactNav) return;
         compactNav = compact;
-        if (compact) NavCard.Width = 30 + 4 * Sp.V("s") + 2;
-        else NavCard.SetResourceReference(WidthProperty, "size.settingsNav");
+        if (compact) NavColumn.Width = 30 + 4 * Sp.V("s") + 2;
+        else NavColumn.SetResourceReference(WidthProperty, "size.settingsNav");
+        VersionRow.Margin = compact ? Sp.T("0", "m", "0", "0") : Sp.T("s", "m", "s", "0");
+        VersionValue.HorizontalAlignment = VersionStatus.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        ShowAppVersion();
         foreach (var item in Nav.Children.OfType<Controls.NavItem>())
         {
             item.Compact = compact;
@@ -1791,7 +1895,7 @@ public partial class SettingsView : UserControl
     [
         ("\uE9E9", Controls.IconTone.Amber, "Translation", "Engine, Speed, Packs"),
         ("\uE8D2", Controls.IconTone.Peach, "Subtitles", "Where, Look"),
-        ("\uE8B3", Controls.IconTone.Olive, "Reading", "Area, On-Screen Text"),
+        ("\uE8B3", Controls.IconTone.Olive, "Reading", "Area, Menu and Mission Text"),
         ("\uE7FC", Controls.IconTone.Teal, "Devices", "Console, TV, OBS"),
         ("\uE713", Controls.IconTone.Gray, "App", "Theme, Privacy, Help"),
         ("\uE713", Controls.IconTone.Gray, "Advanced", "Technical Settings"),
@@ -1927,13 +2031,6 @@ public partial class SettingsView : UserControl
         Update(s => s with { Style = s.Style with { TightCover = TightCover.IsChecked == true } });
     }
 
-    private void OnBackgroundShape(object sender, SelectionChangedEventArgs e)
-    {
-        if (BackgroundShape.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
-        var shape = Enum.Parse<SubtitleBackgroundShape>(tag);
-        Update(s => s with { Style = s.Style with { BackgroundShape = shape } });
-    }
-
     private void OnMisreadWait(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         ShowWaits();
@@ -1954,9 +2051,6 @@ public partial class SettingsView : UserControl
         MisreadWaitValue.Text = $"{MisreadWait.Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)} {unit}";
         PartialWaitValue.Text = $"{PartialWait.Value.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)} {unit}";
     }
-
-    private void OnStackPrevious(object sender, RoutedEventArgs e) =>
-        Update(s => s with { Style = s.Style with { StackPrevious = StackPrevious.IsChecked == true } });
 
     private void OnDisplayMode(object sender, SelectionChangedEventArgs e)
     {

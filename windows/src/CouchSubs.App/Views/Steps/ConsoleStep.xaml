@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- PS5'e bağlanma (Perde, Mac ConnectPS5Step): arama kartı (arama halkası ya da sonuç dairesi, başlık, küçük "Yeniden Ara"; bulunan
-     PS5'ler simge kareli seçenek kartları), bulunamazsa denetim kartı, "Bağlantı" kartında adım çizelgesi + 8 haneli kod + tek ana
-     düğme; eşleşince başarı anı, hata olursa hata kutusu. İşlev eski adımla aynı. -->
+     PS5'ler simge kareli seçenek kartları), bulunamazsa denetim kartı, arama kartının altında ana hesap uyarısı; sağda "Bağlantı"
+     kartında adım çizelgesi + 8 haneli kod + tek ana düğme (kod ve uyarı 1200 × 760 pencerede kaydırmadan görünür); eşleşince başarı anı, hata olursa hata kutusu. İşlev eski adımla aynı. -->
 <UserControl x:Class="CouchSubs.App.Views.Steps.ConsoleStep"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -10,6 +10,12 @@
              xmlns:v="clr-namespace:CouchSubs.App.Views">
     <c:StepLayout Title="{t:T 'Let\'s Connect to the PS5'}"
                   Message="{t:T 'You signed in with your free second PlayStation account. Now we\'re looking for the PS5 on the same network.'}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{t:Sp l}" />
+                <ColumnDefinition Width="380" />
+            </Grid.ColumnDefinitions>
         <c:SpacedStack Gap="l">
             <c:Card>
                 <StackPanel>
@@ -49,6 +55,8 @@
                     <c:SpacedStack x:Name="Consoles" Gap="xs" />
                 </StackPanel>
             </c:Card>
+            <!-- Oyun ikinci hesapla açılırsa PS5 uzaktan oynatmayı kapatır (Mac ConnectPS5Step ile aynı not). -->
+            <c:Callout Text="{t:T 'Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.'}" />
             <!-- PS5 bulunamadı: denetimler kendiliğinden yapılır; okunamayan madde "Bilinmiyor" (tuval 04). -->
             <c:Card x:Name="ChecksCard" Kind="Experimental" Visibility="Collapsed">
                 <StackPanel>
@@ -62,8 +70,11 @@
                                     Text="{t:T 'On the PS5, the IP address is shown in Settings › Network › Connection Status.'}" />
                 </StackPanel>
             </c:Card>
+            <!-- Eşleştirme başarısızsa ve güvenlik duvarında izin yoksa -->
+            <v:FirewallCard />
+        </c:SpacedStack>
             <!-- Bağlantı: adım çizelgesi (hesap, PS5 bulundu, eşleştirme ve ilk görüntü), 8 haneli kod ve tek ana düğme. -->
-            <c:Card Title="{t:T 'Connection'}">
+            <c:Card Grid.Column="2" Title="{t:T 'Connection'}" VerticalAlignment="Top">
                 <StackPanel>
                     <c:StepTimeline x:Name="Timeline" />
                     <!-- Kodun nereden alınacağı: PS5'te ve (menüsü başka yerde olan) PS4'te ikinci hesapla. -->
@@ -85,13 +96,8 @@
                     <c:ErrorBox x:Name="Error" Title="{t:T 'Couldn\'t connect to the PS5'}" Margin="{t:Sp '0,m,0,0'}">
                         <Button x:Name="ShowLog" Content="{t:T 'Show log file'}" Style="{StaticResource CompactButton}" Click="OnShowLog" />
                     </c:ErrorBox>
-                    <!-- Oyun ikinci hesapla açılırsa PS5 uzaktan oynatmayı kapatır (Mac ConnectPS5Step ile aynı not). -->
-                    <c:Callout Margin="{t:Sp '0,m,0,0'}"
-                               Text="{t:T 'Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.'}" />
                 </StackPanel>
             </c:Card>
-            <!-- Eşleştirme başarısızsa ve güvenlik duvarında izin yoksa -->
-            <v:FirewallCard />
-        </c:SpacedStack>
+        </Grid>
     </c:StepLayout>
 </UserControl>

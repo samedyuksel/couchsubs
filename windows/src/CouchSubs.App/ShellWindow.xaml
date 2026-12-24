@@ -90,39 +90,40 @@
                         </StackPanel>
                     </Border>
                 </Popup>
-                <!-- "Günlüğü Gönder": onay (ne gönderildiği, Gönder / Vazgeç), gönderilirken bekleme, sonra kod + Kopyala ya da açık hata.
-                     Mac: aynı popover. -->
-                <Popup x:Name="LogSendPopup" PlacementTarget="{Binding ElementName=LogSend}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
-                       PopupAnimation="Fade">
-                    <Border Style="{StaticResource PopoverCard}">
-                        <StackPanel Width="296">
-                            <StackPanel x:Name="LogSendConfirm">
-                                <TextBlock Text="{t:T 'Send the log?'}" FontWeight="SemiBold" />
-                                <TextBlock Text="{t:T 'The log is sent to the CouchSubs server and deleted after 30 days. It contains device and network details (local addresses, PS5/Xbox name), settings and game text read from the screen. Your account password, PSN/Xbox session keys and translation engine keys are not sent.'}"
-                                           TextWrapping="Wrap" Foreground="{DynamicResource mutedTextBrush}" FontSize="{DynamicResource smallFontSize}" Margin="{t:Sp '0,s,0,0'}" />
-                                <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,m,0,0'}">
-                                    <Button Style="{StaticResource PrimaryButton}" Content="{t:T 'Send'}" Click="OnSendLogConfirm" Margin="{t:Sp '0,0,s,0'}" />
-                                    <Button Style="{StaticResource CompactButton}" Content="{t:T 'Cancel'}" Click="OnSendLogCancel" />
-                                </StackPanel>
-                            </StackPanel>
-                            <TextBlock x:Name="LogSending" Text="{t:T 'Sending…'}" Visibility="Collapsed" />
-                            <StackPanel x:Name="LogSent" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE930;" Style="{StaticResource GlyphText}" FontSize="16" Foreground="{DynamicResource successTextBrush}" VerticalAlignment="Top"
-                                               Margin="{t:Sp '0,line,xs,0'}" />
-                                    <TextBox x:Name="LogSentCode" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" Width="268"
-                                             TextWrapping="Wrap" Foreground="{DynamicResource textBrush}" />
-                                </StackPanel>
-                                <Button x:Name="LogSentCopy" Style="{StaticResource CompactButton}" Content="{t:T 'Copy'}" Click="OnCopyLogCode" HorizontalAlignment="Left"
-                                        Margin="{t:Sp '0,s,0,0'}" />
-                                <TextBlock Text="{t:T 'Write this code to @sinanyorulmazz on X or in your GitHub issue.'}" TextWrapping="Wrap"
-                                           Foreground="{DynamicResource mutedTextBrush}" FontSize="{DynamicResource smallFontSize}" Margin="{t:Sp '0,s,0,0'}" />
-                            </StackPanel>
-                            <TextBlock x:Name="LogSendFailed" Foreground="{DynamicResource liveTextBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
-                </Popup>
             </Grid>
+
+            <!-- "Günlüğü Gönder": onay (ne gönderildiği, Gönder / Vazgeç), gönderilirken bekleme, sonra kod + Kopyala ya da açık hata.
+                 Mac: aynı popover. Üst çubuğun dışında durur: hata kutularındaki düğmenin altında, kurulumda da açılır. -->
+            <Popup x:Name="LogSendPopup" PlacementTarget="{Binding ElementName=LogSend}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
+                   PopupAnimation="Fade">
+                <Border Style="{StaticResource PopoverCard}">
+                    <StackPanel Width="296">
+                        <StackPanel x:Name="LogSendConfirm">
+                            <TextBlock Text="{t:T 'Send the log?'}" FontWeight="SemiBold" />
+                            <TextBlock Text="{t:T 'The log is sent to the CouchSubs server and deleted after 30 days. It contains device and network details (local addresses, PS5/Xbox name), settings and game text read from the screen. Your account password, PSN/Xbox session keys and translation engine keys are not sent.'}"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource mutedTextBrush}" FontSize="{DynamicResource smallFontSize}" Margin="{t:Sp '0,s,0,0'}" />
+                            <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,m,0,0'}">
+                                <Button Style="{StaticResource PrimaryButton}" Content="{t:T 'Send'}" Click="OnSendLogConfirm" Margin="{t:Sp '0,0,s,0'}" />
+                                <Button Style="{StaticResource CompactButton}" Content="{t:T 'Cancel'}" Click="OnSendLogCancel" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="LogSending" Text="{t:T 'Sending…'}" Visibility="Collapsed" />
+                        <StackPanel x:Name="LogSent" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE930;" Style="{StaticResource GlyphText}" FontSize="16" Foreground="{DynamicResource successTextBrush}" VerticalAlignment="Top"
+                                           Margin="{t:Sp '0,line,xs,0'}" />
+                                <TextBox x:Name="LogSentCode" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" Width="268"
+                                         TextWrapping="Wrap" Foreground="{DynamicResource textBrush}" />
+                            </StackPanel>
+                            <Button x:Name="LogSentCopy" Style="{StaticResource CompactButton}" Content="{t:T 'Copy'}" Click="OnCopyLogCode" HorizontalAlignment="Left"
+                                    Margin="{t:Sp '0,s,0,0'}" />
+                            <TextBlock Text="{t:T 'Write this code to @sinanyorulmazz on X or in your GitHub issue.'}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource mutedTextBrush}" FontSize="{DynamicResource smallFontSize}" Margin="{t:Sp '0,s,0,0'}" />
+                        </StackPanel>
+                        <TextBlock x:Name="LogSendFailed" Foreground="{DynamicResource liveTextBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+            </Popup>
 
             <c:AdBand x:Name="Ads" VerticalAlignment="Bottom" />
         </Grid>

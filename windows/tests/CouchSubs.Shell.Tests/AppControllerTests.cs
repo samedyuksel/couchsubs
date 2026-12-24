@@ -1342,12 +1342,12 @@ public class AppControllerTests
         Assert.StartsWith("Google returned a quota error", OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.Gemini, Localizer.ForLanguage("en")));
     }
 
-    /// <summary>Ayarlardaki "Ücretsiz anahtar al" Gemini'yi seçer; anahtar gelene dek ücretsiz çeviri sürer.</summary>
+    /// <summary>Anahtarsız seçilen Gemini'de anahtar gelene dek ücretsiz çeviri sürer.</summary>
     [Fact]
-    public void ChooseFreeGeminiSelectsGeminiWithoutAKey()
+    public void GeminiWithoutAKeyKeepsTheFreeTranslation()
     {
         var controller = Make();
-        controller.ChooseFreeGemini();
+        controller.Settings = controller.Settings.WithEngine(TranslationEngine.Gemini);
         Assert.Equal(TranslationEngine.Gemini, controller.Settings.Engine);
         Assert.False(controller.OnlineTranslationActive);
         Assert.False(controller.UsesFreeGemini);
