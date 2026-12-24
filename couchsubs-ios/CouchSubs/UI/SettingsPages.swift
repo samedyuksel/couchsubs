@@ -804,7 +804,7 @@ private struct SubtitleLookTiles: View {
         Tile(spacing: Mobile.Space.unit) {
             VStack(alignment: .leading, spacing: Mobile.Space.gap) {
                 SectionTitle("Look")
-                PhoneSubtitlePreview(lines: SubtitleSample.lines)
+                PhoneSubtitlePreview(lines: Showcase.preview ?? SubtitleSample.lines)
                 if SubtitlePalette.lowContrast(style) {
                     Text("The text color is too close to the background; it may be hard to read on the TV.")
                         .font(Mobile.TypeScale.caption).foregroundStyle(Color.dsLiveText)

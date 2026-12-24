@@ -494,7 +494,7 @@ struct RunningScreen: View {
 }
 
 /// Çeviri ekranının altındaki yardımcı düğmeler: tek satır, küçük (Altyazı Ekranı, TV'de Dene, Ekranı Çevir, Ekranı Karart;
-/// Android ile aynı sıra). Ana düğmeyle birlikte ekranın yaklaşık %15'ini geçmez, bu yüzden yazı büyümesi burada sınırlı.
+/// Android ile aynı sıra), sığmayan ad kısalır (`ToolLabel`). Ana düğmeyle birlikte ekranın yaklaşık %15'ini geçmez, bu yüzden yazı büyümesi burada sınırlı.
 private struct RunningTools: View {
     @EnvironmentObject private var model: PhoneModel
     let openSubtitles: () -> Void
@@ -504,18 +504,17 @@ private struct RunningTools: View {
         if output.showsOnComputer || output.showsOnTV || model.demoMode || model.sessionState == .streaming || model.canDimScreen {
             HStack(spacing: Mobile.Space.inline) {
                 if output.showsOnComputer || model.demoMode {
-                    Button(action: openSubtitles) { Label("Subtitle Screen", systemImage: "rectangle.landscape.rotate") }
-                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true, fillsRow: true))
+                    Button(action: openSubtitles) { ToolLabel(title: "Subtitle Screen", short: "Subtitles", symbol: "rectangle.landscape.rotate") }
+                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
                 }
                 if output.showsOnTV {
-                    Button { model.sendTestSubtitle() } label: { Label("Try on TV", systemImage: "tv") }
-                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true, fillsRow: true))
+                    Button { model.sendTestSubtitle() } label: { ToolLabel(title: "Try on TV", short: "Try", symbol: "tv") }
+                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
                 }
                 if model.sessionState == .streaming { ScreenTranslateButton() }
                 // "Ekranı Karart" (#1584): çeviri sürer, ekran siyaha döner; dokununca açılır.
                 if model.canDimScreen { DimScreenButton() }
             }
-            .fixedSize(horizontal: false, vertical: true)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
     }
@@ -1113,12 +1112,12 @@ struct ScreenTranslateButton: View {
             model.translateScreen()
         } label: {
             switch model.screenState {
-            case .idle: Label("Translate the Screen", systemImage: "text.viewfinder")
-            case .working: Label("Translating…", systemImage: "hourglass").accessibilityLabel(Text("Translating the screen…"))
-            case .shown: Label("Remove", systemImage: "xmark.circle").accessibilityLabel(Text("Remove screen translations"))
+            case .idle: ToolLabel(title: "Translate the Screen", short: "Translate", symbol: "text.viewfinder")
+            case .working: ToolLabel(title: "Translating the screen…", short: "Translating…", symbol: "hourglass")
+            case .shown: ToolLabel(title: "Remove screen translations", short: "Remove", symbol: "xmark.circle")
             }
         }
-        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true, fillsRow: true))
+        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
     }
 }
 

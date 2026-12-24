@@ -60,9 +60,9 @@ struct DimScreenButton: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             model.dimScreen()
         } label: {
-            Label("Dim Screen", systemImage: "moon.fill")
+            ToolLabel(title: "Dim Screen", short: "Dim", symbol: "moon.fill")
         }
-        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true, fillsRow: true))
+        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
         .accessibilityHint(Text("Turns the screen black while translation keeps running."))
     }
 }

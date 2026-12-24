@@ -187,13 +187,21 @@ struct EngineTile: View {
             if engine != .free, model.settings.sourceLanguage != "en" {
                 Text("Online engines only translate English games. Other game languages use the free translation.").dsMuted()
             }
-            // Ücretsiz çeviri zayıf kalıyor; anahtar eklemek en kolay iyileştirme. Düğme yalnız anahtar alanını açar.
+            // Ücretsiz çeviri zayıf kalıyor; anahtar eklemek en kolay iyileştirme. Düğme yalnız anahtar alanını açar; anahtarı
+            // zaten kayıtlı motorun düğmesi yok, o motor yukarıdan seçilir (dört platformda aynı).
             if engine == .free {
-                ButtonStack {
-                    Button("Add a Gemini Key") { startAdding(.gemini) }.buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
-                    if adding == .gemini { keySection(.gemini) }
-                    Button("Add a DeepL Key") { startAdding(.deepL) }.buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
-                    if adding == .deepL { keySection(.deepL) }
+                let addGemini = !model.hasKey(.gemini), addDeepL = !model.hasKey(.deepL)
+                if addGemini || addDeepL {
+                    ButtonStack {
+                        if addGemini {
+                            Button("Add a Gemini Key") { startAdding(.gemini) }.buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                            if adding == .gemini { keySection(.gemini) }
+                        }
+                        if addDeepL {
+                            Button("Add a DeepL Key") { startAdding(.deepL) }.buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                            if adding == .deepL { keySection(.deepL) }
+                        }
+                    }
                 }
             }
             // Model seçimi üç hizmette de var (Mac ve Windows ile aynı liste ve varsayılanlar).
@@ -243,18 +251,13 @@ struct EngineTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Anahtar zaten kayıtlıysa o motora geçilir; değilse alan açılıp odaklanır, etkin motor değişmez.
+    /// Anahtar alanı açılıp odaklanır; etkin motor değişmez.
     private func startAdding(_ engine: TranslationEngine) {
         keyResult = nil
         key = ""
-        if model.hasKey(engine) {
-            adding = nil
-            model.settings.translationEngine = engine
-        } else {
-            adding = engine
-            // Alan ekrana geldikten sonra odaklanır.
-            Task { @MainActor in keyFocused = true }
-        }
+        adding = engine
+        // Alan ekrana geldikten sonra odaklanır.
+        Task { @MainActor in keyFocused = true }
     }
 
     private var choice: Choice {
