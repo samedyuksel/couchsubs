@@ -1,4 +1,5 @@
 # GEÇİCİ: scripts/ios-screenshots.sh denemesi (dal feat/duzen-iphone). Birleştirmeden önce silinir; kalıcı iş akışı screenshots.yml.
+# deneme 2
 name: ios-ekran-deneme
 on:
   push:
