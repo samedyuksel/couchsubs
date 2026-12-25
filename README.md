@@ -2,7 +2,7 @@
 
 # CouchSubs
 
-**PS5 oyunlarına Türkçe yama: Türkçe dil desteği olmayan oyunları Türkçe altyazıyla oynayın.**
+**PS5, PS4 ve Xbox (beta) oyunlarına Türkçe yama: Türkçe dil desteği olmayan oyunları Türkçe altyazıyla oynayın.**
 
 Site, kurulum rehberi ve SSS: **[couchsubs.enmeraapps.com](https://couchsubs.enmeraapps.com)**
 
@@ -82,12 +82,13 @@ Altyazıyı telefonda gösterirken telefonu yan tutabilirsiniz:
 | **Mac** (macOS 13+, Apple Silicon ve Intel) | **[CouchSubs-macos.dmg](https://github.com/yorulmazsinan/couchsubs/releases/latest/download/CouchSubs-macos.dmg)** |
 | **Windows** 10 / 11 (64 bit) | **[CouchSubs-windows-Setup.exe](https://github.com/yorulmazsinan/couchsubs/releases/latest/download/CouchSubs-windows-Setup.exe)** |
 
-**Android telefon** (Android 8+, 64 bit; bilgisayar gerekmez): **[Google Play'den indirin](https://play.google.com/store/apps/details?id=com.couchsubs.mobile)** (Play Store'da
+**Android telefon** (Android 8+, 32 ve 64 bit; bilgisayar gerekmez): **[Google Play'den indirin](https://play.google.com/store/apps/details?id=com.couchsubs.mobile)** (Play Store'da
 "CouchSubs: Türkçe Yama"). Daha önce siteden APK kurduysanız Play sürümünden önce onu silin.
 
 **iPhone ve iPad** (iOS 16+; bilgisayar gerekmez): **[App Store'dan indirin](https://apps.apple.com/app/id6833558947)**.
 
-TV uygulamasını ayrıca indirmeniz gerekmez: bilgisayar uygulaması TV'nize kendisi kurar. Uygulama yeni sürümleri
+TV uygulamasını ayrıca indirmeniz gerekmez: LG ve Samsung'da CouchSubs TV'nize kendisi kurar, Android TV / Google TV'de
+TV'nin Play Store'undan kurulur. Uygulama yeni sürümleri
 kendisi bulur ve tek tıkla günceller. Kurulum istemeyenler için zip paketleri de duruyor:
 [Mac](https://github.com/yorulmazsinan/couchsubs/releases/latest/download/CouchSubs-macos.zip) ·
 [Windows](https://github.com/yorulmazsinan/couchsubs/releases/latest/download/CouchSubs-windows-x64.zip).
@@ -107,8 +108,8 @@ kendisi bulur ve tek tıkla günceller. Kurulum istemeyenler için zip paketleri
 
 Bilgisayar tarafında Mac ve Windows gerçek cihazla denendi. Geri bildiriminiz çok değerli.
 
-TV'de yapmanız gereken tek şey geliştirici modunu açmak. Adımları bilgisayar uygulaması ekranda gösterir ve TV'yi
-kendisi bekler. Resimli rehber isterseniz: [docs/tv-kurulum.md](docs/tv-kurulum.md)
+Android TV / Google TV'de uygulamayı Play Store'dan kurmanız yeter. LG ve Samsung'da yapmanız gereken tek şey geliştirici
+modunu açmak; adımları CouchSubs ekranda gösterir ve TV'yi kendisi bekler. Resimli rehber isterseniz: [docs/tv-kurulum.md](docs/tv-kurulum.md)
 
 ## Nasıl çalışır
 
@@ -124,9 +125,10 @@ yalnız altyazıyı okumak için kullanır. Siz oyunu HDMI'dan, gecikmesiz oynam
 
 ## Gerekenler
 
-- **PS5** ve yukarıdaki listeden bir **TV**, bilgisayarla aynı ev ağında
-- Ücretsiz **ikinci bir PlayStation Network hesabı** (kendi hesabınızla Remote Play kolunuzu
-  kapatırdı; ikinci hesapla oyununuz kesilmez)
+- **PS5**, **PS4** (sistem yazılımı 7.0 ve üstü) ya da **Xbox** Series / One (beta) ve yukarıdaki listeden bir **TV**,
+  bilgisayarla aynı ev ağında
+- PlayStation için ücretsiz **ikinci bir PlayStation Network hesabı** (kendi hesabınızla Remote Play kolunuzu
+  kapatırdı; ikinci hesapla oyununuz kesilmez). Xbox'ta kendi Microsoft hesabınızla giriş yaparsınız
 - Bilgisayar, şunlardan biri:
   - **Mac:** macOS 13 Ventura veya üstü, Apple Silicon (M1 ve sonrası) ya da Intel. Apple'ın ücretsiz çevirisi
     macOS 26 ister; daha eski macOS'ta oyun paketleri, Gemini (ücretsiz anahtar), DeepL ya da yapay zekâ çevirisi kullanılır
@@ -140,8 +142,8 @@ yalnız altyazıyı okumak için kullanır. Siz oyunu HDMI'dan, gecikmesiz oynam
      kısayol koyar. "Windows bilgisayarınızı korudu" uyarısı çıkarsa **Ek bilgi › Yine de çalıştır**'a basın. Güvenlik
      duvarı sorarsa **Özel ağlar**'a izin verin.
 2. Kurulum sihirbazını izleyin: ikinci PSN hesabıyla giriş, PS5 eşleme, TV seçimi.
-3. TV adımında uygulama, TV'nizin markasına göre geliştirici modunu nasıl açacağınızı gösterir. Açtığınızda TV
-   uygulamasını kendisi kurar:
+3. TV adımında uygulama, TV'nizin markasına göre ne yapacağınızı gösterir. LG ve Samsung'da geliştirici modunu
+   açtığınızda TV uygulamasını kendisi kurar:
    - **LG:** TV ekranındaki 6 karakterli parolayı bir kez yazarsınız.
    - **Samsung:** tarayıcıda bir kez Samsung hesabınızla giriş yaparsınız (Samsung uygulamayı TV'nize özel imzalatır).
    - **Android TV / Google TV:** en kolayı TV'nin Play Store'u: "CouchSubs" diye aratıp **Yükle**'ye basarsınız,
@@ -282,19 +284,20 @@ CouchSubs, Sony Interactive Entertainment ile bağlantılı değildir ve onun ta
 
 ## English
 
-CouchSubs reads the English subtitles of PS5 games in real time, translates them and shows the translation
+CouchSubs reads the English subtitles of PS5, PS4 and Xbox (beta) games in real time, translates them and shows the translation
 on your TV on top of the game picture. You keep playing on the TV with your own controller; text recognition
 and default translation run on your computer, and game frames are never uploaded. English subtitle lines not found
 in game packs may be sent to the shared pool (enabled by default, opt-out in Settings). Choosing online translation
 also sends subtitle text to the selected provider. See [Privacy](PRIVACY.md) for details.
 
-**You need:** a PS5 and a supported TV on the same network as your computer, a free second
-PlayStation Network account, and either a Mac on macOS 13 Ventura or later (Apple Silicon or Intel) or a 64-bit Windows 10 (2004)
+**You need:** a PS5, a PS4 (system software 7.0 or later) or an Xbox Series / One (beta) and a supported TV on the same
+network as your computer, a free second PlayStation Network account (not needed for Xbox), and either a Mac on macOS 13 Ventura or later (Apple Silicon or Intel) or a 64-bit Windows 10 (2004)
 or 11 PC. Apple's free on-device translation needs macOS 26; on older macOS the game packs, Gemini (free key), DeepL or
 AI translation are used.
 
 **TVs:** LG, Samsung (2019 and later; 2016–2018 models experimental) and Android TV / Google TV such as Vestel,
-Arçelik, Beko, Grundig and Philips, all tested on real TVs. CouchSubs installs the TV app on all of them. Mac and
+Arçelik, Beko, Grundig and Philips, all tested on real TVs. On LG and Samsung, CouchSubs installs the TV app itself; on Android TV / Google TV you get it
+from the TV's Play Store. Mac and
 Windows are tested on real hardware.
 
 **Download:** [Mac (DMG)](https://github.com/yorulmazsinan/couchsubs/releases/latest/download/CouchSubs-macos.dmg) · [Windows (installer)](https://github.com/yorulmazsinan/couchsubs/releases/latest/download/CouchSubs-windows-Setup.exe) · [Android phone (Google Play)](https://play.google.com/store/apps/details?id=com.couchsubs.mobile) · [iPhone and iPad (App Store)](https://apps.apple.com/app/id6833558947). The app finds new versions and updates itself.
