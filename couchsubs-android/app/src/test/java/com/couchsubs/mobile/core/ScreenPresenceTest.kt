@@ -177,4 +177,45 @@ class ScreenPresenceTest {
             .phoneEvent(SubtitleEvent.Screen(items, 10_000))
         assertEquals(com.couchsubs.mobile.service.LiveStatus.ScreenState.SHOWN, status.screenState)
     }
+
+    /**
+     * Ek alan yolu ([SubtitleServer.sendRegion]): takip kararını verdikten sonra, olayı göndermeden önce alan kaldırılırsa eski
+     * çeviri yeniden gönderilmez (#1385: kitap kapandıktan sonra çeviri dakikalarca TV'de kaldı; gönderici onu 5 sn'de bir
+     * `keep` ile yeniliyordu, TV'nin 15 sn'lik ömrü hiç dolmuyordu). Mac ve Windows aynı vaka.
+     */
+    @Test
+    fun clearedRegionIsNotRedrawnByPresence() {
+        val server = SubtitleServer(0)
+        val events = mutableListOf<SubtitleEvent>()
+        server.onEvent = { event -> events.add(event) }
+        var clear = {}
+        server.presenceDrops = DropLog(sink = { clear() })
+        val items = listOf(item("MAP", true), item("BRIEF", true, 0.4))
+        fun send(blocks: List<ScreenTranslation.Item>) =
+            server.sendRegion("auto-1", blocks.joinToString("\n") { it.translation }, blocks[0].box, 0.04, null, blocks)
+        send(items)
+        server.observe(0L) { text }
+        assertEquals(1, server.liveRegionCount)
+        // Takip MAP'in kalktığını gördü; olayı göndermeden önce ekran yazısı izleyicisi (başka iş parçacığı) alanı kaldırdı.
+        clear = { server.sendRegion("auto-1", "", null, null) }
+        server.observe(200L) { box -> if (box.left < 0.3) flat else text }
+        assertEquals(0, server.liveRegionCount)
+        assertEquals("", (events.last() as SubtitleEvent.Region).text)
+        // Bütün alanlar kaldırılırsa da aynı.
+        clear = {}
+        send(items.map { it.copy(source = "2 " + it.source) })
+        server.observe(400L) { text }
+        clear = { server.clearRegions() }
+        server.observe(600L) { box -> if (box.left < 0.3) flat else text }
+        assertEquals(0, server.liveRegionCount)
+        assertEquals(SubtitleEvent.RegionsCleared, events.last())
+        // Alan arada yeni çeviriyle gönderildiyse eskisi onun yerine geçmez.
+        clear = {}
+        send(items.map { it.copy(source = "3 " + it.source) })
+        server.observe(800L) { text }
+        val fresh = listOf(item("EXIT", true, 0.7))
+        clear = { send(fresh) }
+        server.observe(1000L) { box -> if (box.left < 0.3) flat else text }
+        assertEquals("TR EXIT", (events.last() as SubtitleEvent.Region).text)
+    }
 }

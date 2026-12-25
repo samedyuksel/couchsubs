@@ -22,10 +22,15 @@ public protocol RegionSending: AnyObject {
     /// Okuma turu sürüyor (her tur başında ve her alandan sonra): gösterilen alanlar yalnız tur dönerken TV'de yenilenir
     /// (`SubtitleServer.regionAliveMs`). Turu bilmeyen gönderici yok sayar.
     func regionsAlive()
+    /// Turun sonunda izleyicinin gösterdiğini bildiği alanlar: göndericinin tuttuğu başka kutu kalkar, kaldırılanların
+    /// kimliği döner (`SubtitleServer.retainRegions`; #1385). Kutuları tutmayan gönderici yok sayar.
+    @discardableResult func retainRegions(_ ids: Set<String>) -> [String]
 }
 
 extension RegionSending {
     public func regionsAlive() {}
+
+    @discardableResult public func retainRegions(_ ids: Set<String>) -> [String] { [] }
 
     public func sendRegion(id: String, text: String, box: TextBox?, lineHeight: Double?, icons: [IconPlacement]?) {
         sendRegion(id: id, text: text, box: box, lineHeight: lineHeight)
@@ -99,6 +104,8 @@ public final class RegionWatcher {
         /// Son gönderilen çeviri, aynı yazı yeni bir konuma taşındığında yeniden kullanılır.
         var renderedKey: String?
         var renderedText: String?
+        /// Bu alan için gönderilmiş kutu ekranda olabilir (gösterilen yazı ya da satır farkından yerinde kalan satırlar).
+        var holdsBox: Bool { !shown.isEmpty || !(renderedText ?? "").isEmpty }
         var renderedIcons: [IconPlacement]?
         var renderedBox: TextBox?
         var renderedLineHeight: Double?
@@ -443,7 +450,7 @@ public final class RegionWatcher {
     func clearScreenText() {
         var cleared = Set<String>()
         for (id, state) in states where id.hasPrefix("auto-") && id != MissionLine.areaId {
-            if !state.shown.isEmpty { cleared.insert(id) }
+            if state.holdsBox { cleared.insert(id) }
             states[id] = nil
         }
         // Görev satırının kutusu telefonun alanındaysa (görev yolu telefonun yazısını okumuştu, #1443) o da kalkar.
@@ -504,7 +511,7 @@ public final class RegionWatcher {
         let time = now()
         // Altyazı okuması sırada bekliyorsa (ya da okuyucu takılıysa) ek alanlar seyrek okunur: altyazı her zaman önce.
         let interval = (areas.contains(where: \.auto) ? min(intervalMs, Self.autoIntervalMs) : intervalMs) * slowdown()
-        let manualDue = (!areas.isEmpty || states.values.contains { !$0.shown.isEmpty } || (locksScreen && screenLock.holds))
+        let manualDue = (!areas.isEmpty || states.values.contains(where: \.holdsBox) || (locksScreen && screenLock.holds))
             && (lastPass.map { time - $0 >= interval } ?? true)
         let phone = phoneSession
         let phoneDue = phone?.beginIfDue(time) ?? false
@@ -565,7 +572,8 @@ public final class RegionWatcher {
             forgetForPicture()
         }
         for (id, state) in states where !ids.contains(id) {
-            if !state.shown.isEmpty { emit(id, text: "", box: nil, lineHeight: nil) }
+            // Seçim kaydında (`visit`) yerinde kalan satırlar yeni okumayı beklerken `shown` boştur, kutu ekrandadır (#1385).
+            if state.holdsBox { emit(id, text: "", box: nil, lineHeight: nil) }
             states[id] = nil
         }
         keepMapAreas(ids)
@@ -580,7 +588,9 @@ public final class RegionWatcher {
             await visit(area, frame: frame, screen: screen, session: started)
             server.regionsAlive()
         }
-        guard session == started, locksScreen else { return }
+        guard session == started else { return }
+        defer { retainShown() }
+        guard locksScreen else { return }
         // Ekran kilidi turun bütün ekran yazısına bakar (`ScreenLock`): kilitlenir, açılır ya da bekleyen yazı güncellenir.
         observed = observed.filter { ids.contains($0.key) }
         rejectedKeys = rejectedKeys.filter { ids.contains($0.key) }
@@ -598,12 +608,21 @@ public final class RegionWatcher {
         deliver(screenLock.observe(blocks, at: now(), read: read))
     }
 
+    /// Emniyet (#1385): göndericide izleyicinin ve kilidin bilmediği kutu kalmışsa kalkar. Gösterilen kutunun kaydı bir yolda
+    /// kaybolursa (kilit ayar değişince bırakıldı, geç gelen çeviri) TV onu 5 sn'de bir yenilenen kutu sanıp kaldırmıyordu.
+    /// Windows ve Android aynı.
+    private func retainShown() {
+        let known = Set(states.filter(\.value.holdsBox).keys).union(screenLock.displayed.keys)
+        let orphans = server.retainRegions(known)
+        if !orphans.isEmpty { onLog?("ek alan: sahipsiz kalan kutu kaldırıldı (\(orphans.joined(separator: ", ")))") }
+    }
+
     /// Oyunun görüntü alanı bulundu ya da bırakıldı (`picture`): ekran yazısı kutuları kalkar, alanlar baştan okunur
     /// (programın panelinden çevrilmiş kutu kalmasın, panel yüzünden sayılan konsol satırları unutulsun).
     private func forgetForPicture() {
         consoleLines.removeAll()
         var cleared = Set<String>()
-        for (id, state) in states where !state.shown.isEmpty || !(state.renderedText ?? "").isEmpty { cleared.insert(id) }
+        for (id, state) in states where state.holdsBox { cleared.insert(id) }
         cleared.formUnion(screenLock.displayed.keys)
         states.removeAll()
         screenLock.release(reason: "oyunun görüntü alanı değişti")
@@ -634,10 +653,7 @@ public final class RegionWatcher {
         consoleScreen = active
         if active {
             var cleared = Set<String>()
-            for (id, state) in states where ScreenLock.covers(id)
-                && (!state.shown.isEmpty || !(state.renderedText ?? "").isEmpty) {
-                cleared.insert(id)
-            }
+            for (id, state) in states where ScreenLock.covers(id) && state.holdsBox { cleared.insert(id) }
             cleared.formUnion(screenLock.displayed.keys)
             for id in cleared { states[id] = nil }
             screenLock.release(reason: "konsolun Türkçe arayüzü")
@@ -767,12 +783,16 @@ public final class RegionWatcher {
             return
         }
         state.panelMisses = 0
+        let tracked = states[area.id] != nil
         let started = now()
         let reader = self.reader
         let read = try? await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail(area.auto ? "ekran yazısı" : "ek alan", crop)) {
             try reader.readLines(crop, deep: false)
         }
         guard session == self.session else { return }
+        // Okuma sürerken alan bırakıldıysa (telefon açıldı: `clearScreenText`) eski kutusu geri çizilmez, okuma yeni durumla
+        // sürer (#1385; Windows ve Android aynı).
+        if tracked, states[area.id] == nil { state = State() }
         // Satır yeri vermeyen yedek okuyucu (iPhone'da Vision kilitlenince Canlı Metin, #1731): ekran yazısı ve hazır alan
         // satırları kendi yerlerinde çizilir; yersiz okumada bütün yazı alanın köşesine tek yığın olarak çiziliyor, alanlar
         // (görev listesi, harita kartı, tuş çubuğu) üst üste biniyordu. Bu alanlar o sırada boş okunmuş sayılır.
@@ -2793,8 +2813,8 @@ public final class RegionWatcher {
         consoleScreen = false
         let lockShown = !screenLock.displayed.isEmpty
         screenLock.reset()
-        let anyShown = states.values.contains { !$0.shown.isEmpty } || lockShown
+        let anyShown = states.values.contains(where: \.holdsBox) || lockShown
         states.removeAll()
-        if anyShown { server.clearRegions() }
+        if anyShown { server.clearRegions() } else { server.retainRegions([]) }
     }
 }

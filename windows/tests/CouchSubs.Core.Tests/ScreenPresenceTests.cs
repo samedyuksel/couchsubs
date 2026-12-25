@@ -192,4 +192,48 @@ public class ScreenPresenceTests
         server.Observe(_ => text, 600);
         Assert.Equal(SubtitleEventKind.ScreenClear, kinds[^1]);
     }
+
+    /// <summary>
+    /// Ek alan yolu (<see cref="SubtitleServer.SendRegion(string, string, TextBox?, double?)"/>): takip kararını verdikten sonra,
+    /// olayı göndermeden önce alan kaldırılırsa eski çeviri yeniden gönderilmez (#1385: kitap kapandıktan sonra çeviri
+    /// dakikalarca TV'de kaldı; gönderici onu 5 sn'de bir <c>keep</c> ile yeniliyordu, TV'nin 15 sn'lik ömrü hiç dolmuyordu).
+    /// Mac ve Android aynı vaka.
+    /// </summary>
+    [Fact]
+    public void ClearedRegionIsNotRedrawnByPresence()
+    {
+        using var server = new SubtitleServer(0);
+        var events = new List<string>();
+        server.EventSent += e => events.Add(e.Kind == SubtitleEventKind.Region
+            ? $"{e.Id}: {string.Join(", ", e.Blocks?.Select(item => item.Source) ?? [])}" : e.Kind.ToString());
+        Action clear = () => { };
+        server.PresenceDrops = new DropLog(sink: _ => clear());
+        void Send(params ScreenTranslation.Item[] items) => server.SendRegion("auto-1", "TR", items[0].Box, 0.04, null, items);
+        var text = Enumerable.Range(0, ScreenPresence.Cols * ScreenPresence.Rows).Select(i => i % 5 == 0 ? 230 : 30).ToArray();
+        var flat = Enumerable.Repeat(30, text.Length).ToArray();
+        IReadOnlyList<int>? Gone(TextBox box) => box.Left < 0.3 ? flat : text;
+        Send(Item("MAP", true), Item("BRIEF", true, 0.4));
+        server.Observe(_ => text, 0);
+        Assert.Equal(1, server.LiveRegionCount);
+        // Takip MAP'in kalktığını gördü; olayı göndermeden önce ekran yazısı izleyicisi (başka iş parçacığı) alanı kaldırdı.
+        clear = () => server.SendRegion("auto-1", "", null);
+        server.Observe(Gone, 200);
+        Assert.Equal(0, server.LiveRegionCount);
+        Assert.Equal("auto-1: ", events[^1]);
+        // Bütün alanlar kaldırılırsa da aynı.
+        clear = () => { };
+        Send(Item("2 MAP", true), Item("2 BRIEF", true, 0.4));
+        server.Observe(_ => text, 400);
+        clear = server.ClearRegions;
+        server.Observe(Gone, 600);
+        Assert.Equal(0, server.LiveRegionCount);
+        Assert.Equal(nameof(SubtitleEventKind.RegionClear), events[^1]);
+        // Alan arada yeni çeviriyle gönderildiyse eskisi onun yerine geçmez.
+        clear = () => { };
+        Send(Item("3 MAP", true), Item("3 BRIEF", true, 0.4));
+        server.Observe(_ => text, 800);
+        clear = () => Send(Item("EXIT", true, 0.7));
+        server.Observe(Gone, 1000);
+        Assert.Equal("auto-1: EXIT", events[^1]);
+    }
 }

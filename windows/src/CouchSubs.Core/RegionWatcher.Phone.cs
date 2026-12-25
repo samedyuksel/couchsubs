@@ -710,7 +710,7 @@ public sealed partial class RegionWatcher
         lock (map)
         {
             var ids = map.Keys.Where(id => ScreenTextAreas.IsAuto(id) && id != MissionLine.AreaId).ToList();
-            shown = [.. ids.Where(id => map[id].Shown.Length > 0)];
+            shown = [.. ids.Where(id => map[id].HoldsBox)];
             foreach (var id in ids) map.Remove(id);
             // Görev satırının kutusu telefonun alanındaysa (görev yolu telefonun yazısını okumuştu, #1443) o da kalkar.
             if (phoneShield is { } phone && map.TryGetValue(MissionLine.AreaId, out var mission) && mission.Shown.Length > 0

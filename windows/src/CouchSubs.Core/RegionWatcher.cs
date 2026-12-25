@@ -29,6 +29,12 @@ public interface IRegionSender
     /// (<see cref="SubtitleServer.RegionAliveMs"/>). Turu bilmeyen gönderici yok sayar.
     /// </summary>
     void RegionsAlive() { }
+
+    /// <summary>
+    /// Turun sonunda izleyicinin gösterdiğini bildiği alanlar: göndericinin tuttuğu başka kutu kalkar, kaldırılanların kimliği
+    /// döner (<see cref="SubtitleServer.RetainRegions"/>; #1385). Kutuları tutmayan gönderici yok sayar.
+    /// </summary>
+    IReadOnlyList<string> RetainRegions(IReadOnlySet<string> ids) => [];
 }
 
 /// <summary>Sürekli okunan ek alan (görev yazısı, telefon mesajı, bildirim).</summary>
@@ -149,6 +155,8 @@ public sealed partial class RegionWatcher
         public int Holds;
         public string? RenderedKey;
         public string? RenderedText;
+        /// <summary>Bu alan için gönderilmiş kutu ekranda olabilir (gösterilen yazı ya da satır farkından yerinde kalan satırlar).</summary>
+        public bool HoldsBox => Shown.Length > 0 || !string.IsNullOrEmpty(RenderedText);
         public IReadOnlyList<IconPlacement>? RenderedIcons;
         public TextBox? RenderedBox;
         public double? RenderedLineHeight;
@@ -508,7 +516,7 @@ public sealed partial class RegionWatcher
     private bool AnyShown()
     {
         var map = states;
-        lock (map) return map.Values.Any(state => state.Shown.Length > 0);
+        lock (map) return map.Values.Any(state => state.HoldsBox);
     }
 
     /// <summary>Bir tur: kaldırılan alanların kutusu kalkar, her alan gerekirse okunur ve kararlı yazısı çevrilir. Testler doğrudan çağırır.</summary>
@@ -681,7 +689,8 @@ public sealed partial class RegionWatcher
         List<string> removed;
         lock (map)
         {
-            removed = [.. map.Where(pair => !ids.Contains(pair.Key) && pair.Value.Shown.Length > 0).Select(pair => pair.Key)];
+            // Seçim kaydında (VisitAsync) yerinde kalan satırlar yeni okumayı beklerken Shown boştur, kutu ekrandadır (#1385).
+            removed = [.. map.Where(pair => !ids.Contains(pair.Key) && pair.Value.HoldsBox).Select(pair => pair.Key)];
             foreach (var id in map.Keys.Where(id => !ids.Contains(id)).ToList()) map.Remove(id);
         }
         foreach (var id in removed) Emit(id, "", null);
@@ -711,7 +720,12 @@ public sealed partial class RegionWatcher
             server.RegionsAlive();
             if (Volatile.Read(ref session) != started) return;
         }
-        if (!regularDue || !locksScreen || Volatile.Read(ref session) != started) return;
+        if (!regularDue || Volatile.Read(ref session) != started) return;
+        if (!locksScreen)
+        {
+            RetainShown(started);
+            return;
+        }
         // Ekran kilidi turun bütün ekran yazısına bakar (ScreenLock): kilitlenir, açılır ya da bekleyen yazı güncellenir.
         // Hazır alan da kilide girer; iki yolun aynı yerde okuduğu satır öncelikli yolunki sayılır (#1391).
         List<ScreenLock.Block> blocks;
@@ -732,6 +746,25 @@ public sealed partial class RegionWatcher
                 new TextBox(area.Region.Left, area.Region.Top, area.Region.Right, area.Region.Bottom), ScreenLock.Rank(area.Id)))]
             : null;
         Deliver(screenLock.Observe(blocks, now(), read));
+        RetainShown(started);
+    }
+
+    /// <summary>
+    /// Emniyet (#1385): göndericide izleyicinin ve kilidin bilmediği kutu kalmışsa kalkar. Gösterilen kutunun kaydı bir yolda
+    /// kaybolursa (kilit ayar değişince bırakıldı, geç gelen çeviri) TV onu 5 sn'de bir yenilenen kutu sanıp kaldırmıyordu.
+    /// Mac/iPhone ve Android aynı.
+    /// </summary>
+    private void RetainShown(int started)
+    {
+        var map = states;
+        IReadOnlyList<string> orphans;
+        lock (map)
+        {
+            if (Volatile.Read(ref session) != started) return;
+            orphans = server.RetainRegions(new HashSet<string>([.. map.Where(pair => pair.Value.HoldsBox).Select(pair => pair.Key),
+                                                                .. screenLock.DisplayedIds]));
+        }
+        if (orphans.Count > 0) Log?.Invoke($"ek alan: sahipsiz kalan kutu kaldırıldı ({string.Join(", ", orphans)})");
     }
 
     /// <summary>
@@ -748,7 +781,7 @@ public sealed partial class RegionWatcher
         lock (map)
         {
             var known = map.Keys.Where(id => !phones.Contains(id)).ToList();
-            cleared = [.. known.Where(id => map[id].Shown.Length > 0 || !string.IsNullOrEmpty(map[id].RenderedText))];
+            cleared = [.. known.Where(id => map[id].HoldsBox)];
             cleared = [.. cleared.Union(screenLock.DisplayedIds).Distinct().OrderBy(id => id, StringComparer.Ordinal)];
             foreach (var id in known) map.Remove(id);
         }
@@ -798,8 +831,7 @@ public sealed partial class RegionWatcher
             List<string> cleared;
             lock (map)
             {
-                cleared = [.. map.Where(pair => ScreenLock.Covers(pair.Key)
-                    && (pair.Value.Shown.Length > 0 || !string.IsNullOrEmpty(pair.Value.RenderedText))).Select(pair => pair.Key)];
+                cleared = [.. map.Where(pair => ScreenLock.Covers(pair.Key) && pair.Value.HoldsBox).Select(pair => pair.Key)];
                 cleared = [.. cleared.Union(screenLock.DisplayedIds).Distinct().OrderBy(id => id, StringComparer.Ordinal)];
                 foreach (var id in cleared) map.Remove(id);
             }
@@ -1097,7 +1129,7 @@ public sealed partial class RegionWatcher
                 {
                     kept = [.. kept.OrderBy(row => row.Item.Box.Top).ThenBy(row => row.Item.Box.Left)];
                     var text = string.Join("\n", kept.Select(row => row.Item.Translation));
-                    Send(area, text, candidate.Box, candidate.LineHeight, null, [.. kept.Select(row => row.Item)]);
+                    SendTracked(area, state, started, text, candidate.Box, candidate.LineHeight, null, [.. kept.Select(row => row.Item)]);
                     state.ShownText = candidate.Text;
                     state.RenderedText = text;
                     state.RenderedBlocks = kept;
@@ -2390,8 +2422,8 @@ public sealed partial class RegionWatcher
                         Paint = current[block.Group].Paint ?? block.Item.Paint,
                     })).ToList()
                 : null;
-            Send(area, state.RenderedText, candidate.Box, candidate.LineHeight, state.RenderedIcons,
-                 moved?.Select(block => block.Item).ToList());
+            SendTracked(area, state, started, state.RenderedText, candidate.Box, candidate.LineHeight, state.RenderedIcons,
+                        moved?.Select(block => block.Item).ToList());
             state.RenderedBox = candidate.Box;
             state.RenderedLineHeight = candidate.LineHeight;
             state.RenderedLayout = candidate.Blocks;
@@ -2649,6 +2681,21 @@ public sealed partial class RegionWatcher
             }
             if (screen) Send(area, text, box, lineHeight, icons, blocks);
             else Emit(area.Id, text, box, lineHeight, icons, blocks);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Send"/>, ama okuma sürerken alan bırakıldıysa (telefon açıldı: <see cref="ClearScreenText"/>) çizmez: izleyici
+    /// o kutuyu artık bilmiyor, kaldıran olmazdı (#1385).
+    /// </summary>
+    private void SendTracked(WatchedArea area, State state, int started, string text, TextBox? box, double? lineHeight,
+                             IReadOnlyList<IconPlacement>? icons, IReadOnlyList<ScreenTranslation.Item>? blocks)
+    {
+        var map = states;
+        lock (map)
+        {
+            if (Volatile.Read(ref session) != started || !map.TryGetValue(area.Id, out var current) || !ReferenceEquals(state, current)) return;
+            Send(area, text, box, lineHeight, icons, blocks);
         }
     }
 
@@ -3402,5 +3449,6 @@ public sealed partial class RegionWatcher
         if (screenLock.Holds) anyShown = true;
         screenLock.Reset();
         if (anyShown) server.ClearRegions();
+        else server.RetainRegions(new HashSet<string>());
     }
 }

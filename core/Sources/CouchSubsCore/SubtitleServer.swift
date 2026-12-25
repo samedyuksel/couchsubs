@@ -915,11 +915,14 @@ public final class SubtitleServer: @unchecked Sendable {
     /// TV blokları başvuru yerinde (çapanın kurulduğu okumadaki telefonun yerinde) gösterir.
     public func sendRegion(id: String, text: String, box: TextBox?, lineHeight: Double?, icons: [IconPlacement]?,
                            blocks: [ScreenTranslation.Item]?, anchor: AnchorPose?) {
+        regionOrder.lock()
+        defer { regionOrder.unlock() }
         var (text, blocks) = Self.guarded(text: text, box: box, blocks: blocks)
         if id != "game-phone", let shown = blocks { blocks = steadied(shown) }
         if id != "game-phone" {
-            let sent = (text: text, box: box, lineHeight: lineHeight, icons: icons, blocks: blocks)
             let visible: [ScreenTranslation.Item]? = screenStyleGuard.withLock {
+                regionSerial += 1
+                let sent = RegionSent(serial: regionSerial, text: text, box: box, lineHeight: lineHeight, icons: icons, blocks: blocks)
                 regionShown[id] = text.isEmpty || (blocks ?? []).isEmpty ? nil : sent
                 regionVisible[id] = regionShown[id] == nil ? nil : blocks?.map { !presence.hidden($0) }
                 return blocks?.filter { !presence.hidden($0) }
@@ -944,6 +947,7 @@ public final class SubtitleServer: @unchecked Sendable {
         if let blocks, !blocks.isEmpty, !text.isEmpty { json["blocks"] = blocks.map { Self.json($0, phone: id == "game-phone") } }
         if let box { json["box"] = Self.json(box) }
         if let lineHeight { json["line"] = Self.unitNumber(lineHeight) }
+        if text.isEmpty { regionLive.remove(id) } else { regionLive.insert(id) }
         broadcast(event: "region", json: json)
         if id == "game-phone" { onEvent?(.gamePhone(text.isEmpty ? [] : blocks ?? [])) }
         else if let blocks, !blocks.isEmpty, !text.isEmpty, blocks.contains(where: { $0.look != nil }) {
@@ -959,14 +963,45 @@ public final class SubtitleServer: @unchecked Sendable {
     private var presence = ScreenPresence()
     /// `ScreenPresence`'ın kaldırma ve geri getirme kararları altyazı günlüğüne (`DropLog`; sınırlı, tekrarsız).
     var presenceDrops = DropLog()
+    /// Kaldırılmış alanın geri çizilmeyen eski çevirisi (`regionOrder`, #1385); `presenceDrops`'un dakikalık sınırına takılmaz.
+    private let staleDrops = DropLog()
     private var screenShown: (items: [ScreenTranslation.Item], until: Int)?
     /// Her `sendScreen` ve `clearScreen` bir üst numara verir. `observe` değişikliği kilidin dışında gönderir; arada çeviri
     /// kaldırıldıysa eski öğeler yeniden gönderilmez (kaldırılan çeviri TV'de geri çiziliyordu, #1182).
     private var screenEpoch = 0
     private var screenVisible: [Bool] = []
-    private var regionShown: [String: (text: String, box: TextBox?, lineHeight: Double?, icons: [IconPlacement]?,
-                                       blocks: [ScreenTranslation.Item]?)] = [:]
+    /// Gönderilmiş ek alan çevirisi; `serial` her gönderimde artar (`observe` kararının hâlâ geçerli olduğu bundan anlaşılır).
+    private struct RegionSent {
+        let serial: Int
+        let text: String
+        let box: TextBox?
+        let lineHeight: Double?
+        let icons: [IconPlacement]?
+        let blocks: [ScreenTranslation.Item]?
+    }
+    private var regionSerial = 0
+    private var regionShown: [String: RegionSent] = [:]
     private var regionVisible: [String: [Bool]] = [:]
+    /// Ek alan gönderimlerinin sırası: bir alanın durumu (`regionShown`), TV'ye giden olayı (`liveRegions`) ve `onEvent` tek
+    /// parça ilerler. `observe` kararını verip olayı kilidin dışında gönderiyordu; ekran yazısı izleyicisi arada alanı
+    /// kaldırınca eski çeviri kaldırma olayından SONRA gidiyor, kutu `liveRegions`'da kalıp 5 sn'de bir `keep` ile
+    /// yenileniyor, yazı ekrandan kalktığı hâlde dakikalarca TV'de duruyordu (#1385, Android). Windows ve Android aynı.
+    private let regionOrder = NSRecursiveLock()
+    /// TV'de kutusu duran ek alanlar (`regionOrder` ile; `liveRegions` sunucunun kuyruğunda tutulur).
+    private var regionLive: Set<String> = []
+    /// Tutulan ek alanların kimlikleri (testler).
+    var liveRegionIds: Set<String> { queue.sync { Set(liveRegions.keys) } }
+
+    /// Emniyet: ekran yazısı izleyicisinin artık bilmediği kutu TV'de kalmaz (#1385). `ids`: izleyicinin gösterdiğini bildiği
+    /// alanlar; telefon kartı dışında listede olmayan alan kaldırılır, kimliği döner (günlük için).
+    public func retainRegions(_ ids: Set<String>) -> [String] {
+        regionOrder.lock()
+        defer { regionOrder.unlock() }
+        let held = regionLive.union(screenStyleGuard.withLock { regionShown.keys })
+        let orphans = held.filter { $0 != "game-phone" && !ids.contains($0) }.sorted()
+        for id in orphans { sendRegion(id: id, text: "", box: nil) }
+        return orphans
+    }
 
     static func uptimeMs() -> Int { Int(ProcessInfo.processInfo.systemUptime * 1000) }
 
@@ -1017,7 +1052,7 @@ public final class SubtitleServer: @unchecked Sendable {
             screenShown = nil
         }
         screenVisible = screen.isEmpty || screenGone ? [] : screenFlags
-        var regionChanges: [(String, String, TextBox?, Double?, [IconPlacement]?, [ScreenTranslation.Item])] = []
+        var regionChanges: [(id: String, sent: RegionSent, flags: [Bool])] = []
         var offset = screen.count
         var flagsById: [String: [Bool]] = [:]
         for (id, sent) in regions {
@@ -1029,10 +1064,7 @@ public final class SubtitleServer: @unchecked Sendable {
             for (index, block) in blocks.enumerated() where index < before.count && before[index] != flags[index] {
                 flips.append((block.source, flags[index], reasons[offset - blocks.count + index] ?? ""))
             }
-            if flags != before {
-                let kept = zip(blocks, flags).filter(\.1).map(\.0)
-                regionChanges.append((id, kept.isEmpty ? "" : sent.text, sent.box, sent.lineHeight, sent.icons, kept))
-            }
+            if flags != before { regionChanges.append((id, sent, flags)) }
         }
         regionVisible = flagsById
         let until = screenShown?.until ?? now
@@ -1049,9 +1081,19 @@ public final class SubtitleServer: @unchecked Sendable {
         } else if let screenChange, screenStyleGuard.withLock({ screenEpoch == epoch }) {
             emitScreen(screenChange, durationMs: max(1, until - now))
         }
-        for change in regionChanges {
-            emitRegion(id: change.0, text: change.1, box: change.2, lineHeight: change.3, icons: change.4,
-                       blocks: change.5.isEmpty ? nil : change.5)
+        for (id, sent, flags) in regionChanges {
+            regionOrder.lock()
+            // Alan arada kaldırıldıysa ya da yeni çeviriyle gönderildiyse eski çeviri onun üstüne yazılmaz (`regionOrder`).
+            let current: Bool? = screenStyleGuard.withLock {
+                regionShown[id].map { $0.serial == sent.serial && regionVisible[id] == flags }
+            }
+            if current == true {
+                let kept = zip(sent.blocks ?? [], flags).filter(\.1).map(\.0)
+                emitRegion(id: id, text: kept.isEmpty ? "" : sent.text, box: sent.box, lineHeight: sent.lineHeight, icons: sent.icons,
+                           blocks: kept.isEmpty ? nil : kept)
+            }
+            regionOrder.unlock()
+            if current == nil { staleDrops.note("ScreenPresence", "alan arada kaldırıldı, eski çevirisi geri çizilmedi", id) }
         }
     }
 
@@ -1145,10 +1187,13 @@ public final class SubtitleServer: @unchecked Sendable {
     }
 
     public func clearRegions() {
+        regionOrder.lock()
+        defer { regionOrder.unlock() }
         screenStyleGuard.withLock {
             regionShown = [:]
             regionVisible = [:]
         }
+        regionLive = []
         broadcast(event: "region-clear", json: [:])
         onEvent?(.regionClear)
     }

@@ -128,6 +128,51 @@ final class ScreenPresenceTests: XCTestCase {
         XCTAssertEqual(regions.last?.map(\.source), ["BRIEF"])
     }
 
+    /// Ek alan yolu (`sendRegion`): takip kararını verdikten sonra, olayı göndermeden önce alan kaldırılırsa eski çeviri
+    /// yeniden gönderilmez (#1385: kitap kapandıktan sonra çeviri dakikalarca TV'de kaldı; gönderici onu 5 sn'de bir `keep`
+    /// ile yeniliyordu, TV'nin 15 sn'lik ömrü hiç dolmuyordu). Windows ve Android aynı vaka.
+    func testClearedRegionIsNotRedrawnByPresence() {
+        let server = SubtitleServer(port: 0)
+        var events: [String] = []
+        server.onEvent = { event in
+            switch event {
+            case .screenText(let id, let items): events.append("\(id): " + items.map(\.source).joined(separator: ", "))
+            case .region(let id, let text, _): events.append("\(id): \(text)")
+            case .regionClear: events.append("temiz")
+            default: break
+            }
+        }
+        var clear: () -> Void = {}
+        server.presenceDrops = DropLog(sink: { _ in clear() })
+        func send(_ items: [ScreenTranslation.Item]) {
+            server.sendRegion(id: "auto-1", text: "TR", box: items[0].box, lineHeight: 0.04, icons: nil, blocks: items)
+        }
+        let gone: (TextBox) -> [Int]? = { $0.left < 0.3 ? Self.flat : Self.text }
+        send([Self.item("MAP", tracked: true), Self.item("BRIEF", tracked: true, left: 0.4)])
+        server.observe(at: 0) { _ in Self.text }
+        XCTAssertEqual(server.liveRegionIds, ["auto-1"])
+        // Takip MAP'in kalktığını gördü; olayı göndermeden önce ekran yazısı izleyicisi alanı kaldırdı.
+        clear = { server.sendRegion(id: "auto-1", text: "", box: nil) }
+        server.observe(at: 200, patch: gone)
+        XCTAssertEqual(server.liveRegionIds, [])
+        XCTAssertEqual(events.last, "auto-1: ")
+        // Bütün alanlar kaldırılırsa da aynı.
+        clear = {}
+        send([Self.item("2 MAP", tracked: true), Self.item("2 BRIEF", tracked: true, left: 0.4)])
+        server.observe(at: 400) { _ in Self.text }
+        clear = { server.clearRegions() }
+        server.observe(at: 600, patch: gone)
+        XCTAssertEqual(server.liveRegionIds, [])
+        XCTAssertEqual(events.last, "temiz")
+        // Alan arada yeni çeviriyle gönderildiyse eskisi onun yerine geçmez.
+        clear = {}
+        send([Self.item("3 MAP", tracked: true), Self.item("3 BRIEF", tracked: true, left: 0.4)])
+        server.observe(at: 800) { _ in Self.text }
+        clear = { send([Self.item("EXIT", tracked: true, left: 0.7)]) }
+        server.observe(at: 1000, patch: gone)
+        XCTAssertEqual(events.last, "auto-1: EXIT")
+    }
+
     func testNoteFormat() {
         XCTAssertEqual(ScreenPresence.note(kind: "çoğunluk 2/3, 1000 ms, 5 kare", score: 0.123, deviation: 3.44),
                        "çoğunluk 2/3, 1000 ms, 5 kare; ilinti 0,12, iz sapması 3,4")

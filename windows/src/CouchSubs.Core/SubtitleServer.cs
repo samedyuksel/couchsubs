@@ -356,6 +356,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     /// <summary>TV'ye yeniden gönderilmek üzere tutulan ek alan sayısı (bellek dökümü, CS-ESXRNP).</summary>
     public int LiveRegionCount { get { lock (gate) return liveRegions.Count; } }
+    /// <summary>Tutulan ek alanların kimlikleri (testler).</summary>
+    internal IReadOnlyList<string> LiveRegionIds { get { lock (gate) return [.. liveRegions.Keys]; } }
     private Timer? regionTimer;
     /// <summary>Gösterilen ek alanların TV'de yenilenme aralığı (TV'deki 15 sn'lik ömrün üçte biri).</summary>
     internal TimeSpan RegionRefreshInterval { get; set; } = TimeSpan.FromSeconds(5);
@@ -797,6 +799,38 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     public void SendRegion(string id, string text, TextBox? box, double? lineHeight, IReadOnlyList<IconPlacement>? icons,
                            IReadOnlyList<ScreenTranslation.Item>? blocks)
     {
+        lock (regionOrder) SendRegionInOrder(id, text, box, lineHeight, icons, blocks);
+    }
+
+    /// <summary>
+    /// Ek alan gönderimlerinin sırası: bir alanın durumu (<see cref="regionShown"/>), TV'ye giden olayı
+    /// (<see cref="liveRegions"/>) ve <see cref="EventSent"/> tek parça ilerler. <c>Observe</c> kararını kare iş parçacığında
+    /// verip olayı kilidin dışında gönderiyordu; ekran yazısı izleyicisi arada alanı kaldırınca eski çeviri kaldırma olayından
+    /// SONRA gidiyor, kutu <see cref="liveRegions"/>'da kalıp 5 sn'de bir <c>keep</c> ile yenileniyor, yazı ekrandan kalktığı
+    /// hâlde dakikalarca TV'de duruyordu (#1385, Android). Mac/iPhone ve Android aynı.
+    /// </summary>
+    private readonly object regionOrder = new();
+
+    /// <summary>
+    /// Emniyet: ekran yazısı izleyicisinin artık bilmediği kutu TV'de kalmaz (#1385). <paramref name="ids"/>: izleyicinin
+    /// gösterdiğini bildiği alanlar; telefon kartı dışında listede olmayan alan kaldırılır, kimliği döner (günlük için).
+    /// </summary>
+    public IReadOnlyList<string> RetainRegions(IReadOnlySet<string> ids)
+    {
+        lock (regionOrder)
+        {
+            HashSet<string> held;
+            lock (gate) held = [.. liveRegions.Keys];
+            lock (screenStyle) held.UnionWith(regionShown.Keys);
+            var orphans = held.Where(id => id != "game-phone" && !ids.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
+            foreach (var id in orphans) SendRegion(id, "", null);
+            return orphans;
+        }
+    }
+
+    private void SendRegionInOrder(string id, string text, TextBox? box, double? lineHeight, IReadOnlyList<IconPlacement>? icons,
+                                   IReadOnlyList<ScreenTranslation.Item>? blocks)
+    {
         (text, blocks) = Guard(text, box, blocks);
         if (id != "game-phone" && blocks is not null) blocks = Steadied(blocks);
         if (id != "game-phone")
@@ -855,6 +889,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private readonly ScreenPresence presence = new();
     /// <summary><see cref="ScreenPresence"/>'ın kaldırma ve geri getirme kararları altyazı günlüğüne (<see cref="DropLog"/>; sınırlı, tekrarsız).</summary>
     internal DropLog PresenceDrops { get; set; } = new();
+    /// <summary>Kaldırılmış alanın geri çizilmeyen eski çevirisi (<see cref="regionOrder"/>, #1385); <see cref="PresenceDrops"/>'un dakikalık sınırına takılmaz.</summary>
+    private readonly DropLog staleDrops = new();
     private (IReadOnlyList<ScreenTranslation.Item> Items, long Until)? screenShown;
     /// <summary>
     /// Her <see cref="SendScreen"/> ve <see cref="ClearScreen"/> bir üst numara verir. <c>Observe</c> değişikliği kilidin
@@ -881,7 +917,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         var now = Environment.TickCount64;
         var frameTime = time ?? now;
         List<ScreenTranslation.Item>? screenChange = null;
-        var regionChanges = new List<(string Id, RegionSent Sent, List<ScreenTranslation.Item> Kept)>();
+        var regionChanges = new List<(string Id, RegionSent Sent, List<bool> Flags)>();
         long until;
         var flips = new List<(string Source, bool Visible, string Why)>();
         long epoch;
@@ -923,7 +959,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 regionVisible[id] = part;
                 for (var i = 0; i < sent.Blocks.Count && i < old.Count; i++)
                     if (old[i] != part[i]) flips.Add((sent.Blocks[i].Source, part[i], Why(offset - sent.Blocks.Count + i)));
-                if (!part.SequenceEqual(old)) regionChanges.Add((id, sent, [.. sent.Blocks.Where((_, i) => part[i])]));
+                if (!part.SequenceEqual(old)) regionChanges.Add((id, sent, part));
             }
             until = screenShown?.Until ?? now;
         }
@@ -945,8 +981,26 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             lock (screenStyle) current = screenEpoch == epoch;
             if (current) EmitScreen(screenChange, (int)Math.Max(1, until - now));
         }
-        foreach (var (id, sent, kept) in regionChanges)
-            EmitRegion(id, kept.Count == 0 ? "" : sent.Text, sent.Box, sent.LineHeight, sent.Icons, kept.Count == 0 ? null : kept);
+        foreach (var (id, sent, visibleFlags) in regionChanges)
+        {
+            bool gone;
+            lock (regionOrder)
+            {
+                // Alan arada kaldırıldıysa ya da yeni çeviriyle gönderildiyse eski çeviri onun üstüne yazılmaz (regionOrder).
+                bool current;
+                lock (screenStyle)
+                {
+                    gone = !regionShown.TryGetValue(id, out var shown);
+                    current = ReferenceEquals(shown, sent) && regionVisible.TryGetValue(id, out var flagsNow) && flagsNow.SequenceEqual(visibleFlags);
+                }
+                if (current)
+                {
+                    var kept = sent.Blocks.Where((_, i) => visibleFlags[i]).ToList();
+                    EmitRegion(id, kept.Count == 0 ? "" : sent.Text, sent.Box, sent.LineHeight, sent.Icons, kept.Count == 0 ? null : kept);
+                }
+            }
+            if (gone) staleDrops.Note("ScreenPresence", "alan arada kaldırıldı, eski çevirisi geri çizilmedi", id);
+        }
     }
 
     /// <summary>
@@ -1014,14 +1068,17 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// <summary>Bütün ek alan kutularını kaldırır.</summary>
     public void ClearRegions()
     {
-        lock (screenStyle)
+        lock (regionOrder)
         {
-            regionShown.Clear();
-            regionVisible.Clear();
+            lock (screenStyle)
+            {
+                regionShown.Clear();
+                regionVisible.Clear();
+            }
+            lock (gate) liveRegions.Clear();
+            Broadcast(Frame("region-clear", new SortedDictionary<string, object>()), subtitle: true);
+            EventSent?.Invoke(new SubtitleEvent(SubtitleEventKind.RegionClear));
         }
-        lock (gate) liveRegions.Clear();
-        Broadcast(Frame("region-clear", new SortedDictionary<string, object>()), subtitle: true);
-        EventSent?.Invoke(new SubtitleEvent(SubtitleEventKind.RegionClear));
     }
 
     /// <summary>TV'deki "ekranı çevir" çevirilerini kaldırır (altyazıya dokunmaz).</summary>
@@ -1446,9 +1503,13 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     internal void RefreshRegions()
     {
         if (!RegionsFresh()) return;
-        List<SortedDictionary<string, object>> live;
-        lock (gate) live = [.. liveRegions.Where(r => r.Key != "game-phone").Select(r => Kept(r.Value))];
-        foreach (var data in live) Broadcast(Frame("region", data), subtitle: true);
+        // Yenileme, arada giden kaldırma olayının arkasına düşmez (regionOrder).
+        lock (regionOrder)
+        {
+            List<SortedDictionary<string, object>> live;
+            lock (gate) live = [.. liveRegions.Where(r => r.Key != "game-phone").Select(r => Kept(r.Value))];
+            foreach (var data in live) Broadcast(Frame("region", data), subtitle: true);
+        }
     }
 
     /// <summary><c>link</c> olayındaki bağlantı kimliği: tahmin edilemez, URL'de kaçışsız gider.</summary>
