@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -202,14 +203,18 @@ private fun CustomChoiceNote(note: String) {
 /** Başka sayfaya giden satır: başlık, altında bir satır açıklama, sağda ok (Paketler ›, Ek Alanlar › …; iPhone SettingsLinkRow). */
 @Composable
 internal fun SettingsLinkRow(title: String, note: String, detail: String? = null, onClick: () -> Unit) {
+    val value: @Composable () -> Unit = { detail?.let { Text(it, style = Tokens.Type.caption, color = Tokens.Color.secondary, maxLines = 1) } }
+    // Çok büyük yazıda değer başlığı sıkıştırmasın diye altta.
+    val below = LocalDensity.current.fontScale >= 1.5f
     Row(Modifier.fillMaxWidth().heightIn(min = Tokens.Control.row).clickable(role = Role.Button, onClick = onClick)
         .padding(vertical = Tokens.Space.inline),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair)) {
             Text(title, style = Tokens.Type.headline, color = Tokens.Color.text)
             Caption(note)
+            if (below) value()
         }
-        detail?.let { Text(it, style = Tokens.Type.caption, color = Tokens.Color.secondary, maxLines = 1) }
+        if (!below) value()
         Chevron()
     }
 }
@@ -310,8 +315,8 @@ private fun SubtitlesPage(onOpen: (SettingsPageId) -> Unit) {
             onOpen(SettingsPageId.DEVICES)
         }
     }
-    LookTiles()
-    if (target.usesPlacement) PlacementTile()
+    LookTiles(target.usesPlacement)
+    PlacementTile(target.usesPlacement)
     Tile(Modifier.fillMaxWidth()) {
         var sent by remember { mutableStateOf(false) }
         var testNote by remember { mutableStateOf<String?>(null) }
@@ -332,11 +337,12 @@ private fun SubtitlesPage(onOpen: (SettingsPageId) -> Unit) {
 }
 
 /**
- * Görünüm ve Karakter Adı (iPhone SubtitleLookTiles): önizleme, yazı boyutu, zemin rengi, zemin koyuluğu, yazı rengi, kalın yazı;
- * adı göster ve ad rengi. Her değişiklik kaydedilir ve TV'ye gider.
+ * Görünüm ve Karakter Adı (iPhone SubtitleLookTiles): önizleme, yazı boyutu, zemin rengi, zemin koyuluğu, zemin genişliği, köşe,
+ * yazı rengi, kalın yazı, önceki satırlar; adı göster ve ad rengi. Her değişiklik kaydedilir ve TV'ye gider. [onTv]: altyazı
+ * TV'de ya da OBS'te gösteriliyor (zemin genişliği yalnız orada geçerli).
  */
 @Composable
-private fun LookTiles() {
+private fun LookTiles(onTv: Boolean) {
     val context = LocalContext.current
     val settings = Services.settings
     val look = remember { LookState(settings) }
@@ -387,6 +393,17 @@ private fun LookTiles() {
                 test()
             }
         }
+        // Zemin Genişliği (eski "Arka plan alanı", Gelişmiş'teydi): telefon ekranında bant çizilmez, orada soluk ve nedeni altında.
+        var shape by remember { mutableStateOf(settings.tvBackgroundShape) }
+        SettingUnit(stringResource(R.string.settings_background_area), stringResource(R.string.settings_background_note),
+            extraNote = if (onTv) null else stringResource(R.string.ss_applies_tv_obs)) {
+            Segmented(listOf(stringResource(R.string.settings_background_fit), stringResource(R.string.settings_background_band)),
+                if (shape == SubtitleBackgroundShape.BAND) 1 else 0, enabled = onTv) { index ->
+                shape = if (index == 1) SubtitleBackgroundShape.BAND else SubtitleBackgroundShape.FIT
+                settings.tvBackgroundShape = shape
+                test()
+            }
+        }
         // Köşe (#1613): Yuvarlak ya da oyunun kendi altyazı zemini gibi Köşeli; önizleme, telefon, TV ve OBS aynı köşeyi çizer.
         SettingUnit(stringResource(R.string.settings_corners), stringResource(R.string.settings_corners_note)) {
             val corners = SubtitleCorners.entries
@@ -410,6 +427,10 @@ private fun LookTiles() {
         }
         var bold by remember { mutableStateOf(settings.bold) }
         SwitchRow(stringResource(R.string.ss_bold), stringResource(R.string.ss_bold_note), bold) { bold = it; look.change { this.bold = it } }
+        var stackPrevious by remember { mutableStateOf(settings.stackPrevious) }
+        SwitchRow(stringResource(R.string.settings_stack_previous), stringResource(R.string.settings_stack_previous_note), stackPrevious) {
+            stackPrevious = it; settings.stackPrevious = it
+        }
     }
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.set_character_name))
@@ -443,9 +464,12 @@ private fun LookTiles() {
     }
 }
 
-/** Türkçenin Yeri (yalnız TV ve OBS): Örtsün, Üstünde, Altında, Sabit; Sabit'te ekrandaki yükseklik (iPhone ile aynı). */
+/**
+ * Türkçenin Yeri: Örtsün, Üstünde, Altında, Sabit; Sabit'te ekrandaki yükseklik (iPhone ile aynı). Yalnız TV'de ve OBS'te
+ * geçerlidir; altyazı başka yerdeyken ([enabled] kapalı) kart durur, denetimler soluk ve basılamaz, altında nedeni yazar.
+ */
 @Composable
-private fun PlacementTile() {
+private fun PlacementTile(enabled: Boolean) {
     val context = LocalContext.current
     val settings = Services.settings
     var placement by remember { mutableStateOf(settings.tvPlacement) }
@@ -457,11 +481,11 @@ private fun PlacementTile() {
             SubtitlePlacement.ABOVE -> R.string.ss_placement_above_note
             SubtitlePlacement.BELOW -> R.string.ss_placement_below_note
             SubtitlePlacement.FIXED -> R.string.ss_placement_fixed_note
-        })) {
+        }), extraNote = if (enabled) null else stringResource(R.string.ss_applies_tv_obs)) {
             Caption(stringResource(R.string.ss_placement_note))
             Segmented(listOf(stringResource(R.string.settings_placement_cover), stringResource(R.string.settings_placement_above),
                 stringResource(R.string.settings_placement_below), stringResource(R.string.settings_placement_fixed)),
-                placements.indexOf(placement).coerceAtLeast(0)) {
+                placements.indexOf(placement).coerceAtLeast(0), enabled = enabled) {
                 placement = placements[it]
                 settings.tvPlacement = placement
             }
@@ -469,7 +493,7 @@ private fun PlacementTile() {
         // "Sıkı örtü": yalnız Örtsün'de görünür (OverlayCover.tightCoverShown; Mac, iPhone ve Windows ile aynı).
         if (OverlayCover.tightCoverShown(placement)) {
             var tight by remember { mutableStateOf(settings.tightCover) }
-            SwitchRow(stringResource(R.string.ss_tight_cover), stringResource(R.string.ss_tight_cover_note), tight) {
+            SwitchRow(stringResource(R.string.ss_tight_cover), stringResource(R.string.ss_tight_cover_note), tight, enabled = enabled) {
                 tight = it
                 settings.tightCover = it
             }
@@ -477,7 +501,7 @@ private fun PlacementTile() {
         if (placement == SubtitlePlacement.FIXED) {
             SliderRow(stringResource(R.string.settings_position_height), "%${bottomPercent.toInt()}", bottomPercent,
                 { bottomPercent = it; settings.tvBottomPercent = it.toInt() }, valueRange = 0f..85f,
-                note = stringResource(R.string.settings_placement_fixed_note),
+                note = stringResource(R.string.settings_placement_fixed_note), enabled = enabled,
                 onValueChangeFinished = { TranslationService.testSubtitle(context, context.getString(R.string.test_subtitle_text)) })
         }
     }
@@ -507,6 +531,7 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         // Ekran yazıları: yedi eski anahtarın yerine tek seçim. Eski değerler uymuyorsa Özel görünür, seçilemez, dokunulmaz.
         SettingUnit(stringResource(R.string.ss_screen_text)) {
+            Caption(stringResource(R.string.ss_screen_text_note))
             val choices = ScreenTextChoice.SELECTABLE
             Segmented(listOf(stringResource(R.string.ss_off), stringResource(R.string.ss_objectives), stringResource(R.string.ss_all)),
                 choices.indexOf(screenText)) { index ->
@@ -556,8 +581,10 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
 
 // MARK: Altyazı Görünümü
 
-/** Önizlemedeki örnek satırlar (Mac SubtitleSample ile aynı). */
-private val sampleLines = listOf("Jason" to "Tamam. Gidelim.", "Lucia" to "Yakınımda kal. Bunu birlikte yapacağız.", "Cal" to "Bir sürü silah sesi duyuyorum!")
+/** Önizlemedeki örnek satırlar (Mac SubtitleSample ile aynı); mağaza görüntüsü testi kendi satırlarını verir (VitrinScreenshots). */
+internal val LocalSampleLines = androidx.compose.runtime.staticCompositionLocalOf {
+    listOf("Jason" to "Tamam. Gidelim.", "Lucia" to "Yakınımda kal. Bunu birlikte yapacağız.", "Cal" to "Bir sürü silah sesi duyuyorum!")
+}
 
 private fun color(hex: String?): Color? = SubtitlePalette.rgb(hex)?.let { Color(it.first.toFloat(), it.second.toFloat(), it.third.toFloat()) }
 
@@ -590,7 +617,7 @@ private fun SubtitlePreview(lines: Int, version: Int = 0) {
         Modifier.fillMaxSize().padding(Tokens.Space.gap),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.hair, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val shown = sampleLines.take(lines)
+        val shown = LocalSampleLines.current.take(lines)
         shown.forEachIndexed { index, (who, line) ->
             // Zemin TV'deki gibi (OverlayCover.boxOpacity; Mac ve iPhone önizlemesi aynı): "Örtsün"de en alttaki (en yeni)
             // satır her koyulukta tam opak, önceki satırlar koyuluğun %83'ü. Eskiden hepsi koyulukla çiziliyordu.
@@ -678,42 +705,52 @@ private fun CharacterColors(chosen: Map<String, String>, pick: (String, String) 
 }
 
 
-/** Çeviri motoru: Ücretsiz, DeepL, Gemini, Diğer (OpenAI / Claude / DeepSeek / yerel model); anahtar denenip kaydedilir (iPhone ile aynı). */
+/**
+ * Çeviri motoru: Ücretsiz, Gemini, DeepL, Diğer (OpenAI / Claude / DeepSeek / yerel model); anahtar denenip kaydedilir (iPhone ile
+ * aynı). Ücretsiz seçiliyken "Gemini Anahtarı Ekle" / "DeepL Anahtarı Ekle" o motorun anahtar alanını aynı kartta açar; motor
+ * ancak anahtar kaydedilince değişir (önceden motor hemen değişiyor, anahtarsız kalan çeviri duruyordu).
+ */
 @Composable
 private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit = {}) {
     val context = LocalContext.current
     var engine by remember { mutableStateOf(settings.engine) }
+    // Anahtarı eklenen motor (Ücretsiz etkinken); kayıttan sonra etkin motor olur.
+    var adding by remember { mutableStateOf<EngineChoice?>(null) }
+    val keyed = adding ?: engine
+    val keyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(adding) { if (adding != null) runCatching { keyFocus.requestFocus() } }
     // Anahtar kaydedilmeden önce denenir (iPhone gibi): yalnız kabul edilen anahtar gizli depoya yazılır.
-    var key by remember(engine) { mutableStateOf("") }
-    var saved by remember(engine) { mutableStateOf(!settings.apiKey(engine).isNullOrBlank()) }
+    var key by remember(keyed) { mutableStateOf("") }
+    var saved by remember(keyed) { mutableStateOf(!settings.apiKey(keyed).isNullOrBlank()) }
     var checking by remember { mutableStateOf(false) }
-    var keyRejected by remember(engine) { mutableStateOf(false) }
-    var keyNotStored by remember(engine) { mutableStateOf(false) }
+    var keyRejected by remember(keyed) { mutableStateOf(false) }
+    var keyNotStored by remember(keyed) { mutableStateOf(false) }
     // Reddedilen DeepL anahtarının nedeni (geçersiz karakter, HTTP kodu, ağ yok); Mac ve iPhone ile aynı metinler.
-    var deepLRejection by remember(engine) { mutableStateOf<KeyCheck.DeepLUsage?>(null) }
+    var deepLRejection by remember(keyed) { mutableStateOf<KeyCheck.DeepLUsage?>(null) }
     // Reddedilen yapay zekâ anahtarının nedeni (anahtar geçersiz ya da hizmete ulaşılamadı); Mac, Windows ve iPhone ile aynı metinler.
-    var aiRejection by remember(engine) { mutableStateOf<OnlineKeyState?>(null) }
+    var aiRejection by remember(keyed) { mutableStateOf<OnlineKeyState?>(null) }
     // Kaydedilen anahtarın denemesi kota, model reddi ya da dakikalık sınırla bittiyse anahtarın altındaki not (X @rithimfall).
-    var keyNote by remember(engine) { mutableStateOf<Int?>(null) }
+    var keyNote by remember(keyed) { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val segment = when (engine) {
         EngineChoice.FREE -> 0
-        EngineChoice.DEEPL -> 1
-        EngineChoice.GEMINI -> 2
+        EngineChoice.GEMINI -> 1
+        EngineChoice.DEEPL -> 2
         else -> 3
     }
     fun choose(choice: EngineChoice) {
+        adding = null
         engine = choice
         settings.engine = choice
         onEngine(choice)
     }
     Tile(Modifier.fillMaxWidth()) {
         SettingUnit(stringResource(R.string.ss_engine), stringResource(R.string.ss_engine_note)) {}
-        Segmented(listOf(stringResource(R.string.engine_free_short), "DeepL", "Gemini", stringResource(R.string.engine_other)), segment) { index ->
+        Segmented(listOf(stringResource(R.string.engine_free_short), "Gemini", "DeepL", stringResource(R.string.engine_other)), segment) { index ->
             choose(when (index) {
                 0 -> EngineChoice.FREE
-                1 -> EngineChoice.DEEPL
-                2 -> EngineChoice.GEMINI
+                1 -> EngineChoice.GEMINI
+                2 -> EngineChoice.DEEPL
                 else -> if (engine == EngineChoice.CLAUDE || engine == EngineChoice.DEEPSEEK || engine == EngineChoice.LOCAL) engine else EngineChoice.OPENAI
             })
         }
@@ -724,40 +761,45 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
             choose(when (it) { 1 -> EngineChoice.CLAUDE; 2 -> EngineChoice.DEEPSEEK; 3 -> EngineChoice.LOCAL; else -> EngineChoice.OPENAI })
         }
         if (engine == EngineChoice.OPENAI || engine == EngineChoice.CLAUDE || engine == EngineChoice.DEEPSEEK) Caption(stringResource(R.string.ss_other_engine_note))
-        // Ücretsiz çeviri zayıf kalıyor; ücretsiz Gemini anahtarı en kolay iyileştirme (Mac ve iPhone ile aynı öneri).
-        if (engine == EngineChoice.FREE) {
-            Text(stringResource(R.string.set_free_gemini), style = Tokens.Type.body, color = Tokens.Color.text)
-            SecondaryButton(stringResource(R.string.set_free_gemini_button)) {
-                choose(EngineChoice.GEMINI)
-                open(context, context.getString(R.string.url_gemini_key))
-            }
+        // Ücretsiz çeviri zayıf kalıyor; ücretsiz Gemini anahtarı en kolay iyileştirme (Mac ve iPhone ile aynı öneri). Anahtarı
+        // zaten kayıtlı motorun düğmesi yok: o motor yukarıdan seçilir.
+        val missing = remember(adding, engine) {
+            if (engine != EngineChoice.FREE) emptyList()
+            else listOf(EngineChoice.GEMINI, EngineChoice.DEEPL).filter { settings.apiKey(it).isNullOrBlank() }
         }
+        if (EngineChoice.GEMINI in missing && adding != EngineChoice.DEEPL)
+            Text(stringResource(R.string.set_free_gemini), style = Tokens.Type.body, color = Tokens.Color.text)
+        if (adding == null) missing.forEach { AddKeyButton(it, enabled = !checking) { adding = it } }
         // Çevrimiçi motorlar yalnız İngilizce oyunları çevirir (Mac ve iPhone ile aynı uyarı).
         if (engine != EngineChoice.FREE && settings.sourceLanguage != "en")
             Text(stringResource(R.string.set_language_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         // Model seçimi üç hizmette de var (Mac ve Windows ile aynı liste ve varsayılanlar); yerel modelde ad yazılır.
         engine.aiProvider?.takeIf { it != AiProvider.LOCAL }?.let { provider -> androidx.compose.runtime.key(provider) { AiModelChoice(settings, provider) } }
         if (engine == EngineChoice.LOCAL) LocalAiSection(settings)
-        if (engine != EngineChoice.FREE && engine != EngineChoice.LOCAL) {
+        if (keyed != EngineChoice.FREE && keyed != EngineChoice.LOCAL) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TileLabel(stringResource(R.string.settings_key_for, engineName(context)))
+                TileLabel(stringResource(R.string.settings_key_for, engineName(context, keyed)))
                 Spacer(Modifier.weight(1f))
                 AnimatedVisibility(saved, enter = fadeIn(), exit = fadeOut()) { StatusLabel(stringResource(R.string.settings_key_saved)) }
             }
             if (saved) {
                 GhostButton(stringResource(R.string.settings_key_remove)) {
-                    settings.setApiKey(engine, null)
+                    settings.setApiKey(keyed, null)
                     saved = false
                     keyNote = null
                 }
                 AnimatedNote(keyNote?.let { stringResource(it) })
                 // Mac ve Windows'taki kullanım satırı (#625): kayıtlı DeepL anahtarının bu ayki karakter kullanımı.
-                if (engine == EngineChoice.DEEPL) DeepLUsageNote(settings)
+                if (keyed == EngineChoice.DEEPL) DeepLUsageNote(settings)
             } else {
-                Field(key, { key = it; keyRejected = false; keyNotStored = false; deepLRejection = null; aiRejection = null }, stringResource(R.string.settings_key), secret = true)
+                Field(key, { key = it; keyRejected = false; keyNotStored = false; deepLRejection = null; aiRejection = null }, stringResource(R.string.settings_key), secret = true,
+                    focus = keyFocus)
+                if (keyed == EngineChoice.GEMINI) GhostButton(stringResource(R.string.set_free_gemini_button)) {
+                    open(context, context.getString(R.string.url_gemini_key))
+                }
                 SecondaryButton(stringResource(if (checking) R.string.settings_key_checking else R.string.settings_key_save),
                     enabled = !checking && key.isNotBlank()) {
-                    val choice = engine
+                    val choice = keyed
                     // Anahtardaki görünmez karakterler (araya giren boşluk, satır sonu, bölünmez boşluk…) her yerden silinir.
                     val typed = DeepLKey.clean(key)
                     checking = true
@@ -788,12 +830,14 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
                         if (KeyCheck.accepted(state) && !stored) Backend.breadcrumb("API anahtarı gizli depoya kaydedilemedi: $logName")
                         checking = false
                         if (stored) {
-                            if (engine == choice) {
+                            if ((adding ?: engine) == choice) {
+                                // Ücretsiz'deyken eklenen anahtar kaydedildi: motor şimdi değişir.
+                                if (adding == choice) choose(choice)
                                 saved = true
                                 key = ""
                                 keyNote = keySavedNote(state, choice)
                             }
-                        } else if (engine == choice) {
+                        } else if ((adding ?: engine) == choice) {
                             if (KeyCheck.accepted(state)) keyNotStored = true else keyRejected = true
                         }
                     }
@@ -801,16 +845,24 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
                 AnimatedNote(when {
                     keyNotStored -> stringResource(R.string.settings_key_not_stored)
                     keyRejected -> deepLRejection?.let { deepLUsageText(it) }
-                        ?: aiRejection?.let(::onlineIssueReason)?.let { stringResource(it, engineName(context)) }
+                        ?: aiRejection?.let(::onlineIssueReason)?.let { stringResource(it, engineName(context, keyed)) }
                         ?: stringResource(R.string.settings_key_rejected)
                     else -> null
                 })
             }
         }
+        // Anahtar alanı açıkken öbür motorun düğmesi altında.
+        if (adding != null) missing.filter { it != adding }.forEach { AddKeyButton(it, enabled = !checking) { adding = it } }
         Text(stringResource(R.string.settings_engine_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
     }
 }
 
+
+/** "Gemini Anahtarı Ekle" / "DeepL Anahtarı Ekle" (yalnız Ücretsiz seçiliyken). */
+@Composable
+private fun AddKeyButton(engine: EngineChoice, enabled: Boolean, onClick: () -> Unit) =
+    SecondaryButton(stringResource(if (engine == EngineChoice.GEMINI) R.string.set_add_gemini_key else R.string.set_add_deepl_key),
+        Modifier.fillMaxWidth(), enabled = enabled, onClick = onClick)
 
 /**
  * Kaydedilen yapay zekâ anahtarının denemesi hatayla bittiyse anahtarın altındaki notun metni: anahtar yine kaydedilir
@@ -878,6 +930,7 @@ private fun DevicesPage(actions: SettingsActions) {
         if (settings.xbox) RowItem("Xbox", settings.xboxConsole?.name ?: stringResource(R.string.profile_not_paired), onClick = actions.onPairing)
         else {
             RowItem(stringResource(R.string.settings_ps5), settings.console?.name ?: stringResource(R.string.profile_not_paired), onClick = actions.onPairing)
+            ConsoleIpRow()
             RowItem(stringResource(R.string.profile_psn),
                 stringResource(if (settings.accountId != null) R.string.profile_psn_linked_short else R.string.profile_psn_missing), onClick = actions.onPsn)
         }
@@ -890,38 +943,6 @@ private fun DevicesPage(actions: SettingsActions) {
     }
     XboxSignOutRow()
     PsnSignOutRow()
-    // "IP Adresi Gir": PS5'in ağdaki adresi değişince (modem yeni adres verdi) kayıtlı PS5 yazılan adrese taşınır; çeviri
-    // sürüyorsa yeni adresle yeniden bağlanılır (Mac, iPhone, Windows ile aynı).
-    val savedConsole = settings.console
-    if (!settings.xbox && savedConsole != null) {
-        var host by remember { mutableStateOf(savedConsole.host) }
-        var entering by remember { mutableStateOf(false) }
-        var typed by remember { mutableStateOf("") }
-        var invalid by remember { mutableStateOf(false) }
-        Tile(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TileLabel(stringResource(R.string.settings_ps5))
-                Spacer(Modifier.weight(1f))
-                Text(host, style = Tokens.Type.caption, color = Tokens.Color.secondary)
-            }
-            SecondaryButton(stringResource(R.string.tv_enter_ip)) { entering = !entering; invalid = false }
-            if (entering) {
-                Field(typed, { typed = it; invalid = false }, stringResource(R.string.tv_enter_ip),
-                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri), placeholder = stringResource(R.string.target_ip_hint))
-                if (invalid) Caption(stringResource(R.string.address_invalid))
-                PrimaryButton(stringResource(R.string.save), enabled = typed.isNotBlank()) {
-                    val current = settings.console
-                    val moved = current?.let { ConsoleIpEntry.apply(it, typed) }
-                    if (moved == null) { invalid = true; return@PrimaryButton }
-                    settings.console = moved
-                    host = moved.host
-                    typed = ""
-                    entering = false
-                    TranslationService.reconnect()
-                }
-            }
-        }
-    }
     // İkinci hesabın PS5 giriş şifresi: yalnız 4 hane gizli depoya (Keystore) yazılır; silinince kaldırılır.
     if (!settings.xbox) {
         var passcode by remember { mutableStateOf(settings.loginPasscode ?: "") }
@@ -940,17 +961,6 @@ private fun DevicesPage(actions: SettingsActions) {
         }
     }
     TvCard(actions)
-    // Kurulumda seçilen TV girişi; değişince TV uygulaması o girişi açar (style.hdmiInput; Mac ile aynı koşul).
-    if (settings.asksTvInput) Tile(Modifier.fillMaxWidth()) {
-        var hdmi by remember { mutableStateOf(settings.hdmiInput) }
-        SettingUnit(stringResource(R.string.set_hdmi), stringResource(R.string.ss_hdmi_note)) {
-            Segmented((1..4).map { stringResource(R.string.set_hdmi_n, it) }, (hdmi ?: 0) - 1) { index ->
-                hdmi = index + 1
-                settings.hdmiInput = hdmi
-                TranslationService.testSubtitle(context, context.getString(R.string.test_subtitle_text))
-            }
-        }
-    }
     Tile(Modifier.fillMaxWidth()) {
         SectionTitle(stringResource(R.string.ss_obs))
         Caption(stringResource(R.string.ss_obs_note))
@@ -960,8 +970,40 @@ private fun DevicesPage(actions: SettingsActions) {
 }
 
 /**
+ * Konsol kartındaki "PS5'in IP Adresi" satırı: PS5'in ağdaki adresi değişince (modem yeni adres verdi) "IP Adresi Gir" ile yazılır, kayıtlı
+ * PS5 o adrese taşınır; çeviri sürüyorsa yeni adresle yeniden bağlanılır (Mac, iPhone, Windows ile aynı). Konsol yoksa satır yok.
+ */
+@Composable
+private fun ConsoleIpRow() {
+    val settings = Services.settings
+    val savedConsole = settings.console ?: return
+    var host by remember { mutableStateOf(savedConsole.host) }
+    var entering by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    VersionRow(savedConsole.kind.named(stringResource(R.string.settings_ps5_ip)), host, null, stringResource(R.string.tv_enter_ip)) {
+        entering = !entering
+        invalid = false
+    }
+    if (entering) Column(Modifier.fillMaxWidth().padding(bottom = Tokens.Space.gap), verticalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
+        Field(typed, { typed = it; invalid = false }, stringResource(R.string.tv_enter_ip),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri), placeholder = stringResource(R.string.target_ip_hint))
+        if (invalid) Caption(stringResource(R.string.address_invalid))
+        SecondaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = typed.isNotBlank()) {
+            val moved = settings.console?.let { ConsoleIpEntry.apply(it, typed) }
+            if (moved == null) { invalid = true; return@SecondaryButton }
+            settings.console = moved
+            host = moved.host
+            typed = ""
+            entering = false
+            TranslationService.reconnect()
+        }
+    }
+}
+
+/**
  * Eşli TV kartı (eski Çıkış Ekranları): ad, TV uygulamasının durumu, "Eşli" rozeti; Deneme Altyazısı Gönder ve TV'yi Eşleştir /
- * TV'de CouchSubs'ı Aç; TV'yi değiştir, eşleşmeyi kaldır; TV uygulamasını kur.
+ * TV'de CouchSubs'ı Aç; TV'yi değiştir, eşleşmeyi kaldır; "TV Uygulaması" satırı ([TvAppRow]) ve TV girişi (HDMI).
  */
 @Composable
 private fun TvCard(actions: SettingsActions) {
@@ -1009,10 +1051,11 @@ private fun TvCard(actions: SettingsActions) {
             }
         }
         LaunchedEffect(sent) { if (sent) { kotlinx.coroutines.delay(1500); sent = false } }
-        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
-            if (sent) Box(Modifier.weight(1f).heightIn(min = Tokens.Control.button), contentAlignment = Alignment.Center) {
+        // Alt alta: yan yana iki uzun ad telefonda sığmıyor, kesiliyordu.
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+            if (sent) Box(Modifier.fillMaxWidth().heightIn(min = Tokens.Control.button), contentAlignment = Alignment.Center) {
                 StatusLabel(stringResource(R.string.set_sent))
-            } else SecondaryButton(stringResource(R.string.set_send_test), Modifier.weight(1f)) { whenReachable {
+            } else SecondaryButton(stringResource(R.string.set_send_test), Modifier.fillMaxWidth()) { whenReachable {
                 // Çeviri sürmüyorsa bekleme sunucusu açılır, TV uygulaması bağlanınca altyazı gider (iPhone ile aynı).
                 val waiting = TranslationService.connectedTvs() == 0
                 testNote = if (!TranslationService.testSubtitle(context, context.getString(R.string.test_subtitle_text)))
@@ -1025,9 +1068,9 @@ private fun TvCard(actions: SettingsActions) {
             // TV yoksa "TV'yi Bağla", eşli ama TV uygulaması bağlı değilse "TV'de CouchSubs'ı Aç" (eşleşme onayı açılır,
             // bağlanana dek düğme yükleniyor), bağlıyken eşleştirme düğmesi yok (önceden eşli ve bağlı TV'de de "TV'yi
             // Eşleştir" duruyordu; Mac, Windows ve iPhone ile aynı).
-            if (!hasTv) SecondaryButton(stringResource(R.string.set_pair_the_tv), Modifier.weight(1f), onClick = onTarget)
+            if (!hasTv) SecondaryButton(stringResource(R.string.set_pair_the_tv), Modifier.fillMaxWidth(), onClick = onTarget)
             else if (live.connectedTvs == 0) SecondaryButton(
-                stringResource(if (openingApp) R.string.set_opening_on_tv else R.string.set_open_on_tv), Modifier.weight(1f),
+                stringResource(if (openingApp) R.string.set_opening_on_tv else R.string.set_open_on_tv), Modifier.fillMaxWidth(),
                 enabled = !openingApp, busy = openingApp,
             ) { whenReachable {
                 openFailed = false
@@ -1036,9 +1079,11 @@ private fun TvCard(actions: SettingsActions) {
                 if (!pairingOpened) openFailed = true
             } }
         }
-        // Açma beklenirken TV bağlanırsa "Bağlandı" kısa süre görünür; süre dolarsa açık hata.
-        LaunchedEffect(openingApp, live.connectedTvs) {
-            if (!openingApp) return@LaunchedEffect
+        // Açma beklenirken TV bağlanırsa "Bağlandı" kısa süre görünür; süre dolarsa açık hata. TV uygulaması açılıp eşleşme
+        // onayı istediyse süre işlemez: kullanıcı kodu karşılaştırırken "açılamadı" yazıyordu (#1809).
+        val awaitsApproval = live.pairing != null
+        LaunchedEffect(openingApp, live.connectedTvs, awaitsApproval) {
+            if (!openingApp || awaitsApproval) return@LaunchedEffect
             if (live.connectedTvs > 0) {
                 openingApp = false
                 justConnected = true
@@ -1060,7 +1105,17 @@ private fun TvCard(actions: SettingsActions) {
             Text(stringResource(R.string.settings_pair_tv_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         if (settings.tvPlacement == SubtitlePlacement.FIXED)
             Caption(stringResource(R.string.settings_placement_fixed_note))
-        RowItem(stringResource(R.string.tvinstall_entry), tvAppSummary(), onClick = actions.onTvInstall)
+        TvAppRow(pairedTv, paired = hasTv, connected = live.connectedTvs > 0, onInstall = actions.onTvInstall)
+        // Kurulumda seçilen TV girişi; değişince TV uygulaması o girişi açar (style.hdmiInput). Hep görünür; seçilemiyorsa nedeni altında.
+        var hdmi by remember { mutableStateOf(settings.hdmiInput) }
+        val use = TvInputUse.of(pairedTv?.brand, awaitsTv = pairedTv == null && pairedName != null, showsOnTv = settings.target.showsOnTv)
+        SettingUnit(stringResource(R.string.set_hdmi), stringResource(use.reason ?: R.string.ss_hdmi_note)) {
+            Segmented((1..4).map { stringResource(R.string.set_hdmi_n, it) }, (hdmi ?: 0) - 1, enabled = use == TvInputUse.AVAILABLE) { index ->
+                hdmi = index + 1
+                settings.hdmiInput = hdmi
+                TranslationService.testSubtitle(context, context.getString(R.string.test_subtitle_text))
+            }
+        }
     }
 }
 
@@ -1090,15 +1145,23 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
             }
         }
     }
-    // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (iPhone, Mac, Windows ile aynı).
+    // Çeviri sürerken ekran: "Ekranı Karart" (#1584; görüntü ilk geldiğinde kendiliğinden kararır, iPhone, Mac, Windows ile aynı),
+    // ekranı açık tutma ve arka planda sürdürme (telefona özgü; masaüstü uygulaması arka planda zaten sürer).
     var dimOnStart by remember { mutableStateOf(settings.dimScreenOnStart) }
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.ss_screen))
         SwitchRow(stringResource(R.string.set_dim_on_start), stringResource(R.string.set_dim_on_start_note), dimOnStart) {
             dimOnStart = it; settings.dimScreenOnStart = it
         }
+        // Telefonun ekranında altyazı gösterilirken ekran açık kalsın (telefon kilitlenince ne olduğu açıkça yazar).
+        SwitchRow(stringResource(R.string.settings_screen_on), stringResource(R.string.settings_screen_on_note), screenOn) {
+            screenOn = it; settings.keepScreenOn = it
+        }
+        SwitchRow(stringResource(R.string.settings_background_pip), stringResource(R.string.settings_background_pip_short), backgroundPip) {
+            backgroundPip = it; settings.backgroundPip = it
+        }
     }
-    // Bildirimler, arka planda sürdürme ve ekranı açık tutma telefona özgü (masaüstü uygulaması arka planda zaten sürer).
+    BackgroundLimitNote()
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.ss_notifications))
         // İzin yokken bildirim gelmez: anahtarlar açık görünmez, açılınca izin istenir (iPhone ile aynı).
@@ -1111,16 +1174,8 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
             notifyDisconnect = it; settings.notifyDisconnect = it
             if (it) notifications.request()
         }
-        SwitchRow(stringResource(R.string.settings_background_pip), stringResource(R.string.settings_background_pip_short), backgroundPip) {
-            backgroundPip = it; settings.backgroundPip = it
-        }
-        // Telefonun ekranında altyazı gösterilirken ekran açık kalsın (telefon kilitlenince ne olduğu açıkça yazar).
-        SwitchRow(stringResource(R.string.settings_screen_on), stringResource(R.string.settings_screen_on_note), screenOn) {
-            screenOn = it; settings.keepScreenOn = it
-        }
     }
     if (!notifications.allowed && (notifyPacks || notifyDisconnect)) NotificationBlockedNote()
-    BackgroundLimitNote()
     // Gizlilik: ortak havuz ve kullanım verisi (eski Oyun Paketleri sayfasındaydı).
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.ss_privacy))
@@ -1144,10 +1199,8 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
         }
         SettingsLinkRow(stringResource(R.string.settings_about), stringResource(R.string.ss_about_note), BuildConfig.VERSION_NAME) { showAbout = true }
     }
-    // Günlükler tek dosyada, kişisel veri maskelenmiş (iPhone'da da aynı); GitHub hesabı olmayan için "Günlüğü gönder" kodu.
+    // Günlükler tek dosyada, kişisel veri maskelenmiş (iPhone'da da aynı); dosya olarak paylaşma pencerenin içinde.
     Tile(Modifier.fillMaxWidth()) {
-        SecondaryButton(stringResource(R.string.share_logs), Modifier.fillMaxWidth()) { shareLogs(context) }
-        Caption(stringResource(R.string.share_logs_note))
         SecondaryButton(stringResource(R.string.log_send), Modifier.fillMaxWidth()) { sendingLog = true }
         Caption(stringResource(R.string.ss_log_send_note))
     }
@@ -1220,27 +1273,14 @@ private fun AdvancedPage() {
             }
         }
     }
-    var shape by remember { mutableStateOf(settings.tvBackgroundShape) }
-    var stackPrevious by remember { mutableStateOf(settings.stackPrevious) }
     var displayMode by remember { mutableStateOf(settings.tvDisplayMode) }
     var overlayZoom by remember { mutableStateOf(settings.tvOverlayZoom) }
     val context = LocalContext.current
-    Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
-        SectionTitle(stringResource(R.string.ss_subtitles))
-        if (settings.target.usesPlacement) SettingUnit(stringResource(R.string.settings_background_area), stringResource(R.string.settings_background_note)) {
-            Segmented(listOf(stringResource(R.string.settings_background_fit), stringResource(R.string.settings_background_band)),
-                if (shape == SubtitleBackgroundShape.BAND) 1 else 0) {
-                shape = if (it == 1) SubtitleBackgroundShape.BAND else SubtitleBackgroundShape.FIT
-                settings.tvBackgroundShape = shape
-            }
-        }
-        SwitchRow(stringResource(R.string.settings_stack_previous), stringResource(R.string.settings_stack_previous_note), stackPrevious) {
-            stackPrevious = it; settings.stackPrevious = it
-        }
-        // Yalnız Android TV uygulaması kullanır: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor. Seçim
-        // yalnız eşli TV Android TV iken görünür (öteki markalarda etkisi yok; iPhone ile aynı).
-        if (settings.installedTv?.brand == TvBrand.ANDROID_TV) SettingUnit(stringResource(R.string.settings_display_mode),
-            stringResource(R.string.settings_display_mode_note)) {
+    // Yalnız Android TV uygulaması kullanır: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor. Kart yalnız
+    // eşli TV Android TV iken görünür (öteki markalarda etkisi yok; iPhone ile aynı).
+    if (settings.installedTv?.brand == TvBrand.ANDROID_TV) Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
+        SectionTitle("TV")
+        SettingUnit(stringResource(R.string.settings_display_mode), stringResource(R.string.settings_display_mode_note)) {
             Segmented(listOf(stringResource(R.string.settings_display_mode_auto), stringResource(R.string.settings_display_mode_in_app),
                 stringResource(R.string.settings_display_mode_overlay)), displayMode.ordinal) {
                 displayMode = TvDisplayMode.entries[it]
@@ -1248,7 +1288,7 @@ private fun AdvancedPage() {
             }
         }
         // Katmanda TV resmi büyütüyor mu (Mac, Windows ve iPhone ile aynı): bilinince örtü İngilizce satır boyunda kalır.
-        if (settings.installedTv?.brand == TvBrand.ANDROID_TV && displayMode != TvDisplayMode.IN_APP_ONLY) SettingUnit(
+        if (displayMode != TvDisplayMode.IN_APP_ONLY) SettingUnit(
             stringResource(R.string.settings_overlay_zoom), stringResource(R.string.settings_overlay_zoom_note)) {
             Segmented(listOf(stringResource(R.string.settings_overlay_zoom_auto), stringResource(R.string.settings_overlay_zoom_none),
                 stringResource(R.string.settings_overlay_zoom_zoomed)), overlayZoom.ordinal) {

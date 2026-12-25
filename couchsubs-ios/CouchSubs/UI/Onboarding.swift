@@ -487,13 +487,16 @@ struct PS5PairScreen: View {
                 .onTapGesture { codeFocused = true }
                 if let error {
                     MobileNote(text: error)
+                    LogSendButton()
                 } else {
                     Text("The code is valid for 5 minutes. If something goes wrong, the reason is shown here.").dsMuted()
                 }
             }
             // PS5 bağlıyken "Uzaktan Oynama bağlandı" yazısı kalıcıdır; bildirim ayarı değil, bu ayar gizler (GitHub #177).
-            InfoBox(text: String(localized: "To hide the \"Remote Play connected\" message on the screen: on the PS5, go to Settings › System › Remote Play and turn on Hide Remote Play Connection Status Pop-Up. Do it for both your main account and the second account."),
-                    tone: Mobile.Palette.secondary)
+            if !Showcase.on {
+                InfoBox(text: String(localized: "To hide the \"Remote Play connected\" message on the screen: on the PS5, go to Settings › System › Remote Play and turn on Hide Remote Play Connection Status Pop-Up. Do it for both your main account and the second account."),
+                        tone: Mobile.Palette.secondary)
+            }
             if working {
                 HStack(spacing: Mobile.Space.inline) {
                     ProgressView().tint(Mobile.Palette.accentText)
@@ -512,7 +515,12 @@ struct PS5PairScreen: View {
             }
         }
         .perdeAmbient()
-        .task { await search() }
+        .task {
+            #if DEBUG
+            if Showcase.on { pin = Showcase.pairingCode }
+            #endif
+            await search()
+        }
         .sheet(isPresented: $showManual) {
             VStack(alignment: .leading, spacing: Mobile.Space.gap) {
                 ScreenTitle(title: "Can't find the PS5?",
@@ -674,7 +682,8 @@ struct TargetScreen: View {
                 }
                 // Android TV / Google TV ağ aramasında çıkmaz (uygulaması telefonu kendisi bulur): Play Store'dan kurulum
                 // adımları ve "TV'de kurdum, devam" buradan açılır.
-                if !allTVs.contains(where: { $0.brand == .androidTV }) {
+                // Mağaza görüntüsünde başka platformun adı geçmez (App Store kuralı).
+                if !Showcase.on, !allTVs.contains(where: { $0.brand == .androidTV }) {
                     RowDivider()
                     Button { install = InstallSheet(brand: .androidTV) } label: { googleTVRow }
                         .buttonStyle(.plain).disabled(working != nil)
@@ -710,7 +719,8 @@ struct TargetScreen: View {
             }
             // TV uygulaması yoksa ya da eskiyse bu telefondan kurulur (ilk kurulumda da).
             Button { install = InstallSheet(brand: nil) } label: {
-                InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone", caption: "Samsung · LG · Android TV",
+                InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone",
+                         caption: LocalizedStringKey((["Samsung", "LG"] + (Showcase.on ? [] : ["Android TV"])).joined(separator: " · ")),
                          emphasis: model.tvAppMissing ? .warning : .none, chevron: true)
             }
             .buttonStyle(.plain)

@@ -15,7 +15,7 @@ import com.couchsubs.mobile.core.LogShare
 import java.io.File
 
 /**
- * "Günlükleri paylaş" ve "Günlüğü gönder"in ortak metni: başlık (sürüm, cihaz, ekran yazısı ayarları) ve günlükler,
+ * "Günlüğü Gönder" ve penceresindeki "Dosya Olarak Paylaş"ın ortak metni: başlık (sürüm, cihaz, ekran yazısı ayarları) ve günlükler,
  * maskelenmiş ([LogShare.combined]). Ana iş parçacığında çağrılmaz (logcat okunur).
  */
 internal fun collectLogText(app: Context): String {
@@ -88,7 +88,7 @@ internal fun nativeCrashSummary(info: android.app.ApplicationExitInfo): com.couc
     else runCatching { info.traceInputStream?.use { com.couchsubs.mobile.core.Tombstone.read(it) } }.getOrNull()
 
 /**
- * Profil › Hakkında › "Günlükleri paylaş": bu uygulamanın günlüğü (logcat; Remote Play, altyazı ve TV satırları; iPhone'daki
+ * "Günlüğü Gönder" penceresindeki "Dosya Olarak Paylaş": bu uygulamanın günlüğü (logcat; Remote Play, altyazı ve TV satırları; iPhone'daki
  * remoteplay.log ve altyazi.log'un karşılığı) ve varsa tvinstall.log tek metin dosyasında, kişisel veri maskelenmiş
  * ([LogShare]) paylaşım sayfasıyla gönderilir (Mesajlar, Gmail, Drive, Quick Share). Dosya önbellekte
  * (cache/logs/couchsubs-logs.txt) FileProvider ile verilir.

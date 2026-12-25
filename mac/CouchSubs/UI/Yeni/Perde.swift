@@ -1258,7 +1258,8 @@ private struct DSSceneRidge: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        let steps = 48
+        // Büyük çizimde (tam ekran) kenar köşeli görünmesin: en çok 8 noktada bir köşe.
+        let steps = max(48, Int(rect.width / 8))
         for index in 0...steps {
             let t = CGFloat(index) / CGFloat(steps)
             let wave = 0.6 * sin(t * .pi * waves + phase) + 0.4 * sin(t * .pi * waves * 2.7 + phase * 1.7)
@@ -1491,7 +1492,8 @@ struct DSGameCover: View {
             ViewThatFits(in: .vertical) {
                 Text(verbatim: title).font(.system(size: base, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: title).font(.system(size: base - 2, weight: .bold)).lineLimit(3)
+                // Üç satıra kıl payı sığmayan ad kesilmek yerine biraz küçülür ("Call of Duty: Modern Warfare (2019)").
+                Text(verbatim: title).font(.system(size: base - 2, weight: .bold)).lineLimit(3).minimumScaleFactor(0.85)
             }
             .frame(maxHeight: ceil((base - 2) * 1.35 * 3), alignment: .bottomLeading)
             .foregroundStyle(.white)

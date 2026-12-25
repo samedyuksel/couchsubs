@@ -31,12 +31,12 @@
                 </StackPanel>
                 <TextBlock x:Name="Status" Style="{StaticResource HintText}" Margin="{t:Sp '0,xs,0,0'}" />
                 <TextBlock x:Name="Error" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,xs,0,0'}" />
-                <StackPanel Orientation="Horizontal" Margin="{t:Sp '0,l,0,0'}">
-                    <Button x:Name="SignIn" Content="{t:T 'Sign In with Microsoft'}" Style="{StaticResource PrimaryButton}" Click="OnSignIn" />
-                    <!-- Hata olunca Xbox satırlarının da yazıldığı günlük açılır (Mac ve PS5 adımındaki gibi). -->
-                    <Button Content="{t:T 'Show Log File'}" Margin="{t:Sp 's,0,0,0'}" Click="OnShowLog"
-                            Visibility="{Binding Text, ElementName=Error, Converter={StaticResource VisibleIf}}" />
-                </StackPanel>
+                <!-- Hata olunca Xbox satırlarının da yazıldığı günlük açılır ya da gönderilir (Mac ve PS5 adımındaki gibi). -->
+                <WrapPanel Margin="{t:Sp '0,xs,0,0'}" Visibility="{Binding Text, ElementName=Error, Converter={StaticResource VisibleIf}}">
+                    <Button Content="{t:T 'Show Log File'}" Style="{StaticResource CompactButton}" Margin="{t:Sp '0,0,xs,0'}" Click="OnShowLog" />
+                    <Button Content="{t:T 'Send Log'}" Style="{StaticResource CompactButton}" Click="OnSendLog" />
+                </WrapPanel>
+                <Button x:Name="SignIn" Content="{t:T 'Sign In with Microsoft'}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="{t:Sp '0,l,0,0'}" Click="OnSignIn" />
             </StackPanel>
         </Border>
         <StackPanel Grid.Column="2">

@@ -187,17 +187,19 @@ struct PerdeAccountTile: View {
     let on: Bool
     let status: LocalizedStringKey
     var call: LocalizedStringKey?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.radius("tile"), style: .continuous)
         VStack(alignment: .leading, spacing: DS.space("s")) {
-            // Dar ekranda (SE) durum hapı rozetin yanına sığmazsa altına iner; kart hiçbir boyda taşmaz.
-            ViewThatFits(in: .horizontal) {
+            // iPhone'da "Giriş yapıldı" hapı rozetin yanına sığmıyor: yan yana iki kart aynı düzende kalsın diye ikisinde de altta.
+            if sizeClass == .regular {
                 HStack(spacing: DS.space("xs")) {
                     avatar
                     Spacer(minLength: 0)
                     chip
                 }
+            } else {
                 VStack(alignment: .leading, spacing: DS.space("xs")) {
                     avatar
                     chip
@@ -206,7 +208,7 @@ struct PerdeAccountTile: View {
             VStack(alignment: .leading, spacing: DS.space("line")) {
                 Text(verbatim: title).font(.dsBodyStrong).foregroundStyle(Color.dsText).lineLimit(1).minimumScaleFactor(0.8)
                 if let detail {
-                    Text(verbatim: detail).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: detail).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)
                 }
                 if let call {
                     Label(call, systemImage: "plus").font(.dsCaption.weight(.semibold)).foregroundStyle(Color.dsAmberText).lineLimit(1)
@@ -214,7 +216,7 @@ struct PerdeAccountTile: View {
             }
         }
         .padding(DS.space("m"))
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .dsElevation(on ? .raised : .card, in: shape)
         .contentShape(shape)
         .accessibilityElement(children: .combine)
@@ -279,6 +281,8 @@ struct PerdeAccountCards: View {
                                  call: paired ? nil : model.isXbox ? "Choose your Xbox" : "Pair the PS5")
             }
         }
+        // İki kart eşit boyda (durum hapı birinde alta inse de).
+        .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(DSFocusPlainStyle())
     }
 }

@@ -32,6 +32,7 @@ struct SettingsScreen: View {
                 }
             }
             PerdeAccountCards(path: $path)
+            AppVersionTile()
             Tile(spacing: 0) {
                 ForEach(Array(PhoneSettingsSection.main.enumerated()), id: \.element) { index, section in
                     if index > 0 { RowDivider() }
@@ -43,7 +44,8 @@ struct SettingsScreen: View {
                 DSLogoMark(height: 28)
                 VStack(alignment: .leading, spacing: Mobile.Space.micro) {
                     Text(verbatim: "CouchSubs").font(Mobile.TypeScale.headline)
-                    Text(verbatim: "CouchSubs \(AppIdentity.version) · © 2026 Enmera · AGPL-3.0")
+                    // Sürüm yukarıdaki "Uygulama Sürümü" satırında.
+                    Text(verbatim: "© 2026 Enmera · AGPL-3.0")
                         .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                     Text("Free, no account needed").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.tertiary)
                 }
@@ -57,18 +59,109 @@ struct SettingsScreen: View {
     }
 }
 
-/// Ayarlar › Çeviri › Çeviri motoru: Ücretsiz, DeepL, Gemini, Diğer (OpenAI, Claude, DeepSeek, yerel model); anahtar, model, ek
-/// talimat ve Gemini'de ücretli anahtar seçimi (Mac ile aynı).
+/// Ayarlar'ın kökünde, hesap kartlarının altında: yüklü sürüm; App Store'a bakılabildiyse "Güncel" ya da "Güncelleme Var" ve
+/// "Güncelle". Denetim yapılamadıysa durum yazmaz (AppVersionCheck).
+private struct AppVersionTile: View {
+    @ObservedObject private var check = AppVersionCheck.shared
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Tile(spacing: 0) {
+            ValueRow(symbol: "app.badge.checkmark", title: "App Version", value: AppIdentity.version, state: state) {
+                if check.status == .updateAvailable {
+                    Button("Update") { openURL(check.page) }.buttonStyle(RowActionStyle())
+                }
+            }
+        }
+        .task { await check.checkIfNeeded() }
+    }
+
+    private var state: VersionRowState {
+        switch check.status {
+        case .upToDate: .upToDate
+        case .updateAvailable: .updateAvailable
+        case nil: .unknown
+        }
+    }
+}
+
+/// Satırın sağındaki küçük düğme: 32 yükseklik, dokunma alanı 44.
+struct RowActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        DSButtonStyle(kind: .compact).makeBody(configuration: configuration)
+            .frame(minHeight: Mobile.Control.icon)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Sürüm satırının durumu; `unknown` iken yalnız sürüm yazılır.
+enum VersionRowState { case upToDate, updateAvailable, notInstalled, unknown }
+
+/// Değerli satır ("Uygulama Sürümü", "TV Uygulaması", "PS5'in IP Adresi"): solda ad, altında değer ve sürüm durumu; sağda tek
+/// küçük düğme. Büyük yazıda düğme alta iner.
+struct ValueRow<Action: View>: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    var value: String?
+    var state: VersionRowState = .unknown
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Mobile.Space.gap) {
+                info
+                Spacer(minLength: Mobile.Space.inline)
+                action
+            }
+            VStack(alignment: .leading, spacing: Mobile.Space.inline) {
+                info
+                action
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: Mobile.Control.row, alignment: .leading)
+        .padding(.vertical, Mobile.Space.inline)
+    }
+
+    private var info: some View {
+        HStack(spacing: Mobile.Space.gap) {
+            MobileTileIcon(symbol: symbol)
+            VStack(alignment: .leading, spacing: Mobile.Space.hair) {
+                Text(title).font(Mobile.TypeScale.headline).foregroundStyle(Mobile.Palette.text).fixedSize()
+                if value != nil || state != .unknown {
+                    HStack(spacing: Mobile.Space.inline) {
+                        if let value {
+                            Text(verbatim: value).font(Mobile.TypeScale.caption.monospacedDigit()).foregroundStyle(Mobile.Palette.secondary).fixedSize()
+                        }
+                        switch state {
+                        case .upToDate: DSStatusChip("Up to Date", tone: .ok, icon: "checkmark")
+                        case .updateAvailable: DSStatusChip("Update Available", tone: .amber)
+                        case .notInstalled: DSStatusChip("Not installed", tone: .muted)
+                        case .unknown: EmptyView()
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Ayarlar › Çeviri › Çeviri motoru: Ücretsiz, Gemini, DeepL, Diğer (OpenAI, Claude, DeepSeek, yerel model); anahtar, model, ek
+/// talimat ve Gemini'de ücretli anahtar seçimi (dört platformda aynı sıra). Ücretsiz seçiliyken "Gemini Anahtarı Ekle" ve
+/// "DeepL Anahtarı Ekle" o motorun anahtar alanını açar; motor ancak anahtar kaydedilince değişir.
 struct EngineTile: View {
     @EnvironmentObject private var model: PhoneModel
     @Environment(\.openURL) private var openURL
     @State private var key = ""
     @State private var checking = false
     @State private var keyResult: String?
+    /// Ücretsiz motor seçiliyken anahtarı eklenen motor (kaydedilince o motora geçilir).
+    @State private var adding: TranslationEngine?
+    @FocusState private var keyFocused: Bool
 
-    /// Segmentteki seçim: Ücretsiz, DeepL, Gemini, Diğer (OpenAI, Claude, DeepSeek, yerel model).
-    private enum Choice: Hashable { case free, deepL, gemini, other }
-    private static let choices: KeyValuePairs<Choice, LocalizedStringKey> = [.free: "Free", .deepL: "DeepL", .gemini: "Gemini", .other: "Other"]
+    /// Segmentteki seçim: Ücretsiz, Gemini, DeepL, Diğer (OpenAI, Claude, DeepSeek, yerel model).
+    private enum Choice: Hashable { case free, gemini, deepL, other }
+    private static let choices: KeyValuePairs<Choice, LocalizedStringKey> = [.free: "Free", .gemini: "Gemini", .deepL: "DeepL", .other: "Other"]
 
     var body: some View {
         Tile(spacing: Mobile.Space.unit) {
@@ -94,51 +187,77 @@ struct EngineTile: View {
             if engine != .free, model.settings.sourceLanguage != "en" {
                 Text("Online engines only translate English games. Other game languages use the free translation.").dsMuted()
             }
-            // Ücretsiz çeviri zayıf kalıyor; ücretsiz Gemini anahtarı en kolay iyileştirme (Mac ile aynı öneri).
+            // Ücretsiz çeviri zayıf kalıyor; anahtar eklemek en kolay iyileştirme. Düğme yalnız anahtar alanını açar; anahtarı
+            // zaten kayıtlı motorun düğmesi yok, o motor yukarıdan seçilir (dört platformda aynı).
             if engine == .free {
-                Text("For better translation, get a free Gemini key.").font(Mobile.TypeScale.body).fixedSize(horizontal: false, vertical: true)
-                Button("Get a Free Key") {
-                    setChoice(.gemini)
-                    openURL(AIProvider.gemini.keyPage)
+                let addGemini = !model.hasKey(.gemini), addDeepL = !model.hasKey(.deepL)
+                if addGemini || addDeepL {
+                    ButtonStack {
+                        if addGemini {
+                            Button("Add a Gemini Key") { startAdding(.gemini) }.buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                            if adding == .gemini { keySection(.gemini) }
+                        }
+                        if addDeepL {
+                            Button("Add a DeepL Key") { startAdding(.deepL) }.buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                            if adding == .deepL { keySection(.deepL) }
+                        }
+                    }
                 }
-                .buttonStyle(DSButtonStyle(kind: .secondary))
             }
             // Model seçimi üç hizmette de var (Mac ve Windows ile aynı liste ve varsayılanlar).
             if let provider = engine.aiProvider, provider != .local { AIModelChoice(provider: provider) }
             if engine == .local { PhoneLocalAISection() }
-            if engine != .free, engine != .local {
-                VStack(alignment: .leading, spacing: Mobile.Space.inline) {
-                    Text(String(format: String(localized: "%@ key"), engine.displayName)).font(Mobile.TypeScale.headline)
-                    if model.hasKey(engine) {
-                        DSFieldChrome {
-                            Label(String(localized: "saved"), systemImage: "checkmark")
-                                .foregroundStyle(Mobile.Palette.successText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } trailing: {
-                            DSFieldIconButton(symbol: "xmark.circle.fill", label: "Remove key") { keyResult = nil; model.removeKey(engine) }
-                        }
-                    } else {
-                        DSFieldChrome {
-                            SecureField(String(format: String(localized: "%@ key"), engine.displayName), text: $key)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        } trailing: {
-                            Button(checking ? LocalizedStringKey("Testing…") : LocalizedStringKey("Save")) { Task { await save(engine) } }
-                                .font(Mobile.TypeScale.headline)
-                                .foregroundStyle(Mobile.Palette.accentText)
-                                .padding(.horizontal, Mobile.Space.gap)
-                                .frame(minHeight: Mobile.Control.icon)
-                                .disabled(checking || key.isEmpty)
-                        }
-                    }
-                    if checking { ProgressView().tint(Mobile.Palette.accentText) }
-                    if let keyResult { InfoBox(text: keyResult) }
-                    // Mac ve Windows'taki kullanım satırı (#625): kayıtlı DeepL anahtarının bu ayki karakter kullanımı.
-                    if engine == .deepL, model.hasKey(.deepL) { DeepLUsageRow() }
-                }
-            }
+            if engine != .free, engine != .local { keySection(engine) }
             // Ek talimat ve ücretli Gemini anahtarı Uygulama › Gelişmiş'te (seçili motor yapay zekâysa).
         }
+    }
+
+    /// Motorun anahtarı: kayıtlıysa "kaydedildi" ve kaldırma, değilse alan; Gemini'de yanında "Ücretsiz Anahtar Al".
+    @ViewBuilder private func keySection(_ engine: TranslationEngine) -> some View {
+        VStack(alignment: .leading, spacing: Mobile.Space.inline) {
+            Text(String(format: String(localized: "%@ key"), engine.displayName)).font(Mobile.TypeScale.headline)
+            if model.hasKey(engine) {
+                DSFieldChrome {
+                    Label(String(localized: "saved"), systemImage: "checkmark")
+                        .foregroundStyle(Mobile.Palette.successText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } trailing: {
+                    DSFieldIconButton(symbol: "xmark.circle.fill", label: "Remove key") { keyResult = nil; model.removeKey(engine) }
+                }
+            } else {
+                DSFieldChrome {
+                    SecureField(String(format: String(localized: "%@ key"), engine.displayName), text: $key)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($keyFocused)
+                } trailing: {
+                    Button(checking ? LocalizedStringKey("Testing…") : LocalizedStringKey("Save")) { Task { await save(engine) } }
+                        .font(Mobile.TypeScale.headline)
+                        .foregroundStyle(Mobile.Palette.accentText)
+                        .padding(.horizontal, Mobile.Space.gap)
+                        .frame(minHeight: Mobile.Control.icon)
+                        .disabled(checking || key.isEmpty)
+                }
+                if engine == .gemini {
+                    Text("For better translation, get a free Gemini key.").dsMuted()
+                    Button("Get a Free Key") { openURL(AIProvider.gemini.keyPage) }.buttonStyle(DSButtonStyle(kind: .secondary))
+                }
+            }
+            if checking { ProgressView().tint(Mobile.Palette.accentText) }
+            if let keyResult { InfoBox(text: keyResult) }
+            // Mac ve Windows'taki kullanım satırı (#625): kayıtlı DeepL anahtarının bu ayki karakter kullanımı.
+            if engine == .deepL, model.hasKey(.deepL) { DeepLUsageRow() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Anahtar alanı açılıp odaklanır; etkin motor değişmez.
+    private func startAdding(_ engine: TranslationEngine) {
+        keyResult = nil
+        key = ""
+        adding = engine
+        // Alan ekrana geldikten sonra odaklanır.
+        Task { @MainActor in keyFocused = true }
     }
 
     private var choice: Choice {
@@ -153,6 +272,7 @@ struct EngineTile: View {
     private func setChoice(_ choice: Choice) {
         keyResult = nil
         key = ""
+        adding = nil
         switch choice {
         case .free: model.settings.translationEngine = .free
         case .deepL: model.settings.translationEngine = .deepL
@@ -172,6 +292,8 @@ struct EngineTile: View {
             // (X @rithimfall: Gemini 429 uyarısız kaydediliyordu; Mac, Windows ve Android ile aynı not).
             keyResult = model.lastAIFailure.flatMap { OnlineIssueText.keySavedNote(OnlineKeyState($0), engine: engine) }
             key = ""
+            // `saveKey` bu motora geçirdi; alan artık seçili motorun kendi bölümünde.
+            adding = nil
         case .rejected:
             // DeepL'de neden ayrı yazılır (geçersiz anahtar, geçersiz karakter, sunucu hatası, ağ yok); Mac ile aynı metinler.
             if engine == .deepL, let check = model.lastDeepLCheck {
@@ -390,23 +512,21 @@ struct AboutScreen: View {
     }
 }
 
-/// "Günlüğü Paylaş" (Mac'teki Günlüğü Kopyala'nın telefon karşılığı): paylaşım sayfası açılınca günlükler maskelenip tek
-/// zip dosyasında paylaşılır (Dosyalar'a kaydet, Mail, Mesajlar, AirDrop…).
-struct LogShareButton: View {
+/// "Günlüğü Gönder" düğmesi: ana ekran ve çeviri ekranının altında, bağlantı ve kurulum hata kartlarında, Ayarlar ›
+/// Uygulama'da. Penceresini (LogSendSheet) açar.
+struct LogSendButton: View {
     var fullWidth = false
-    /// Hakkında'da eski ad ("Günlükleri paylaş"; Android'deki Hakkında ile aynı), ana ekranda "Günlüğü Paylaş".
-    var title: LocalizedStringKey = "Share Log"
+    @State private var open = false
 
     var body: some View {
-        ShareLink(item: PhoneLogsZip(), preview: SharePreview(PhoneLogsZip.fileName)) {
-            Label(title, systemImage: "square.and.arrow.up")
-        }
-        .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: fullWidth))
-        .frame(maxWidth: .infinity, alignment: fullWidth ? .center : .leading)
+        Button { open = true } label: { Label("Send Log", systemImage: "paperplane") }
+            .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: fullWidth))
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .sheet(isPresented: $open) { LogSendSheet() }
     }
 }
 
-/// Günlüklerin zip hâli: maskelenmiş tek metin dosyası (PhoneLogs) bir klasöre konur, sistemin dosya koordinatörü klasörü
+/// Günlüklerin zip hâli ("Dosya Olarak Paylaş"): maskelenmiş tek metin dosyası (PhoneLogs) bir klasöre konur, sistemin dosya koordinatörü klasörü
 /// zip olarak verir (ek kitaplık gerekmez).
 struct PhoneLogsZip: Transferable {
     static let fileName = "couchsubs-logs.zip"
@@ -439,30 +559,39 @@ struct PhoneLogsZip: Transferable {
     }
 }
 
-/// Profil › Hakkında › "Günlüğü gönder" (Android AboutDialog'daki LogSendDialog, masaüstünde Günlüğü Gönder ile aynı akış):
-/// önce ne gönderildiğini söyleyen onay, sonra maskelenmiş günlük (PhoneLogs.text) gzip'lenip CouchSubs sunucusuna gider
-/// (CouchSubsCore `LogUpload`); dönen kod (CS-7F3K9Q) Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
-struct LogSendButton: View {
-    @State private var confirming = false
+/// "Günlüğü Gönder" penceresi (dört platformda aynı akış): ne gönderildiği, "Gönder" (maskelenmiş günlük, PhoneLogs.text,
+/// gzip'lenip CouchSubs sunucusuna gider; CouchSubsCore `LogUpload`) ve ikinci seçenek "Dosya Olarak Paylaş". Dönen kod
+/// (CS-7F3K9Q) Kopyala düğmesiyle gösterilir; sınır ya da hata açık yazılır.
+struct LogSendSheet: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var sending = false
     @State private var outcome: LogUpload.Outcome?
     @State private var copied = false
 
+    private var sent: Bool { if case .sent = outcome { true } else { false } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Mobile.Space.gap) {
-            Button { confirming = true } label: {
-                Label(sending ? LocalizedStringKey("Sending…") : LocalizedStringKey("Send log"), systemImage: "paperplane")
-            }
-            .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
-            .disabled(sending)
+            ScreenTitle(title: sent ? "Send Log" : "Send the log?",
+                        message: sent ? nil : "The log is sent to the CouchSubs server and deleted after 30 days. It contains device and network details (local addresses, PS5/Xbox name), settings and game text read from the screen. Your account password, PSN/Xbox session keys and translation engine keys are not sent.")
             if let outcome { result(outcome) }
+            if sent {
+                Button("Close") { dismiss() }.buttonStyle(.mobilePrimary)
+            } else {
+                Button(sending ? LocalizedStringKey("Sending…") : LocalizedStringKey("Send")) { send() }
+                    .buttonStyle(DSButtonStyle(kind: .primary, fullWidth: true, busy: sending))
+                    .disabled(sending)
+                ShareLink(item: PhoneLogsZip(), preview: SharePreview(PhoneLogsZip.fileName)) {
+                    Label("Share as a File", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                Button("Cancel") { dismiss() }.buttonStyle(DSButtonStyle(kind: .ghost, fullWidth: true))
+            }
         }
-        .alert("Send the log?", isPresented: $confirming) {
-            Button("Send") { send() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The log is sent to the CouchSubs server and deleted after 30 days. It contains device and network details (local addresses, PS5/Xbox name), settings and game text read from the screen. Your account password, PSN/Xbox session keys and translation engine keys are not sent.")
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Mobile.Space.screen)
+        .fittedSheet()
+        .sheetBackground(Mobile.Palette.surface)
     }
 
     @ViewBuilder private func result(_ outcome: LogUpload.Outcome) -> some View {
@@ -504,8 +633,8 @@ struct LogSendButton: View {
     }
 }
 
-/// "Günlükleri paylaş"ın dosyası: paylaşım sayfası açılınca günlükler birleştirilip maskelenir (CouchSubsCore `LogShare`).
-/// "Günlüğü gönder" aynı metni (`text()`) sunucuya gönderir.
+/// "Dosya Olarak Paylaş"ın metni: paylaşım sayfası açılınca günlükler birleştirilip maskelenir (CouchSubsCore `LogShare`).
+/// "Gönder" aynı metni (`text()`) sunucuya gönderir.
 struct PhoneLogs: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .plainText) { _ in SentTransferredFile(try PhoneLogs.file()) }

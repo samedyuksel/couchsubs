@@ -38,7 +38,12 @@ struct PSNLoginStep: View {
                     manualEntry
                 }
                 .frame(maxWidth: 640, alignment: .leading)
-                if error != nil { ErrorText(error: error).textSelection(.enabled) }
+                if error != nil {
+                    VStack(alignment: .leading, spacing: DS.space("s")) {
+                        ErrorText(error: error).textSelection(.enabled)
+                        LogSendButton(compact: true)
+                    }
+                }
             }
         }
         // Kullanıcı tarayıcıdan dönünce panoda yönlendirme adresi varsa kendiliğinden alınır.

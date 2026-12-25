@@ -72,10 +72,19 @@ struct ProblemCard: View {
             Text(verbatim: message).dsMuted(.system(size: 14))
             VStack(spacing: DS.space("xs")) { fixes }
                 .padding(.top, DS.space("xxs"))
+            if sendsLog { LogSendButton(compact: true) }
             Spacer(minLength: 0)
         }
         .frame(maxHeight: .infinity)
         .transition(.opacity.combined(with: .offset(y: -8)))
+    }
+
+    /// Bağlantı, okuma ve TV sorunlarında "Günlüğü Gönder"; izin, dil paketi ve boş alan kullanıcının kendi düzelteceği iş.
+    private var sendsLog: Bool {
+        switch problem {
+        case .pictureStopped, .readingStuck, .readingFailed, .readingRescued, .tvNotConnected: true
+        case .screenPermission, .translator, .areaEmpty: false
+        }
     }
 
     private var silence: Int {
@@ -245,15 +254,12 @@ private struct FixRow: View {
     }
 }
 
-/// Ana ekranın bilgi notları (sorun değil, bilgi): çökme raporu, TV uygulaması güncellemesi, PS5 ana hesap ipucu,
-/// kayıtlı alan önerisi, kullanım verisi notu, çevrimiçi motorun hatası, kurulum eksikse deneme modu. Sağ sütunun
-/// üstünde, en çok 240 yükseklikte kendi içinde kayar.
-struct HomeNotices: View {
+/// Sağ sütundaki TV kartı: yalnız dikkat gerektiğinde (TV uygulaması güncelleniyor, eski, yeniden kurulmalı ya da deneme
+/// altyazısı TV'ye ulaşmadı). En çok 240 yükseklikte kendi içinde kayar.
+struct HomeTVNotice: View {
     @EnvironmentObject private var model: AppModel
-    /// Xbox'ta oyun seçilmediyse "oyunu seçin" notu (seçilince kalkar).
-    @ObservedObject var choice: GameChoice
-    /// Uygulanamayan güncelleme ya da güncellenemeyen kopya (AppUpdateNotice).
-    @ObservedObject private var updateNotice = AppUpdateNotice.shared
+
+    private enum Notice: Hashable { case tvUpdate, tvOutdated, tvReinstall, testNotConnected }
 
     var body: some View {
         let items = notices
@@ -268,48 +274,17 @@ struct HomeNotices: View {
         }
     }
 
-    private enum Notice: Hashable {
-        case crash, appUpdate, tvUpdate, tvOutdated, tvReinstall, testNotConnected, mainAccount, xboxGame, autoScreenText, gamePhone, usage, online,
-             areas, setup
-    }
-
     private var notices: [Notice] {
         var list: [Notice] = []
-        if CrashNotice.shared.report != nil { list.append(.crash) }
-        if updateNotice.issue != nil { list.append(.appUpdate) }
         if model.tvAppUpdating && model.settings.output.showsOnTV { list.append(.tvUpdate) }
         else if model.hasTV, model.tvAppOutdated != nil, model.settings.output.showsOnTV { list.append(.tvOutdated) }
         else if model.hasTV, model.canReinstallTVApp, !model.isRunning, model.settings.output.showsOnTV { list.append(.tvReinstall) }
         if model.testTVNotConnected && model.tvClients == 0 { list.append(.testNotConnected) }
-        if model.isRunning && MainAccountTip.isVisible(ps5: !model.isXbox && model.settings.frameSource == .ps5, demo: model.demoMode,
-                                                       hasSubtitle: !model.lastTranslation.isEmpty, streaming: model.sessionState == .streaming) {
-            list.append(.mainAccount)
-        }
-        if choice.xboxNeedsGame && !choice.asking { list.append(.xboxGame) }
-        if model.gameAreas.offeredGame != nil { list.append(.areas) }
-        if model.isRunning, model.onlineIssue != nil { list.append(.online) }
-        if model.showsAutoScreenTextNotice { list.append(.autoScreenText) }
-        if model.showsGamePhoneHint { list.append(.gamePhone) }
-        if model.showsUsageNotice { list.append(.usage) }
-        if !model.canStart && !model.isRunning && !model.demoMode { list.append(.setup) }
         return list
     }
 
     @ViewBuilder private func notice(_ notice: Notice) -> some View {
         switch notice {
-        case .crash: CrashReportCard()
-        case .appUpdate:
-            if let issue = updateNotice.issue {
-                let notice = AppUpdateNoticeText(issue: issue, currentPath: Bundle.main.bundlePath)
-                NoticeCard(text: notice.text) {
-                    if let other = notice.otherCopy {
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([other]) }.buttonStyle(.dsSecondary)
-                    } else {
-                        Button("Download CouchSubs") { NSWorkspace.shared.open(AppUpdateNotice.downloadPage) }.buttonStyle(.dsSecondary)
-                    }
-                    Button("OK") { updateNotice.dismiss() }.buttonStyle(.dsSecondary)
-                }
-            }
         case .tvUpdate:
             VStack(alignment: .leading, spacing: DS.space("xs")) {
                 TVAppCard()
@@ -352,16 +327,66 @@ struct HomeNotices: View {
             }
         case .testNotConnected:
             NoticeCard(text: String(localized: "The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don't type it anywhere: approve it in the “Pair this TV?” window that opens on this computer, then test again.")) { EmptyView() }
-        case .mainAccount:
-            NoticeCard(text: String(localized: "To play without the connection dropping: 1. On the PS5, start the game with your MAIN account first. 2. Then start translating. 3. Don't switch users during the game; when you turn on the controller, choose your MAIN account. Don't play with the second account CouchSubs signs in with, or the controller will turn off by itself or won't work in the game.")) { EmptyView() }
-        case .xboxGame:
-            NoticeCard(text: String(localized: "Xbox doesn't report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.")) {
-                Button("Choose") { choice.ask() }.buttonStyle(.dsSecondary)
+        }
+    }
+}
+
+/// Sol sütunda perdenin ve düğmelerin altındaki ipucu kartları (sorun değil, bilgi): çökme raporu, uygulama güncellemesi,
+/// PS5 ana hesap ipucu, kayıtlı alan önerisi, çevrimiçi motorun hatası, kullanım verisi notu, kurulum eksikse deneme
+/// modu. İpucu yoksa yer kaplamaz.
+struct HomeTips: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var areas: GameAreas
+    /// Uygulanamayan güncelleme ya da güncellenemeyen kopya (AppUpdateNotice).
+    @ObservedObject private var updateNotice = AppUpdateNotice.shared
+    /// Çökme kaydı arka planda bulunur ve "Kapat" ile kalkar.
+    @ObservedObject private var crashNotice = CrashNotice.shared
+
+    private enum Tip: Hashable {
+        case crash, appUpdate, mainAccount, autoScreenText, gamePhone, usage, online, areas, setup
+    }
+
+    var body: some View {
+        ForEach(tips, id: \.self) { tip($0) }
+    }
+
+    private var tips: [Tip] {
+        var list: [Tip] = []
+        if crashNotice.report != nil { list.append(.crash) }
+        if updateNotice.issue != nil { list.append(.appUpdate) }
+        if model.isRunning && MainAccountTip.isVisible(ps5: !model.isXbox && model.settings.frameSource == .ps5, demo: model.demoMode,
+                                                       hasSubtitle: !model.lastTranslation.isEmpty, streaming: model.sessionState == .streaming) {
+            list.append(.mainAccount)
+        }
+        if areas.offeredGame != nil { list.append(.areas) }
+        if model.isRunning, model.onlineIssue != nil { list.append(.online) }
+        if model.showsAutoScreenTextNotice { list.append(.autoScreenText) }
+        if model.showsGamePhoneHint { list.append(.gamePhone) }
+        if model.showsUsageNotice { list.append(.usage) }
+        if !model.canStart && !model.isRunning && !model.demoMode { list.append(.setup) }
+        return list
+    }
+
+    @ViewBuilder private func tip(_ tip: Tip) -> some View {
+        switch tip {
+        case .crash: CrashReportCard()
+        case .appUpdate:
+            if let issue = updateNotice.issue {
+                let notice = AppUpdateNoticeText(issue: issue, currentPath: Bundle.main.bundlePath)
+                NoticeCard(text: notice.text) {
+                    if let other = notice.otherCopy {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([other]) }.buttonStyle(.dsSecondary)
+                    } else {
+                        Button("Download CouchSubs") { NSWorkspace.shared.open(AppUpdateNotice.downloadPage) }.buttonStyle(.dsSecondary)
+                    }
+                    Button("OK") { updateNotice.dismiss() }.buttonStyle(.dsSecondary)
+                }
             }
+        case .mainAccount: MainAccountCard()
         case .areas:
-            NoticeCard(text: String(format: String(localized: "There are saved areas for %@. Use them?"), model.gameAreas.offeredGame ?? "")) {
-                Button("Use") { model.gameAreas.useOffered() }.buttonStyle(.dsPrimary)
-                Button("No") { model.gameAreas.declineOffered() }.buttonStyle(.dsSecondary)
+            NoticeCard(text: String(format: String(localized: "There are saved areas for %@. Use them?"), areas.offeredGame ?? "")) {
+                Button("Use") { areas.useOffered() }.buttonStyle(.dsPrimary)
+                Button("No") { areas.declineOffered() }.buttonStyle(.dsSecondary)
             }
         case .online:
             NoticeCard(text: OnlineIssueText.notice(model.onlineIssue, engine: model.settings.onlineEngine, server: model.settings.localAIServer,
@@ -388,6 +413,30 @@ struct HomeNotices: View {
             return String(localized: "The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source.")
         }
         return model.ps5StatusText
+    }
+}
+
+/// Ana hesap ipucu: başlık ve üç kısa numaralı madde (telefonlar ve Windows ile aynı metin).
+private struct MainAccountCard: View {
+    private static let steps: [LocalizedStringKey] = [
+        "On the PS5, start the game with your main account first, then start translating.",
+        "Don't switch users during the game. When you turn on the controller, choose your main account.",
+        "Don't play with the second account CouchSubs signs in with: the controller turns off or doesn't work in the game.",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.space("s")) {
+            Text("So the connection doesn't drop").font(.dsBodyStrong).foregroundStyle(Color.dsText)
+            ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: DS.space("xs")) {
+                    Text(verbatim: "\(index + 1).").font(.system(size: 13).monospacedDigit()).foregroundStyle(Color.dsMuted)
+                    Text(step).font(.system(size: 13)).foregroundStyle(Color.dsText).lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .noticeCard()
     }
 }
 

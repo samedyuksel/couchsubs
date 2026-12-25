@@ -126,7 +126,7 @@ struct PlayedGameRow: View {
                 VStack(alignment: .leading, spacing: Mobile.Space.hair) {
                     Text("Played game").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                     Text(verbatim: choice.game?.name ?? String(localized: "Not known"))
-                        .font(Mobile.TypeScale.headline).lineLimit(1)
+                        .font(Mobile.TypeScale.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: Mobile.Space.inline)
                 if !choice.asking {

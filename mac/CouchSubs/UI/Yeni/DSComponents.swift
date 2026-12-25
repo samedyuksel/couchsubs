@@ -296,6 +296,86 @@ extension ButtonStyle where Self == DSButtonStyle {
     static var dsStop: DSButtonStyle { DSButtonStyle(kind: .stop) }
 }
 
+/// Sığmayan öğeyi alt satıra alan yatay dizi (dar karttaki düğmeler: hata kutusu, günlük düğmeleri).
+struct DSFlow: Layout {
+    var spacing: CGFloat
+    /// Satırlar arası (verilmezse `spacing`).
+    var rowSpacing: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
+        return CGSize(width: rows.map(\.width).max() ?? 0,
+                      height: rows.map(\.height).reduce(0, +) + (rowSpacing ?? spacing) * CGFloat(max(rows.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for (index, size) in row.items {
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + (rowSpacing ?? spacing)
+        }
+    }
+
+    private struct Row {
+        var items: [(Int, CGSize)] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        for (index, subview) in subviews.enumerated() {
+            let ideal = subview.sizeThatFits(.unspecified)
+            // Tek başına bile sığmayan öğe satırın genişliğine iner.
+            let size = ideal.width > width ? subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) : ideal
+            if var last = rows.last, !last.items.isEmpty, last.width + spacing + size.width <= width + 0.5 {
+                last.items.append((index, size))
+                last.width += spacing + size.width
+                last.height = max(last.height, size.height)
+                rows[rows.count - 1] = last
+            } else {
+                rows.append(Row(items: [(index, size)], width: size.width, height: size.height))
+            }
+        }
+        return rows
+    }
+}
+
+/// Satırı dolduran düğmeler (ana ekran): her düğme önce kendi yazısı kadar yer alır, kalan yer eşit paylaşılır; böylece
+/// uzun yazılı düğme ("Translate the Screen") kesilmez. Hepsi birden sığmazsa aynı oranda daralırlar.
+struct DSButtonRow: Layout {
+    var spacing: CGFloat
+
+    static func widths(ideal: [CGFloat], available: CGFloat) -> [CGFloat] {
+        let total = ideal.reduce(0, +)
+        guard total > 0, available > 0 else { return ideal.map { _ in 0 } }
+        if total > available { return ideal.map { $0 * available / total } }
+        let extra = (available - total) / CGFloat(ideal.count)
+        return ideal.map { $0 + extra }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let natural = sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0))
+        let width = proposal.width.map { $0.isFinite ? $0 : natural } ?? natural
+        return CGSize(width: width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let widths = Self.widths(ideal: ideal, available: bounds.width - spacing * CGFloat(max(subviews.count - 1, 0)))
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+}
+
 /// Başarı durumu (Eşleşti, Onaylandı, Kaydedildi): açık yeşil zemin, yeşil yazı, tik, küçük oturma animasyonu.
 /// Düğme değil; aynı yerde düğmenin yerini alır.
 struct DSSuccessBadge: View {
@@ -1394,4 +1474,20 @@ private struct DSMenuAnchorView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+}
+
+// MARK: Yazı ölçüsü
+
+/// Yazının kutusuna sığıp sığmadığını önceden söyleyen ölçü (yazı boyunu seçmek için; sistem yazı tipi).
+enum DSTextFit {
+    /// Yazının sözcükleri bölünmeden iki satıra sığdığı en dar genişlik.
+    static func twoLineWidth(_ text: String, size: CGFloat, weight: NSFont.Weight) -> CGFloat {
+        let words = text.split(separator: " ").map(String.init)
+        let font = NSFont.systemFont(ofSize: size, weight: weight)
+        func width(_ part: ArraySlice<String>) -> CGFloat {
+            (part.joined(separator: " ") as NSString).size(withAttributes: [.font: font]).width
+        }
+        let widths = words.indices.map { max(width(words[...$0]), width(words[($0 + 1)...])) }
+        return ceil(widths.min() ?? 0)
+    }
 }

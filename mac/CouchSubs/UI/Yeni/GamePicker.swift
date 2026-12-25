@@ -11,6 +11,7 @@ struct GamePickerOverlay: View {
     @ObservedObject var areas: GameAreas
     @EnvironmentObject private var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dsChromeInsets) private var chrome
 
     var body: some View {
         ZStack {
@@ -20,8 +21,22 @@ struct GamePickerOverlay: View {
                     .ignoresSafeArea()
                     .onTapGesture { choice.dismiss() }
                     .transition(.opacity)
-                GamePickerCard(choice: choice)
-                    .transition(.opacity.combined(with: .offset(y: 12)).combined(with: .scale(scale: 0.98)))
+                // Kart üst çubuk ile alttaki bandın arasında ortalanır (başlığı çubuğun altında kalmaz); sığmazsa ana sayfa
+                // gibi çubukların arkasından kayar. Kartın dışına tıklamak her yerde kapatır.
+                GeometryReader { outer in
+                    ScrollView(.vertical) {
+                        GamePickerCard(choice: choice)
+                            .padding(.horizontal, DS.space("l"))
+                            .padding(.vertical, DS.space("s"))
+                            .frame(minHeight: max(outer.size.height - chrome.top - chrome.bottom, 0))
+                            .background { Color.clear.contentShape(Rectangle()).onTapGesture { choice.dismiss() } }
+                            .padding(.top, chrome.top)
+                            .padding(.bottom, chrome.bottom)
+                    }
+                    .frame(width: GamePickerCard.width + 2 * DS.space("l"))
+                    .frame(maxWidth: .infinity)
+                }
+                .transition(.opacity.combined(with: .offset(y: 12)).combined(with: .scale(scale: 0.98)))
             }
         }
         .animation(DS.animation(.page, reduced: reduceMotion || !model.settings.transitionAnimations), value: choice.asking)
@@ -29,6 +44,7 @@ struct GamePickerOverlay: View {
 }
 
 private struct GamePickerCard: View {
+    static let width: CGFloat = 560
     @ObservedObject var choice: GameChoice
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
@@ -38,6 +54,9 @@ private struct GamePickerCard: View {
         DSCard(scrolls: false) {
             DSCardHeader("Game being played")
             Text("Which Game Are You Playing?").font(.dsH2)
+            if choice.xboxNeedsGame {
+                Text("Xbox doesn't report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.").dsMuted()
+            }
             TextField("Search Games", text: $query)
                 .textFieldStyle(DSTextFieldStyle())
                 .focused($focused)
@@ -67,7 +86,7 @@ private struct GamePickerCard: View {
                 .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
                 .help(Text("The game is detected automatically from packs or the console."))
         }
-        .frame(width: 560)
+        .frame(width: Self.width)
         .dsElevation(.raised, in: RoundedRectangle(cornerRadius: DS.radius("card"), style: .continuous))
         .onAppear { focused = true }
         .onExitCommand { choice.dismiss() }

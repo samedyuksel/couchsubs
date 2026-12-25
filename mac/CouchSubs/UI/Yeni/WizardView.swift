@@ -528,7 +528,7 @@ struct QRCodeView: View {
 }
 
 /// 03–04 · PS5'e Bağlan: bulunan PS5'ler kart kart; 10 sn'de bulunamazsa ipuçları, "Neyin Eksik Olduğunu Denetle" ve
-/// elle IP. Sağda bağlantı adımları ve 8 haneli kod (PS5'te Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir).
+/// elle IP; arama kartının altında ana hesap uyarısı. Sağda bağlantı adımları ve 8 haneli kod (PS5'te Ayarlar › Sistem › Uzaktan Oynama › Cihazı Eşleştir).
 private struct ConnectPS5Step: View {
     @EnvironmentObject private var model: AppModel
     @State private var consoles: [ConsoleInfo] = []
@@ -563,8 +563,14 @@ private struct ConnectPS5Step: View {
                             back: { self.checks = nil })
         } else {
             HStack(alignment: .top, spacing: DS.space("l")) {
-                VStack(spacing: DS.space("l")) { searchCard; if tips && consoles.isEmpty { tipsCard } }
-                    .frame(maxWidth: .infinity)
+                VStack(spacing: DS.space("l")) {
+                    searchCard
+                    // Uyarı arama kartının hemen altında: kod alanı ve "Bağlan" ile birlikte 1200 × 760 pencerede kaydırmadan
+                    // görünür (eskiden sağ kartın en altındaydı).
+                    DSCallout(text: "Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.")
+                    if tips && consoles.isEmpty { tipsCard }
+                }
+                .frame(maxWidth: .infinity)
                 connectionCard.frame(width: 380)
             }
             .task { await search() }
@@ -656,20 +662,24 @@ private struct ConnectPS5Step: View {
                                     state: stepPhase(done: linked, current: found)),
             ]
             DSStepTimeline(steps: steps)
-            Text("Turn on the PS5. As the second user, open Settings › System › Remote Play › Pair Device and enter the 8-digit code shown there.")
-                .dsMuted().padding(.top, DS.space("xs"))
-            // PS4'te eşleştirme menüsü başka yerde.
-            Text("On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.").dsMuted()
-            TextField("8-digit code", text: Binding(get: { pin }, set: { pin = $0; if !$0.isEmpty { paired = false } }), prompt: Text(verbatim: "12345678"))
-                .textFieldStyle(DSTextFieldStyle(mono: true))
-                .onSubmit { Task { await register() } }
+            // Kod alanı ve düğmesi çizelgenin hemen altında, yan yana: 1200 × 760 pencerede kaydırmadan görünür (Windows aynı).
+            DSUnit(title: "8-digit code") {
+                HStack(spacing: DS.space("xs")) {
+                    TextField("8-digit code", text: Binding(get: { pin }, set: { pin = $0; if !$0.isEmpty { paired = false } }), prompt: Text(verbatim: "12345678"))
+                        .textFieldStyle(DSTextFieldStyle(mono: true))
+                        .onSubmit { Task { await register() } }
+                    if !paired {
+                        Button(working ? "Connecting…" : "Connect") { Task { await register() } }
+                            .buttonStyle(DSButtonStyle(kind: .primary, busy: working))
+                            .fixedSize()
+                            .disabled(working || host.isEmpty || pin.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+            .padding(.top, DS.space("xs"))
             if paired {
                 // "Eşleşti" başarı anı (ışın + yaylı tik, ≤ 1 sn; hareket azaltılmışsa yalnız tik).
                 DSSuccessMoment(title: "Paired")
-            } else {
-                Button(working ? "Connecting…" : "Connect") { Task { await register() } }
-                    .buttonStyle(DSButtonStyle(kind: .primary, fullWidth: true, busy: working))
-                    .disabled(working || host.isEmpty || pin.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if let error {
                 DSErrorBox(title: LocalizedStringKey(ConsoleKind.label(errorKind, String(localized: "Couldn't connect to the PS5"))),
@@ -678,8 +688,9 @@ private struct ConnectPS5Step: View {
                     Button("Check What's Missing") { Task { await runChecks() } }.buttonStyle(DSButtonStyle(kind: .compact))
                 }
             }
-            DSCallout(text: "Always start the game on the PS5 with your main account. CouchSubs only watches the picture and never touches the game.")
-                .padding(.top, DS.space("s"))
+            // Kodun nereden alınacağı: PS5'te ve (menüsü başka yerde olan) PS4'te ikinci hesapla.
+            Text("Turn on the PS5. As the second user, open Settings › System › Remote Play › Pair Device and enter the 8-digit code shown there.").dsMuted()
+            Text("On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.").dsMuted()
         }
     }
 

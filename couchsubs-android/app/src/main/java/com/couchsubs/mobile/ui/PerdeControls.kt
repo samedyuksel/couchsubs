@@ -328,12 +328,12 @@ fun PerdeSlider(
 @Composable
 fun SliderRow(
     title: String, valueText: String, value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int = 0, note: String? = null, ends: Pair<String, String>? = null, onValueChangeFinished: (() -> Unit)? = null,
+    steps: Int = 0, note: String? = null, ends: Pair<String, String>? = null, enabled: Boolean = true, onValueChangeFinished: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
         SliderHeader(title, valueText)
         Column {
-            PerdeSlider(value, onValueChange, valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished, label = title)
+            PerdeSlider(value, onValueChange, valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished, enabled = enabled, label = title)
             ends?.let { (low, high) ->
                 Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
                     Text(low, style = Tokens.Type.small.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = Tokens.Color.secondary)

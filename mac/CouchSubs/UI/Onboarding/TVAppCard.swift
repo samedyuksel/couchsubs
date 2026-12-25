@@ -4,6 +4,27 @@ import AppKit
 import CouchSubsCore
 import SwiftUI
 
+/// Kurulu TV uygulamasının markaya göre notu: LG'de geliştirici modunun süresi, Samsung'da Anynet+ (TV kartındaki "TV
+/// Uygulaması" satırının altında ve TV uygulaması kartında).
+struct TVAppReadyHints: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        switch model.tv?.brand ?? .lg {
+        case .lg:
+            if let hours = model.devModeHoursLeft {
+                HintText(text: "Developer Mode: \(hours) hours left. CouchSubs extends it by itself each time you use it.")
+            } else {
+                HintText(text: "CouchSubs extends Developer Mode by itself each time you use it.")
+            }
+        case .samsung:
+            HintText(text: "If the TV keeps switching to HDMI 1 or another source while the CouchSubs TV app is open, turn off Anynet+ (HDMI-CEC) and Auto Source Switching on the TV: Settings › All Settings › Connection › External Device Manager.")
+        case .androidTV:
+            EmptyView()
+        }
+    }
+}
+
 /// TV uygulamasını geliştirici moduyla kurma adımları (LG, Samsung, Android TV). Yapılacak bir şey yoksa görünmez.
 struct TVAppCard: View {
     @EnvironmentObject private var model: AppModel
@@ -27,15 +48,7 @@ struct TVAppCard: View {
             case .upToDate(let version):
                 Card(title: "CouchSubs TV app") {
                     DoneLabel(text: String(format: String(localized: "The TV app is ready (version %@)."), version))
-                    if brand == .lg {
-                        if let hours = model.devModeHoursLeft {
-                            HintText(text: "Developer Mode: \(hours) hours left. CouchSubs extends it by itself each time you use it.")
-                        } else {
-                            HintText(text: "CouchSubs extends Developer Mode by itself each time you use it.")
-                        }
-                    } else if brand == .samsung {
-                        HintText(text: "If the TV keeps switching to HDMI 1 or another source while the CouchSubs TV app is open, turn off Anynet+ (HDMI-CEC) and Auto Source Switching on the TV: Settings › All Settings › Connection › External Device Manager.")
-                    }
+                    TVAppReadyHints()
                     // Uygulama "hazır" görünüp TV'de yoksa ya da açılmıyorsa (TV uygulaması bağlı değil) yeniden kurulabilir (#352, #389).
                     if model.canReinstallTVApp {
                         Button("Reinstall the TV app") { Task { await model.reinstallTVApp() } }.buttonStyle(.secondary)
@@ -165,7 +178,7 @@ struct TVAppCard: View {
     /// Kurulum hatasında günlük (tvinstall.log) üç markada da Finder'da gösterilir ya da panoya kopyalanır
     /// (telefonlardaki "Kurulum günlüğünü paylaş"ın karşılığı).
     private var logActions: some View {
-        HStack(spacing: Theme.space("s")) {
+        DSFlow(spacing: DS.space("xs")) {
             Button("Show the install log") { Self.showLogInFinder() }.buttonStyle(.secondary)
             Button(logCopied ? "Copied" : "Copy the log") {
                 let log = TVInstallLog.tail()
@@ -174,6 +187,7 @@ struct TVAppCard: View {
                 NSPasteboard.general.setString(log, forType: .string)
                 logCopied = true
             }.buttonStyle(.secondary)
+            LogSendButton(compact: true)
         }
     }
 

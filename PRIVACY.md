@@ -50,7 +50,7 @@ telefon (iPhone, Android) uygulamalarının kimliğe bağlanmayan, kapatılabile
   gönderdiğine dair bir bilgi bulunmaz. Kötüye kullanımı önlemek için, olağandışı çok satır gelen ağın IP adresinin
   geri çevrilemeyen bir özeti (satırlardan ve kurulum kimliğinden ayrı) en çok iki gün tutulur; IP adresinin kendisi
   saklanmaz. Kapatınca gönderim hemen durur ve bekleyen satırlar silinir.
-- **Kullanım istatistikleri (Ayarlar › Oyun paketleri › Kullanım verisi'nden kapatılabilir, varsayılan açık):** Windows
+- **Kullanım istatistikleri (Ayarlar › Uygulama › Kullanım Verisi'nden kapatılabilir, varsayılan açık):** Windows
   uygulaması ve GitHub'dan indirilen Mac uygulaması, telefonlardaki ölçümün aynısını kimliğinize bağlamadan Google
   Analytics'e (Measurement Protocol, `www.google-analytics.com`) gönderir. Giden: açılan ekranlar, kurulumun bitmesi ve
   seçilen altyazı hedefi (TV, bilgisayar ya da ikisi), çevirinin başlaması (hedef, çeviri motoru, paketlerin açık olup
@@ -72,7 +72,7 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
 - **Kendi ürünlerimizin tanıtımı:** uygulama ana ekranda, boştayken, en çok günde bir kez Enmera'nın kendi ürünlerini
   tanıtan bir görsel gösterebilir. Görsel ve ayarı couchsubs.enmeraapps.com'dan hesap ya da kimlik bilgisi
   gönderilmeden indirilir; ne zaman gösterildiği yalnız telefonda tutulur, tıklama ya da gösterim hiçbir yere bildirilmez.
-- **Kullanım istatistikleri (Profil › Kullanım verisi'nden kapatılabilir):** uygulamanın nasıl kullanıldığı Google
+- **Kullanım istatistikleri (Ayarlar › Uygulama › Kullanım Verisi'nden kapatılabilir):** uygulamanın nasıl kullanıldığı Google
   Firebase Analytics ve Meta App Events ile, kimliğinize bağlanmadan ölçülür; çökmeler Firebase Crashlytics ile
   bildirilir. Giden: çevirinin başlaması ve süresi, altyazının nerede gösterildiği (TV ya da telefon), bağlanan TV'nin
   markası, hazır paketten gelen satır sayısı, güncellenen paket sayısı, açılan ekranlar; ayrıca bu hizmetlerin
@@ -85,8 +85,10 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
 - **Çeviri anahtarları** (Gemini, DeepL ve benzeri) yalnız telefonda, Anahtar Zinciri'nde kalır. Okunan İngilizce
   metin yalnız siz bu hizmetlerden birini açarsanız ona gönderilir.
 - **Ortak havuza** yalnız hiçbir oyun paketinde bulunmayan, okunan İngilizce oyun satırları gider (yukarıda anlatıldığı
-  gibi). Ayarlar › Oyun Paketleri'ndeki "Okunan İngilizce Altyazıları Ortak Havuza Gönder" ile kapatılır.
+  gibi). Ayarlar › Uygulama'daki "Okunan İngilizce Altyazıları Ortak Havuza Gönder" ile kapatılır.
 - Oyun paketleri paket sunucusundan hesap ya da kimlik bilgisi gönderilmeden indirilir.
+- **Sürüm denetimi:** Ayarlar açılınca, en çok günde bir kez, App Store'daki son sürüm Apple'dan (`itunes.apple.com`)
+  sorulur. Giden yalnız uygulamanın kimliğidir (`com.couchsubs.ios`).
 
 **Android telefon uygulaması**
 
@@ -108,7 +110,7 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
 - **Çevrimiçi çeviri (yalnız siz seçerseniz):** kendi anahtarınızla DeepL, Gemini (Google), OpenAI, Claude
   (Anthropic) ya da DeepSeek seçerseniz okunan İngilizce satır ve bağlam için son birkaç satır doğrudan o servise gönderilir. Görüntü,
   ses ve hesap bilgisi gönderilmez; o servisin kendi gizlilik koşulları geçerlidir.
-- **Kullanım istatistikleri (Profil › Kullanım verisi'nden kapatılabilir, varsayılan açık):** Google Firebase Analytics
+- **Kullanım istatistikleri (Ayarlar › Uygulama › Kullanım Verisi'nden kapatılabilir, varsayılan açık):** Google Firebase Analytics
   ve Meta App Events uygulamanın nasıl kullanıldığını, kimliğinize bağlanmadan ölçer; çökmeler Firebase Crashlytics ile
   bildirilir. Giden: açılan ekranlar, kurulumun bitmesi ve seçilen altyazı hedefi (TV ya da telefon), çevirinin
   başlaması (hedef, çeviri motoru, paketlerin açık olup olmadığı) ve bitmesi (süre, satır sayısı, hazır paketten gelen
@@ -116,12 +118,15 @@ TV uygulaması altyazıları yalnız ev ağındaki CouchSubs bilgisayarından al
   kimliği, cihaz modeli, Android sürümü ve IP'den çıkan ülke. Meta'ya olayların yalnız adı (ayrıntısız) ve uygulamanın
   açılışı gider, karşılama ekranı geçildikten sonra. Altyazı metni, görüntü, PSN hesabı ya da anahtarlar gönderilmez.
   Kapatınca Firebase ve Meta'ya hiçbir şey gitmez. Google'ın ve Meta'nın kendi gizlilik koşulları geçerlidir.
-- **Ortak havuz (Ayarlar › Oyun Paketleri › Okunan İngilizce Altyazıları Ortak Havuza Gönder'den kapatılabilir, varsayılan açık):** yukarıda anlatıldığı gibi; işletim
+- **Ortak havuz (Ayarlar › Uygulama › Okunan İngilizce Altyazıları Ortak Havuza Gönder'den kapatılabilir, varsayılan açık):** yukarıda anlatıldığı gibi; işletim
   sistemi "android" olarak gider.
 - **TV'de gösterme:** telefon ev ağında küçük bir altyazı sunucusu açar (port 8787) ve TV'yi yerel ağda arar; altyazılar
   yalnız aynı ağdaki CouchSubs TV uygulamasına gider.
 - Oyun paketleri uygulama açılınca, günde bir ve PS5'te yeni bir oyun başlayınca, hesap ya da kimlik bilgisi
   gönderilmeden indirilir.
+- **Sürüm denetimi:** uygulama Google Play'den kurulduysa Ayarlar açılınca yeni sürüm olup olmadığı telefondaki Google Play
+  Store'a sorulur (Google Play In-App Updates). Google bunun için cihaz bilgisini ve uygulamanın sürümünü işler; CouchSubs bir
+  şey göndermez. Güncelleme kendiliğinden başlamaz, "Güncelle" Play Store sayfasını açar.
 
 Sorularınız ve silme talepleriniz için: info@enmera.com.tr ya da https://github.com/yorulmazsinan/couchsubs/issues
 
@@ -148,7 +153,7 @@ translation, the English subtitle text that was read is sent to DeepL (`api.deep
 terms apply. The key is stored in the Keychain on Mac and in the DPAPI-encrypted file on Windows. Nothing is
 sent to DeepL unless you turn this on. PS5 and TV discovery and pairing use your local network only.
 
-**Usage statistics (on by default, turn off in Settings › Game packs › Usage data):** the Windows app and the Mac app
+**Usage statistics (on by default, turn off in Settings › App › Usage Data):** the Windows app and the Mac app
 downloaded from GitHub send the same measurement as the phone apps to Google Analytics (Measurement Protocol,
 `www.google-analytics.com`) without linking it to you. What is sent: opened screens, finishing setup and the chosen
 subtitle target (TV, computer or both), translation start (target, engine, whether packs are on, console type: PS5 or
@@ -188,7 +193,7 @@ idle and at most once a day, the app may show an image promoting Enmera's own pr
 downloaded from couchsubs.enmeraapps.com without any account or identifying data, when it was shown is kept only on the
 phone, and views or taps are not reported anywhere. The app never asks for tracking permission (App
 Tracking Transparency) and does not collect the advertising identifier (IDFA); data is not combined with other
-companies' data. Usage statistics (can be turned off in Profile › Usage data) are measured with Google Firebase Analytics
+companies' data. Usage statistics (can be turned off in Settings › App › Usage Data) are measured with Google Firebase Analytics
 and Meta App Events without being linked to you, and crashes are reported with Firebase Crashlytics. What is sent: when
 translation starts and how long it ran, where subtitles are shown (TV or phone), the brand of the connected TV, how many
 lines came from a ready-made pack, how many packs were updated, which screens were opened, plus these services' random
@@ -197,8 +202,10 @@ names (without details) and app launches. No subtitle text, picture, PSN account
 Network sign-in happens on Sony's own page; your password is never seen or kept by the app. Only the numeric account ID
 and the PS5 and TV pairing keys are stored, in the phone's Keychain. Translation keys (Gemini, DeepL and similar) stay on
 the phone, in the Keychain; English text is sent to such a service only if you turn it on. Only English game lines that
-are not in any game pack go to the shared pool (as described above); turn it off with "Contribute to the shared pool"
-in Profile. Game packs are downloaded from the pack server without sending any account or identifying data.
+are not in any game pack go to the shared pool (as described above); turn it off with "Send the English Subtitles Read to
+the Shared Pool" in Settings › App. Game packs are downloaded from the pack server without sending any account or
+identifying data. When Settings opens, at most once a day, the app asks Apple (`itunes.apple.com`) for the latest App Store
+version; only the app's identifier (`com.couchsubs.ios`) is sent.
 
 **Android phone app:** no third-party ads, no account. There is no ad network or ad SDK and the Android advertising ID
 is not collected; the app does not hold the related permissions. Like the iPhone app, it may show an image promoting
@@ -214,17 +221,19 @@ downloaded once from Google on first use, and ML Kit may send Google performance
 operation, which do not include subtitle text or pictures. If you choose DeepL, Gemini (Google), OpenAI, Claude
 (Anthropic) or DeepSeek with your own key, the English line that was read and the last few lines for context are sent directly to
 that service; no picture, audio or account data, and that service's own privacy terms apply. Usage statistics (on by
-default, turn off in Profile › Usage data) are measured with Google Firebase Analytics and Meta App Events without being
+default, turn off in Settings › App › Usage Data) are measured with Google Firebase Analytics and Meta App Events without being
 linked to you, and crashes are reported with Firebase Crashlytics. What is sent: opened screens, finishing setup and the
 chosen subtitle target (TV or phone), translation start (target, engine, whether packs are on) and stop (duration,
 number of lines, lines from a ready-made pack), number of connected TVs, the name of the game pack used, plus these
 services' random app-specific ID, device model, Android version and the country derived from the IP address. Meta
 receives only event names (without details) and app launches, after the welcome screen. No subtitle text, picture, PSN
 account or keys are sent; when turned off nothing goes to Firebase or Meta. Google's and Meta's own privacy terms apply.
-The shared pool works as described above (can be turned off in Settings › Contribute to the shared pool, on by default;
+The shared pool works as described above (can be turned off in Settings › App, on by default;
 the operating system is sent as "android"). To show subtitles on a TV, the phone runs a small subtitle server on your
 home network (port 8787) and looks for TVs on the local network; subtitles go only to the CouchSubs TV app on the same
 network. Game packs are downloaded when the app opens, once a day and when a new game starts on the PS5,
-without sending any account or identifying data.
+without sending any account or identifying data. If the app was installed from Google Play, opening Settings asks the Google Play
+Store on the phone whether a newer version exists (Google Play In-App Updates); Google processes device details and the app
+version for this, CouchSubs sends nothing. Updates never start by themselves: "Update" opens the Play Store page.
 
 Contact and deletion requests: info@enmera.com.tr or https://github.com/yorulmazsinan/couchsubs/issues

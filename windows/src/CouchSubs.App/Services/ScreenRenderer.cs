@@ -18,7 +18,7 @@ namespace CouchSubs.App.Services;
 /// Geliştirme aracı: <c>CouchSubs.exe --render-screens klasör</c> bütün ekranları açık ve koyu temada PNG'ye
 /// döker ve kapanır. Ekranların görünümü Windows makinesi olmadan (sürekli tümleştirmede) böyle denetlenir.
 /// </summary>
-public static class ScreenRenderer
+public static partial class ScreenRenderer
 {
     /// <summary>Uygulama penceresinin en küçük boyu (1200 × 760; Theme/Palette.cs).</summary>
     private static int Width => (int)Palette.Size["windowWidth"];
@@ -38,9 +38,15 @@ public static class ScreenRenderer
             File.AppendAllText(log, $"[dispatcher] {e.Exception}\n\n");
             e.Handled = true;
         };
-        if (Environment.GetEnvironmentVariable("COUCHSUBS_RENDER_SET") == "dar")
+        Action<Application, string>? set = Environment.GetEnvironmentVariable("COUCHSUBS_RENDER_SET") switch
         {
-            RunNarrow(app, folder);
+            "dar" => RunNarrow,
+            "vitrin" => RunShowcase,
+            _ => null,
+        };
+        if (set is not null)
+        {
+            set(app, folder);
             app.Shutdown();
             return;
         }
@@ -208,11 +214,11 @@ public static class ScreenRenderer
         return controller;
     }
 
-    private static void Save(Func<FrameworkElement> make, int width, int height, string path)
+    private static void Save(Func<FrameworkElement> make, int width, int height, string path, int settleMs = 600)
     {
         try
         {
-            Render(make(), width, height, path);
+            Render(make(), width, height, path, settleMs);
         }
         catch (Exception error)
         {
@@ -220,7 +226,7 @@ public static class ScreenRenderer
         }
     }
 
-    private static void Render(FrameworkElement view, int width, int height, string path)
+    private static void Render(FrameworkElement view, int width, int height, string path, int settleMs)
     {
         // Görüntüye pencere zemini de girsin (içerik saydam zemin üzerinde çizilir).
         var root = new System.Windows.Controls.Border { Child = view, Width = width, Height = height };
@@ -238,7 +244,7 @@ public static class ScreenRenderer
         window.UpdateLayout();
         // Yükleme sırasında başlayan arama vb. işlerin ekrana yansıması için kısa bekleme.
         var frame = new System.Windows.Threading.DispatcherFrame();
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(settleMs) };
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         System.Windows.Threading.Dispatcher.PushFrame(frame);
@@ -252,13 +258,14 @@ public static class ScreenRenderer
         window.Close();
     }
 
-    private sealed class DemoServices : IAppServices
+    private class DemoServices : IAppServices
     {
         public ITranslationModel Translation { get; } = new DemoTranslation();
-        public Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => Task.FromResult<IReadOnlyList<ConsoleInfo>>([new("192.168.1.20", "PS5-123", true)]);
+        public virtual IUpdater? Updater => null;
+        public virtual Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => Task.FromResult<IReadOnlyList<ConsoleInfo>>([new("192.168.1.20", "PS5-123", true)]);
         public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) => Task.FromResult(new byte[8]);
         public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, int? target = null) => throw new NotSupportedException();
-        public Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => Task.FromResult<IReadOnlyList<LgTv>>([new("[LG] webOS TV", "192.168.1.30")]);
+        public virtual Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => Task.FromResult<IReadOnlyList<LgTv>>([new("[LG] webOS TV", "192.168.1.30")]);
         public Task<TvPairing> PairTvAsync(LgTv tv, string? key, string server, string accessKey) => throw new NotSupportedException();
         public IStreamSession MakeStream(RegisteredConsole console, byte[] accountId, string? loginPasscode) => throw new NotSupportedException();
         public IKeeper MakeKeeper(LgTv tv, string? key, IReadOnlyDictionary<string, string> parameters, Func<bool> appConnected, Action<LgTv> onMoved,

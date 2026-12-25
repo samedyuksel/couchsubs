@@ -21,7 +21,7 @@ namespace CouchSubs.App.Views;
 
 /// <summary>
 /// Durum karosu (Mac HomeTile): e1 yüzey, 16 köşe, en az 64 yüksek; solda 36'lık renkli simge karesi (oyun karosunda kapak),
-/// üstte 12 anahtar + durum noktası, altında 15 yarı kalın değer ve mono ek bilgi. Üzerine gelince güçlü kenar; tıklanınca
+/// üstte 12 anahtar + durum noktası, altında 15 yarı kalın değer (uzunsa 13, <see cref="TileValue"/>) ve mono ek bilgi. Üzerine gelince güçlü kenar; tıklanınca
 /// ilgili ayara gider.
 /// </summary>
 public sealed class HomeTile : Button
@@ -30,8 +30,11 @@ public sealed class HomeTile : Button
     private readonly ContentControl icon = new() { Width = 36, Height = 36, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock key = new() { FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly Ellipse dot = new() { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = Sp.T("xxs", "0", "0", "0") };
-    private readonly TextBlock value = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 40 };
+    private readonly TileValue value = new();
     private readonly TextBlock detail = new() { FontSize = 11, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+    /// <summary>Karonun açtığı iş ("Seç", "Değiştir"): ek bilginin yanında amber yazı.</summary>
+    private readonly TextBlock link = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, Visibility = Visibility.Collapsed };
+    private readonly WrapPanel more = new();
     /// <summary>Dikkat isteyen karo (Xbox'ta oyun seçilmedi): amber halka (Mac HomeTile highlighted).</summary>
     private bool highlighted;
 
@@ -45,7 +48,6 @@ public sealed class HomeTile : Button
         frame.SetResourceReference(Border.BackgroundProperty, "surfaceBrush");
         frame.SetResourceReference(Border.BorderBrushProperty, "cardEdgeBrush");
         key.SetResourceReference(TextBlock.ForegroundProperty, "mutedBrush");
-        value.SetResourceReference(TextBlock.ForegroundProperty, "textBrush");
         detail.SetResourceReference(TextBlock.ForegroundProperty, "mutedBrush");
         System.Windows.Documents.Typography.SetNumeralAlignment(detail, FontNumeralAlignment.Tabular);
         var head = new StackPanel { Orientation = Orientation.Horizontal };
@@ -55,8 +57,13 @@ public sealed class HomeTile : Button
         texts.Children.Add(head);
         value.Margin = Sp.T("0", "line", "0", "0");
         texts.Children.Add(value);
-        detail.Margin = Sp.T("0", "line", "0", "0");
-        texts.Children.Add(detail);
+        link.SetResourceReference(TextBlock.ForegroundProperty, "amberTextBrush");
+        more.Margin = Sp.T("0", "line", "0", "0");
+        // Yan yana sığmazsa iş yazısı alt satıra iner (kesilmez).
+        detail.Margin = Sp.T("0", "0", "xs", "0");
+        more.Children.Add(detail);
+        more.Children.Add(link);
+        texts.Children.Add(more);
         var row = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(icon);
@@ -73,8 +80,10 @@ public sealed class HomeTile : Button
         frame.BorderThickness = new Thickness(highlighted ? 1.5 : 1);
     }
 
-    /// <summary>Karoyu doldurur. <paramref name="cover"/> verilirse simge karesi yerine oyunun kapağı (adından degrade).</summary>
-    public void Show(string name, string text, string? more, StatusTone tone, string glyph, IconTone iconTone, string? cover = null, bool highlight = false)
+    /// <summary>Karoyu doldurur. <paramref name="cover"/> verilirse simge karesi yerine oyunun kapağı (adından degrade);
+    /// <paramref name="note"/> üzerine gelince görünen not (yoksa değerin tamamı).</summary>
+    public void Show(string name, string text, string? info, StatusTone tone, string glyph, IconTone iconTone, string? cover = null, bool highlight = false,
+                     string? action = null, string? note = null)
     {
         if (highlighted != highlight)
         {
@@ -82,10 +91,13 @@ public sealed class HomeTile : Button
             ShowEdge();
         }
         key.Text = name;
-        value.Text = text;
-        value.ToolTip = text;
-        detail.Text = more ?? "";
-        detail.Visibility = string.IsNullOrEmpty(more) ? Visibility.Collapsed : Visibility.Visible;
+        value.Show(text);
+        value.ToolTip = note ?? text;
+        detail.Text = info ?? "";
+        detail.Visibility = string.IsNullOrEmpty(info) ? Visibility.Collapsed : Visibility.Visible;
+        link.Text = action ?? "";
+        link.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+        more.Visibility = string.IsNullOrEmpty(info) && action is null ? Visibility.Collapsed : Visibility.Visible;
         dot.SetResourceReference(Shape.FillProperty, tone switch
         {
             StatusTone.Good => "successBrush",
@@ -103,7 +115,42 @@ public sealed class HomeTile : Button
             square.Tone = iconTone;
         }
         else icon.Content = new IconSquare { Glyph = glyph, Tone = iconTone, Size = 36 };
-        AutomationProperties.SetName(this, string.IsNullOrEmpty(more) ? $"{name}: {text}" : $"{name}: {text} · {more}");
+        AutomationProperties.SetName(this, $"{name}: {string.Join(" · ", new[] { text, info, action }.Where(part => !string.IsNullOrEmpty(part)))}");
+        AutomationProperties.SetHelpText(this, note ?? "");
+    }
+}
+
+/// <summary>
+/// Karonun değeri (Mac HomeTile): 15 puntoda en çok iki satır; sığmayan uzun ad kesilmez, 13 puntoya iner ve en çok dört
+/// satır olur ("Call of Duty: Modern Warfare (2019)"). Boy, karonun o anki genişliğine göre seçilir.
+/// </summary>
+internal sealed class TileValue : Decorator
+{
+    private readonly TextBlock text = new() { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
+
+    public TileValue()
+    {
+        text.SetResourceReference(TextBlock.ForegroundProperty, "textBrush");
+        Child = text;
+    }
+
+    public void Show(string value)
+    {
+        if (text.Text == value) return;
+        text.Text = value;
+        InvalidateMeasure();
+    }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (!double.IsInfinity(constraint.Width))
+        {
+            var (size, lines) = TextFit.Choose(text.Text, text.FontFamily, text.FontWeight, constraint.Width, VisualTreeHelper.GetDpi(this).PixelsPerDip,
+                (15, 2), (13, 4), (12, 4), (11, 4));
+            text.FontSize = size;
+            text.MaxHeight = TextFit.Height(size, lines);
+        }
+        return base.MeasureOverride(constraint);
     }
 }
 

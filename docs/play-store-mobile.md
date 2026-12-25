@@ -179,34 +179,38 @@ paket taşıyor ve "3 oyun daha" diyor (`main_packs_games`). Gerçek ekran gör�
 
 ## 3. Görseller
 
-Hepsi `swift scripts/make-play-mobile-assets.swift` (depo kökünden) ile üretilir ve `store/play-mobile/` altındadır:
+İki adımda üretilir: önce uygulamanın ekranları çizilir, sonra `scripts/make-play-mobile-assets.swift` onları mağaza sırasıyla
+`store/play-mobile/` altına koyar.
+
+```sh
+cd couchsubs-android
+gradle --max-workers=2 -Pcouchsubs.skipNative=true -Pcouchsubs.versionName=0.1.0 -Pcouchsubs.screenshots=true \
+  testDebugUnitTest --tests '*VitrinScreenshots*'      # çıktı: app/build/outputs/vitrin/
+cd .. && swift scripts/make-play-mobile-assets.swift
+```
 
 | Dosya | Boyut | Kaynak |
 |---|---|---|
 | `icon.png` | 512×512, 32 bit | `design/logo.svg` (TV'nin Play simgesiyle aynı çizim) |
 | `tr-TR/featureGraphic.png` | 1024×500, 24 bit | logo + "Oyun altyazıları Türkçe, telefonda ve TV'de" |
 | `en-US/featureGraphic.png` | 1024×500, 24 bit | logo + "Game subtitles in Turkish, on phone and TV" |
-| `phoneScreenshots/1-karsilama.png` … `6-hedef.png` | 1080×1920 (9:16), 24 bit | `docs/screenshots/telefon/` |
+| `<dil>/phoneScreenshots/1-…png` … `8-…png` | 1080×1920; altyazı ekranı 1920×1080, 24 bit | `vitrin/telefon/` |
+| `<dil>/sevenInchScreenshots/1-…png` … `4-…png` | 1224×2176; altyazı ekranı 2176×1224, 24 bit | `vitrin/tablet7/` |
+| `<dil>/tenInchScreenshots/1-…png` … `4-…png` | 2560×1440, 24 bit | `vitrin/tablet10/` |
 
-**Ekran görüntüleri nasıl üretildi:** Sitedeki `site/public/img/telefon-*.webp` dosyaları `docs/screenshots/telefon/*.png`'nin
-WebP kopyasıdır (ikisi de 780×1688). Bu oran (≈ 9:19,5) Play'in "uzun kenar kısa kenarın en çok iki katı" kuralını aşar
-(1688/780 = 2,16), bu yüzden doğrudan yüklenemez. Betik PNG kaynağı 1920 yüksekliğe büyütür ve uygulamanın zemin
-rengiyle (`#141518`) 1080 genişliğe ortalar; kırpma yok. 1080×1920 ve 9:16 olduğu için Play'in öneri/öne çıkarma
-şartlarını da karşılar. Sıra: karşılama, ana ekran, çeviri sürüyor, oyun paketleri, ikinci PSN hesabı, altyazı hedefi.
-`09-altyazi.png` alınmadı: telefondaki altyazı ekranı yatay, kaynak dikey tuvalde kesik çizilmiş.
+**Ekran görüntüleri uygulamanın kendisinden:** `VitrinScreenshots` (`couchsubs-android/app/src/test/…/ui/screenshots/`) gerçek
+ekranları (Compose; altyazı ekranı `PhoneSubtitleActivity`) JVM'de çizer: Türkçe ve İngilizce, koyu tema, konsol ve TV bağlı,
+çeviri sürüyor. Tasarım panosu, büyütme ya da çerçeve yok; hepsi 9:16 ya da 16:9 olduğundan Play'in "uzun kenar kısanın en çok iki
+katı" kuralına uyar (betik denetler). Cihaz ve ağ gerekmez, oyun paketleri indirilmeden de çalışır. Aynı test README için
+`vitrin/readme/` altına bugünkü telefon oranında (1080×2340) görüntü yazar.
 
-**Önemli:** `docs/screenshots/telefon/` görüntüleri **tasarım panolarından** üretildi (commit `0529e67`), uygulamanın
-kendisinden alınmadı. Play, görüntülerin uygulamayı doğru göstermesini ister. Yüklemeden önce en az iki tanesinin
-gerçek cihazdan alınması önerilir:
+Telefon sırası: çeviri sürüyor, telefondaki altyazı ekranı, ana ekran, altyazı görünümü, oyun paketleri, altyazı hedefi, konsol
+eşleştirme, Ayarlar. Tablette ilk dördü.
 
-```sh
-adb exec-out screencap -p > ana.png          # telefon bağlıyken, ilgili ekran açıkken
-```
-
-Gerçek görüntüler aynı adlarla `docs/screenshots/telefon/` altına konup betik yeniden çalıştırılırsa aynı biçimde
-çerçevelenir. Ayrıca yatay **telefondaki altyazı** ekranının (`PhoneSubtitleActivity`) gerçek bir görüntüsü (16:9,
-ör. 1920×1080) eklenmesi iyi olur: uygulamanın asıl işini o gösteriyor. Görüntülerde PS5 sistem menüsü, PlayStation
-logoları ya da oyun görüntüsü olmamalı (oyun görüntüsü telif riski taşır; altyazı ekranı düz koyu zemin kullanıyor).
+Görüntülerde olmayanlar (yeni ekran eklenirken de uyulur): oyun görüntüsü, oyun kapağı ya da logosu, PlayStation/Xbox/TV markası
+logosu, kişisel veri, hata ya da uyarı, sürüm adında "beta", tanıtım şeridi. Oyun ve paket adları gerçektir (yayındaki
+paketler; dört platformun vitrininde aynı), düz yazıyla geçer; cümleler deneme modununkidir. Paket kapakları uygulamanın
+kendi çizimidir (renkli zemin ve adın harfleri), oyun görseli içermez.
 
 ## 4. Uygulama içeriği formları (Play Console sırasıyla)
 
@@ -326,6 +330,12 @@ e-posta, telefon, kişiler, mesajlar, fotoğraf/video, ses, dosyalar, takvim, sa
   "Paylaşılır: Evet" işaretlemek. Öneri: işaretlemeyin, gizlilik politikasında açıkça yazıyor.
 - **Paket indirme** (`HttpPackServer`): düz `GET`, kimlik ya da gövde göndermez.
 - **ML Kit çeviri modeli:** ilk kullanımda Google'dan iner (indirme, veri toplama değil).
+- **Sürüm denetimi (Play In-App Updates):** Ayarlar açılınca "güncelleme var mı" sorusu telefondaki Play Store'a gider (yalnız
+  Play'den kurulan sürümde, en çok altı saatte bir). Google'ın belgesine göre işlenen: cihaz bilgisi, uygulama sürümü, yüklü
+  modül listesi; yalnız güncelleme olup olmadığını belirlemek için, şifreli, üçüncü tarafa aktarılmaz
+  (https://developer.android.com/guide/playcore/in-app-updates). "Uygulama bilgileri ve performansı › Teşhis" satırına girer
+  (ML Kit gibi: toplanır, paylaşılmaz, uygulama işlevi). Yayındaki beyanda bu satır zaten var (25 Aralık 2026'da mağaza
+  sayfasından bakıldı), form değişmez.
 
 **Meta neden "paylaşılır":** Meta App Events, Meta'nın kendi koşullarıyla işlenir (salt hizmet sağlayıcı sayılması
 tartışmalı). Uygulama reklam kimliğini toplamıyor, otomatik başlatma ve reklam kimliği manifestte kapalı, olay

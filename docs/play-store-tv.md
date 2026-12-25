@@ -28,7 +28,7 @@ cevapları, politika riskleri. Play Console'a henüz hiçbir şey yüklenmedi.
   üzerinde göster" ayarı menüde yok; izin zaten yalnız ADB ile verilebiliyor (masaüstü uygulaması bunu yapıyor). Play'den
   kuran kullanıcı izni çoğu TV'de kendisi veremezdi.
 
-Play sürümünde HDMI görüntüsü 10 sn gelmezse (ya da bilgisayarda Ayarlar › TV'de › Görüntü modu › Katman seçiliyse)
+Play sürümünde HDMI görüntüsü 10 sn gelmezse (ya da bilgisayarda Ayarlar › Uygulama › Gelişmiş › Görüntü modu › Katman seçiliyse)
 uygulama izin yerine şunu anlatır: "Katman modu yalnız bilgisayardaki CouchSubs'ın kurduğu TV uygulamasında var: bu
 kopyayı kaldırın, USB hata ayıklamayı açın, çeviriyi bilgisayarda başlatın" (`overlay_unavailable` metni).
 

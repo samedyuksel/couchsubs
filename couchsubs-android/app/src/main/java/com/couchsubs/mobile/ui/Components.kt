@@ -49,10 +49,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.couchsubs.mobile.R
+import kotlin.math.roundToInt
 
 /**
  * Üst satır (iPhone HomeHeader / BackHeader): geri düğmesi (yuvarlak cam) + sayfa adı (20 orta); geri yoksa ve başlık
@@ -152,7 +152,7 @@ fun StatusTile(
     Tile(modifier.alpha(if (dim) DIM_ALPHA else 1f), style = style, onClick = onClick, spacing = Tokens.Space.gap) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
             if (icon != null) IconTile(icon, iconTone, 26.dp)
-            Text(label, style = Tokens.Type.label, color = Tokens.Color.secondary, modifier = Modifier.weight(1f), maxLines = 1,
+            Text(label, style = Tokens.Type.label, color = Tokens.Color.secondary, modifier = Modifier.weight(1f), maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
             corner?.invoke()
             if (chevron) Chevron()
@@ -191,38 +191,42 @@ fun TwoColumns(left: @Composable (Modifier) -> Unit, right: @Composable (Modifie
  * Tek seçimli seçici (her yerde aynı; iPhone DSTabs): bej iz (alan rengi, kapsül, kıl çizgi), seçili sekme yükselmiş hap
  * (açıkta beyaz, koyuda #3A3C44) + gölge + güçlü kıl çizgi; hap 250 ms kayar, seçimde seçim titreşimi. Sekmeler genişliği
  * eşit paylaşır; sığmayan ad küçülür. Erişilebilirlikte sekme grubu olarak okunur. [selected] -1 ise hiçbiri seçili değil.
+ * [enabled] kapalıyken soluk ve basılamaz (ayar bu durumda geçerli değil; seçim yine görünür).
  */
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     val view = LocalView.current
     val gate = motionGate()
-    val shape = CircleShape
+    // Tek satırda kapsül; büyük yazıda satıra inen ad köşede kesilmesin diye yuvarlaklık bir sekme boyunun yarısını geçmez.
+    val round = Tokens.Control.segment / 2
+    val shape = RoundedCornerShape(round + Tokens.Space.hair)
+    val slotShape = RoundedCornerShape(round)
     // Seçili hap çizimde yerleşir (ölçüm durumu yok, BoxWithConstraints yok): ilk karede de doğru yerde, iki sütunlu kartta
     // da kullanılabilir (iç ölçüm). Hap seçimle 250 ms kayar.
     val position by animateFloatAsState(selected.toFloat(), perdeTween(Tokens.Motion.medium, gate), label = "seg")
     val pill = Tokens.Color.segPill
     val ring = Tokens.Color.hairStrong
     val gap = Tokens.Space.hair
-    Box(Modifier.fillMaxWidth().background(Tokens.Color.field, shape).border(1.dp, Tokens.Color.border, shape)
+    Box(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DIM_ALPHA).background(Tokens.Color.field, shape).border(1.dp, Tokens.Color.border, shape)
         .padding(Tokens.Space.hair).selectableGroup()
         .drawBehind {
             if (selected !in options.indices) return@drawBehind
             val gapPx = gap.toPx()
             val slot = (size.width - gapPx * (options.size - 1)) / options.size
             val x = (slot + gapPx) * position
-            val corner = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+            val corner = androidx.compose.ui.geometry.CornerRadius(round.toPx().coerceAtMost(size.height / 2))
             // Hafif gölge, hap, güçlü kıl çizgi.
             drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(x, 1.dp.toPx()), Size(slot, size.height), corner)
             drawRoundRect(pill, Offset(x, 0f), Size(slot, size.height), corner)
             drawRoundRect(ring, Offset(x + 0.5f, 0.5f), Size(slot - 1f, size.height - 1f), corner,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             options.forEachIndexed { index, option ->
                 val on = index == selected
                 Box(
-                    Modifier.weight(1f).heightIn(min = Tokens.Control.segment).clip(shape)
-                        .selectable(selected = on, role = Role.Tab) {
+                    Modifier.weight(1f).heightIn(min = Tokens.Control.segment).clip(slotShape)
+                        .selectable(selected = on, enabled = enabled, role = Role.Tab) {
                             if (!on) Haptics.selection(view)
                             onSelect(index)
                         }
@@ -263,14 +267,33 @@ fun Select(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** Tek satır yazı; sığmazsa %70'e kadar küçülür (iPhone minimumScaleFactor), büyük yazı boyunda iki satıra iner. */
+/** Tek satır yazı; sığmazsa %70'e kadar küçülür (iPhone minimumScaleFactor), daha uzunu iner. Büyük yazıda küçülmeden iner. */
 @Composable
 private fun ShrinkText(text: String, style: TextStyle, color: Color) {
     val large = LocalDensity.current.fontScale >= 1.3f
-    var scale by remember(text) { mutableFloatStateOf(1f) }
-    Text(text, style = style.copy(fontSize = style.fontSize * scale), color = color, textAlign = TextAlign.Center,
-        maxLines = if (large) 2 else 1, softWrap = large, overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (!large && it.didOverflowWidth && scale > 0.7f) scale = (scale - 0.05f).coerceAtLeast(0.7f) })
+    Text(text, style = style, color = color, textAlign = TextAlign.Center, maxLines = if (large) 3 else 2, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.shrinkToFit(if (large) 1f else 0.7f, wrap = true))
+}
+
+/**
+ * Tek satırlık yazıyı yerine sığana dek küçültür, en çok [min] oranında; daha uzunu "…" ile biter. Ölçüm sırasında olur: ilk
+ * karede de doğru. (Eskiden yazı ölçüsü bir sonraki karede küçültülüyordu; "…"lı yazıda taşma bildirilmediğinden "Tam ekran"
+ * gibi adlar hiç küçülmeyip kesiliyordu.) [wrap]: en küçük ölçüde de sığmayan yazı alt satıra iner; en uzun sözcüğü
+ * sığmıyorsa yalnız o sığana dek küçülür, sözcük ortadan bölünmez.
+ */
+internal fun Modifier.shrinkToFit(min: Float, wrap: Boolean = false): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth) return@layout measurable.measure(constraints).let { layout(it.width, it.height) { it.place(0, 0) } }
+    val room = constraints.maxWidth
+    val widest = (room / min).toInt()
+    val wraps = wrap && measurable.maxIntrinsicWidth(constraints.maxHeight) > widest
+    val limit = if (wraps) maxOf(room, measurable.minIntrinsicWidth(constraints.maxHeight)) else widest
+    val text = measurable.measure(constraints.copy(minWidth = 0, maxWidth = limit))
+    val scale = if (text.width > room) room.toFloat() / text.width else 1f
+    val width = text.width.coerceAtMost(room).coerceAtLeast(constraints.minWidth)
+    val height = if (wraps) (text.height * scale).roundToInt().coerceAtLeast(constraints.minHeight) else text.height
+    layout(width, height) {
+        text.placeWithLayer((width - text.width) / 2, (height - text.height) / 2) { scaleX = scale; scaleY = scale }
+    }
 }
 
 /** Sekiz haneli eşleme kodu kutuları; yazılan rakamlar kutulara dağılır, sıradaki kutu amber çerçeveli. */
@@ -359,25 +382,25 @@ fun DividerText(text: String) {
  * bilgi kutusu, tehlike renginde hata kutusu, başarı renginde başarı kutusu.
  */
 @Composable
-fun NoteTile(text: String, color: Color = Tokens.Color.warning) {
+fun NoteTile(text: String, color: Color = Tokens.Color.warning, title: String? = null, actions: (@Composable RowScope.() -> Unit)? = null) {
     val tone = when (color) {
         Tokens.Color.secondary -> NoticeTone.INFO
         Tokens.Color.danger -> NoticeTone.ERROR
         Tokens.Color.success, Tokens.Color.successText -> NoticeTone.SUCCESS
         else -> NoticeTone.WARNING
     }
-    NoticeBox(text, tone)
+    NoticeBox(text, tone, title, actions = actions)
 }
 
 /**
  * Gelip giden not karosu (hata, uyarı): açılırken ve kapanırken solarak yer açar ya da kapatır. Kapanırken son metin
- * görünmeye devam eder; boş karo kaymaz.
+ * görünmeye devam eder; boş karo kaymaz. [actions]: kutunun altındaki küçük düğmeler (ör. "Günlüğü Gönder").
  */
 @Composable
-fun AnimatedNote(text: String?, color: Color = Tokens.Color.warning) {
+fun AnimatedNote(text: String?, color: Color = Tokens.Color.warning, actions: (@Composable RowScope.() -> Unit)? = null) {
     val last = remember { arrayOfNulls<String>(1) }
     if (text != null) last[0] = text
     AnimatedVisibility(text != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-        (text ?: last[0])?.let { NoteTile(it, color) }
+        (text ?: last[0])?.let { NoteTile(it, color, actions = actions) }
     }
 }

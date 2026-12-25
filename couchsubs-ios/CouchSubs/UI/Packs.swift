@@ -15,7 +15,8 @@ struct PacksScreen: View {
     var body: some View {
         MobileScreen {
             BackHeader(title: "Game packs") {
-                MobilePill(text: String(localized: "Free"))
+                // Mağaza görüntüsünde fiyat bilgisi olmaz.
+                if !Showcase.on { MobilePill(text: String(localized: "Free")) }
             }
         } content: {
             Text("The pack is chosen by itself when the game opens. Lines not in the pack are translated with the engine you chose.")
@@ -50,12 +51,14 @@ struct PacksScreen: View {
                 }
             }
             ImportedPacksSection()
-            Tile {
-                HStack(spacing: Mobile.Space.gap) {
-                    MobileTileIcon(symbol: "arrow.down.circle")
-                    VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                        Text("New games are coming").font(Mobile.TypeScale.headline)
-                        Text("New packs arrive by themselves, free").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+            if !Showcase.on {
+                Tile {
+                    HStack(spacing: Mobile.Space.gap) {
+                        MobileTileIcon(symbol: "arrow.down.circle")
+                        VStack(alignment: .leading, spacing: Mobile.Space.hair) {
+                            Text("New games are coming").font(Mobile.TypeScale.headline)
+                            Text("New packs arrive by themselves, free").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+                        }
                     }
                 }
             }
@@ -64,7 +67,7 @@ struct PacksScreen: View {
                 if busy { Text("Updating…") } else { Text("Update the packs now") }
             }
             .buttonStyle(.mobileSecondary)
-            .disabled(busy || AppConfig.packsBaseURL == nil || AppConfig.packsSecret == nil)
+            .disabled(busy || !Showcase.on && (AppConfig.packsBaseURL == nil || AppConfig.packsSecret == nil))
         }
         .overlay {
             if updating {
@@ -121,9 +124,15 @@ struct PacksScreen: View {
         } label: {
             VStack(alignment: .leading, spacing: Mobile.Space.titleToBody) {
                 DSGameCover(title: pack.title, status: playing ? "Now playing" : on ? "Installed" : "Off", selected: playing)
-                Text(Self.linesText(pack.entries)).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
+                // Küçülen sayı da tam satır yer kaplar: yan yana kapaklar aynı hizada kalır.
+                ZStack(alignment: .leading) {
+                    Text(verbatim: " ").hidden()
+                    Text(Self.linesText(pack.entries)).foregroundStyle(Mobile.Palette.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .font(Mobile.TypeScale.caption)
             }
             .frame(width: DS.size("coverWidthRail"), alignment: .leading)
             .opacity(on && model.settings.gamePacks ? 1 : 0.5)

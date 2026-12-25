@@ -227,7 +227,7 @@ internal fun LgInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPicker
             LgState.Idle -> Unit
             is LgState.Working -> InstallWorking(current.step)
             is LgState.Done -> InstallDone(stringResource(if (current.installed) R.string.tvinstall_done else R.string.tvinstall_up_to_date, current.version))
-            is LgState.Failed -> InstallErrorBox(lgFailureText(current), onShareLog = { shareLog(context, logFile) })
+            is LgState.Failed -> InstallErrorBox(lgFailureText(current))
         }
     }
 }

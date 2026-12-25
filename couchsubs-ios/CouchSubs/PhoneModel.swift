@@ -44,6 +44,17 @@ final class PhoneModel: ObservableObject {
     @Published var tvAppMissing = false
     /// TV'deki uygulama telefondaki paketten eski: ana ekranda "TV uygulamasını güncelle".
     @Published private(set) var tvAppUpdate: TVAppUpdate?
+    /// Kayıtlı TV'nin uygulamasının bağlanınca bildirdiği sürüm ve o TV'nin adresi: uygulamayı başka cihaz kurduysa
+    /// `installedTVApp` boş kalır, sürüm yalnız buradan bilinir.
+    @Published private var reportedTVApp: (host: String, version: String)?
+    /// Cihazlar › "TV Uygulaması" satırındaki sürüm (bilinmiyorsa nil).
+    var tvAppVersion: String? {
+        tvAppUpdate?.installed ?? installedTVApp?.version ?? reportedTVApp.flatMap { $0.host == tv?.host ? $0.version : nil }
+    }
+    var tvAppRowState: TVAppRowState {
+        let brand = installedTVApp?.brand ?? tv?.brand
+        return .of(missing: tvAppMissing, updateFound: tvAppUpdate != nil, installed: tvAppVersion, bundled: Showcase.tvAppVersion ?? brand.flatMap(TVPackages.version(for:)))
+    }
     /// LG: TV'deki paket güncel ama açık uygulama kapatıp açtıktan sonra da eski sürümde (beta.89); değer çalışan sürüm.
     /// Ana ekran "TV'de CouchSubs'ı kapatıp yeniden açın" der.
     @Published private(set) var tvAppStaleRunning: String?
@@ -553,6 +564,12 @@ final class PhoneModel: ObservableObject {
 
     /// Ayarlardaki paket listesi; paketler güncellenince yeniden okunur.
     func reloadPackList() {
+        #if DEBUG
+        if Showcase.on {
+            installedPacks = Showcase.packs
+            return
+        }
+        #endif
         let packs = self.packs
         Task { [weak self] in
             let list = await Task.detached(priority: .utility) { packs.packs }.value
@@ -624,7 +641,8 @@ final class PhoneModel: ObservableObject {
     var subtitleViewerAddress: String { "http://\(NetworkAddress.near(nil) ?? "127.0.0.1"):\(serverPort)/obs?k=\(subtitleAccessKey)" }
     /// "Başka bir cihazda göster" adresi (QR kodu da bundan); telefon ağa bağlı değilse nil.
     var secondScreenAddress: String? {
-        NetworkAddress.near(nil).map { SecondScreen.address(host: $0, port: Int(serverPort), key: subtitleAccessKey) }
+        if let sample = Showcase.secondScreen { return sample }
+        return NetworkAddress.near(nil).map { SecondScreen.address(host: $0, port: Int(serverPort), key: subtitleAccessKey) }
     }
     /// Ayarlar'daki "TV eşleştir": çeviri sürse de sürmese de eşleştirmeyi iki dakika açar, yanıt vermeyen sunucuyu
     /// yeniden açar ve bekleyen istek varsa onay penceresini yeniden gösterir (kurtarma yolu).
@@ -928,6 +946,38 @@ final class PhoneModel: ObservableObject {
         stop()
         demoMode = false
     }
+
+    #if DEBUG
+    /// Ekran görüntülerinin örnek durumu (`Showcase`): oturum açılmaz, yalnız ekranın okuduğu değerler dolar.
+    func applyShowcase() {
+        guard Showcase.on else { return }
+        settings.translationEngine = .gemini
+        settings.settingsLayoutNoticeSeen = true
+        reportedTVApp = tv.flatMap { tv in Showcase.tvAppVersion.map { (host: tv.host, version: $0) } }
+        if Showcase.connecting {
+            isRunning = true
+            runningSince = Date()
+            sessionState = .connecting
+            reconnectOffer.reset(now: Date(timeIntervalSinceNow: -60))
+        }
+        guard Showcase.running else { return }
+        isRunning = true
+        sessionState = .streaming
+        tvClients = 1
+        // 23 dakika 14 saniyedir sürüyor.
+        runningSince = Date().addingTimeInterval(-1_394)
+        recentLines = Showcase.lines.enumerated().map { index, line in
+            RecentLine(id: Showcase.lines.count - index, source: line.english, translation: line.turkish, fromPack: index != 2)
+        }
+        sessionLines = 128
+        sessionPackLines = 121
+        packInUse = Showcase.game
+        phoneLines = Showcase.lines.prefix(2).enumerated().reversed().map { index, line in
+            SubtitleStack.Line(id: index, text: line.turkish, role: index == 0 ? .current : .previous)
+        }
+        gameChoice.choose(Showcase.game)
+    }
+    #endif
 
     func start() async {
         guard !isRunning, !isStarting, canStart || demoMode else { return }
@@ -2587,7 +2637,7 @@ final class PhoneModel: ObservableObject {
     func flushPool() async { await pool.flush() }
 
     func refreshTranslatorStatus() async {
-        if onlineTranslationActive {
+        if onlineTranslationActive || Showcase.on {
             translatorStatus = .ready
             return
         }
@@ -3212,7 +3262,7 @@ final class PhoneModel: ObservableObject {
     /// TV'deki CouchSubs sürümünü sessizce okur (Samsung sdb, Android TV adb, LG ssh; geliştirici modu kapalıysa
     /// sorulamaz); telefondaki paketten eskiyse `tvAppUpdate` dolar. Uygulama açılınca ve TV her bağlandığında çağrılır.
     func checkTVApp(force: Bool = false) async {
-        guard !checkingTVApp else { return }
+        guard !checkingTVApp, !Showcase.on else { return }
         if !force, let last = tvAppCheckedAt, Date().timeIntervalSince(last) < 60 { return }
         let target: (TVBrand, String, UInt16?)
         if let installed = installedTVApp {
@@ -3299,6 +3349,7 @@ final class PhoneModel: ObservableObject {
         }
         // Kayıtlı TV'nin uygulaması bağlandı: TV'de kurulu.
         tvAppMissing = false
+        if !version.isEmpty, let tv { reportedTVApp = (tv.host, version) }
         if lgRunningReported(version) { return }
         let target: (TVBrand, String, UInt16?)
         if let installed = installedTVApp {

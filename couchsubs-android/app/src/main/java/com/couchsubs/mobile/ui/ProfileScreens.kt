@@ -104,6 +104,7 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, initialPage:
             }
         }
         AccountCards(onPsn = actions.onPsn, onConsole = actions.onPairing)
+        AppVersionRow()
         RowList(SettingsPageId.MAIN.map { item ->
             { SectionRow(item.icon, item.tint(), stringResource(item.title), stringResource(item.hint)) { page = item.name } }
         })
@@ -113,7 +114,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, initialPage:
             LogoMark(28.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.Space.micro)) {
                 Text("CouchSubs", style = Tokens.Type.headline, color = Tokens.Color.text)
-                Text("${BuildConfig.VERSION_NAME} · " + stringResource(R.string.settings_copyright), style = Tokens.Type.small, color = Tokens.Color.secondary)
+                // Sürüm yukarıdaki "Uygulama Sürümü" satırında (iPhone ile aynı).
+                Text(stringResource(R.string.settings_copyright), style = Tokens.Type.small, color = Tokens.Color.secondary)
                 Text(stringResource(R.string.perde_free_no_account), style = Tokens.Type.small, color = Tokens.Color.tertiary)
             }
         }
@@ -224,12 +226,7 @@ internal fun AboutDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Space.inline)) {
                 Text("© 2026 Enmera", style = Tokens.Type.caption, color = Tokens.Color.secondary)
                 Text(stringResource(R.string.about_body), style = Tokens.Type.body, color = Tokens.Color.secondary)
-                // Uygulamanın günlükleri tek dosyada, kişisel veri maskelenmiş (iPhone'da da aynı; masaüstünde "Günlük
-                // dosyasını göster").
-                androidx.compose.material3.OutlinedButton({ shareLogs(context) }) { Text(stringResource(R.string.share_logs)) }
-                Text(stringResource(R.string.share_logs_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
-                // GitHub hesabı olmayan için: günlük sunucuya gider, karşılığında kısa kod (iPhone'da da aynı; masaüstünde
-                // Günlüğü Kopyala'nın yanında "Günlüğü Gönder").
+                // Günlük sunucuya gider, karşılığında kısa kod; dosya olarak paylaşma da onun penceresinde (iPhone'da da aynı).
                 androidx.compose.material3.OutlinedButton({ sendingLog = true }) { Text(stringResource(R.string.log_send)) }
             }
         },
@@ -244,7 +241,8 @@ internal fun AboutDialog(onDismiss: () -> Unit) {
 /**
  * "Günlüğü gönder" (iPhone LogSendButton, masaüstünde Günlüğü Gönder ile aynı akış): önce ne gönderildiğini söyleyen onay,
  * sonra maskelenmiş günlük ([collectLogText]) gzip'lenip CouchSubs sunucusuna gider ([LogUpload]); dönen kod (CS-7F3K9Q)
- * Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
+ * Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır. İkinci seçenek "Dosya Olarak Paylaş": aynı maskelenmiş günlük
+ * telefonun paylaşma penceresiyle verilir (sunucuya ulaşılamadığında da).
  */
 @Composable
 internal fun LogSendDialog(onDismiss: () -> Unit) {
@@ -260,8 +258,11 @@ internal fun LogSendDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
                 when (done) {
-                    null -> Text(stringResource(if (sending) R.string.log_sending else R.string.log_send_body),
-                        style = Tokens.Type.body, color = Tokens.Color.secondary)
+                    null -> {
+                        Text(stringResource(if (sending) R.string.log_sending else R.string.log_send_body),
+                            style = Tokens.Type.body, color = Tokens.Color.secondary)
+                        ShareLogFileButton(enabled = !sending)
+                    }
                     is LogUpload.Outcome.Sent -> {
                         Text(stringResource(R.string.log_sent, done.code), style = Tokens.Type.headline, color = Tokens.Color.text)
                         androidx.compose.material3.OutlinedButton({
@@ -271,11 +272,14 @@ internal fun LogSendDialog(onDismiss: () -> Unit) {
                         }) { Text(stringResource(if (copied) R.string.history_copied else R.string.history_copy)) }
                         Text(stringResource(R.string.log_sent_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
                     }
-                    else -> Text(stringResource(when (done) {
-                        LogUpload.Outcome.RateLimited -> R.string.log_send_rate_limited
-                        LogUpload.Outcome.TooLarge -> R.string.log_send_too_large
-                        else -> R.string.log_send_failed
-                    }), style = Tokens.Type.body, color = Tokens.Color.danger)
+                    else -> {
+                        Text(stringResource(when (done) {
+                            LogUpload.Outcome.RateLimited -> R.string.log_send_rate_limited
+                            LogUpload.Outcome.TooLarge -> R.string.log_send_too_large
+                            else -> R.string.log_send_failed
+                        }), style = Tokens.Type.body, color = Tokens.Color.danger)
+                        ShareLogFileButton()
+                    }
                 }
             }
         },
@@ -298,6 +302,24 @@ internal fun LogSendDialog(onDismiss: () -> Unit) {
         },
         containerColor = Tokens.Color.surface2,
     )
+}
+
+/** "Dosya Olarak Paylaş": günlük tek dosyada, kişisel veri maskelenmiş, telefonun paylaşma penceresiyle. */
+@Composable
+private fun ShareLogFileButton(enabled: Boolean = true) {
+    val context = LocalContext.current
+    androidx.compose.material3.OutlinedButton({ shareLogs(context) }, enabled = enabled) { Text(stringResource(R.string.log_share_file)) }
+}
+
+/**
+ * Küçük "Günlüğü Gönder" düğmesi ve onay penceresi: ana ekranın ve çeviri ekranının altında, bağlantı ve kurulum hatalarının
+ * yanında (iPhone LogShareButton ile aynı yerler). [fullWidth]: kart içinde satır boyunca.
+ */
+@Composable
+internal fun LogSendButton(modifier: Modifier = Modifier, fullWidth: Boolean = false) {
+    var sending by remember { mutableStateOf(false) }
+    PerdeButton(stringResource(R.string.log_send), if (fullWidth) ButtonKind.SECONDARY else ButtonKind.GHOST, modifier, fullWidth = fullWidth) { sending = true }
+    if (sending) LogSendDialog { sending = false }
 }
 
 /**

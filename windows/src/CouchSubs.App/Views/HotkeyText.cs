@@ -28,7 +28,7 @@ internal static class HotkeyText
     public static string Sentence(UserSettings settings, HotkeyAction action, string format) =>
         Keys(settings, action) is { } keys
             ? Localizer.Current.Format(format, keys)
-            : Localizer.Current["No shortcut is set for this. You can set one under Keyboard shortcuts."];
+            : Localizer.Current["No shortcut is set for this. You can set one in Settings › App › Keyboard Shortcuts."];
 
     /// <summary>Ayarlar › Kısayollar'daki satır adı.</summary>
     public static string Name(HotkeyAction action) => Localizer.Current[action switch

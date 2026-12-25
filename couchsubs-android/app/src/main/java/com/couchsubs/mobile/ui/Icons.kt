@@ -209,6 +209,18 @@ object CouchIcons {
         }
     }
 
+    /** Hilal (Ekranı Karart). */
+    val Moon: ImageVector by lazy {
+        icon("Moon") {
+            stroke {
+                moveTo(20.5f, 13f)
+                arcTo(8.6f, 8.6f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 11f, y1 = 3.5f)
+                arcTo(6.8f, 6.8f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 20.5f, y1 = 13f)
+                close()
+            }
+        }
+    }
+
     private inline fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply(block)

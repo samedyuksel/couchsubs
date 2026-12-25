@@ -83,7 +83,10 @@ struct XboxLoginStep: View {
                         copied = false
                     }
                     .buttonStyle(.dsSecondary)
-                    if error != nil { Button("Show Log File") { showXboxLogFile() }.buttonStyle(.dsSecondary) }
+                    if error != nil {
+                        Button("Show Log File") { showXboxLogFile() }.buttonStyle(.dsSecondary)
+                        LogSendButton(compact: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -205,6 +208,7 @@ struct XboxConsoleStep: View {
                     HStack(spacing: DS.space("xs")) {
                         if needsSignIn { Button("Sign In with Microsoft") { model.back() }.buttonStyle(.dsPrimary) }
                         Button("Show Log File") { showXboxLogFile() }.buttonStyle(.dsSecondary)
+                        LogSendButton(compact: true)
                     }
                 }
             }

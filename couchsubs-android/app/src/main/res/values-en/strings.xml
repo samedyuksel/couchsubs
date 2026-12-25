@@ -53,10 +53,13 @@
     <string name="error_model_storage">There is not enough free storage to download the translation model. Free up space and try again.</string>
     <string name="error_model_unavailable">The translation model service is temporarily unavailable. Check Google Play services updates and try again.</string>
     <string name="error_model_timeout">The translation model download timed out. Check your connection and try again.</string>
-    <string name="screen_translate">Translate screen</string>
+    <string name="screen_translate">Translate the Screen</string>
+    <string name="screen_translate_short">Translate</string>
     <string name="screen_rotate">Rotate screen</string>
     <string name="screen_working">Translating…</string>
+    <string name="screen_working_short">Translating…</string>
     <string name="screen_remove">Remove translations</string>
+    <string name="screen_remove_short">Remove</string>
     <string name="screen_translating">Translating the screen…</string>
     <string name="screen_none">No text found on the screen.</string>
     <string name="screen_no_picture">Couldn\'t capture the screen: no picture from the PS5 yet.</string>
@@ -133,7 +136,8 @@
     <string name="target_tvs_none">No TV seen on the network (it may be off; that\'s fine).</string>
     <string name="target_tvs_none_help">No TV seen on the network. Is the TV on and on the same Wi-Fi? If the CouchSubs app is not on the TV, tap “Install the TV app from this phone” below. Using a monitor or a non-smart TV? Choose “On this phone”.</string>
 
-    <string name="main_phone_view">Subtitle screen</string>
+    <string name="main_phone_view">Subtitle Screen</string>
+    <string name="main_phone_view_short">Subtitles</string>
     <string name="main_target">Subtitles</string>
     <string name="main_target_tv">TV</string>
     <string name="main_target_phone">This phone</string>
@@ -271,7 +275,10 @@
     <string name="subtitle_off_tip">Turn on the game\'s own subtitles: CouchSubs reads the English subtitles on screen, not the audio.</string>
     <string name="game_phone_hint">The phone translation is off. Turn it on?</string>
     <string name="game_phone_hint_turn_on">Turn On</string>
-    <string name="psn_main_account_steps">To play without the connection dropping: 1. On the PS5, start the game with your MAIN account first. 2. Then start translating. 3. Don\'t switch users during the game; when you turn on the controller, choose your MAIN account. Don\'t play with the second account CouchSubs signs in with, or the controller will turn off by itself or won\'t work in the game.</string>
+    <string name="main_account_title">So the connection doesn\'t drop</string>
+    <string name="main_account_1">On the PS5, start the game with your main account first, then start translating.</string>
+    <string name="main_account_2">Don\'t switch users during the game. When you turn on the controller, choose your main account.</string>
+    <string name="main_account_3">Don\'t play with the second account CouchSubs signs in with: the controller turns off or doesn\'t work in the game.</string>
     <string name="psn_main_account">When you turn on the controller to play, choose your MAIN account on the PS5. Don\'t play with the second account CouchSubs signs in with, or the controller will turn off by itself or won\'t work in the game.</string>
     <string name="pair_found">%1$s found</string>
     <string name="pair_same_wifi">%1$s · same Wi-Fi</string>
@@ -400,9 +407,10 @@
     <string name="settings_engine_note">In games with a ready pack, this engine only translates missing lines.</string>
     <string name="settings_color_white">White</string>
     <string name="settings_color_yellow">Yellow</string>
-    <string name="settings_background_area">Background area</string>
-    <string name="settings_background_fit">Fit the text</string>
-    <string name="settings_background_band">Full-width band</string>
+    <string name="settings_background_area">Background Width</string>
+    <string name="ss_applies_tv_obs">Applies when subtitles are shown on the TV or in OBS.</string>
+    <string name="settings_background_fit">Fit the Text</string>
+    <string name="settings_background_band">Full-Width Band</string>
     <string name="settings_corners">Corners</string>
     <string name="settings_corners_round">Rounded</string>
     <string name="settings_corners_square">Square</string>
@@ -416,6 +424,7 @@
     <string name="settings_position_height">Height on screen</string>
     <string name="settings_placement_fixed_note">A sample subtitle appears on the TV when you let go of the slider. In fixed position you can also move subtitles with the ▲ and ▼ buttons on the TV remote.</string>
     <string name="settings_ps5">PS5 and connection</string>
+    <string name="settings_ps5_ip">PS5 IP Address</string>
     <string name="settings_passcode">PS5 login passcode</string>
     <string name="settings_passcode_field">4 digits</string>
     <string name="settings_passcode_note">Only needed if the second account has a login passcode on the PS5. CouchSubs enters it when the PS5 asks; it is stored encrypted on the phone.</string>
@@ -423,9 +432,8 @@
     <string name="settings_copyright">© 2026 Enmera · AGPL-3.0</string>
     <string name="about_body">CouchSubs is free and open source (AGPL-3.0). Remote Play uses chiaki-ng (AGPL-3.0).</string>
     <string name="about_source">Source code</string>
-    <string name="share_logs">Share logs</string>
-    <string name="share_logs_note">Attach this file to your GitHub issue when reporting a problem, or send it to us.</string>
-    <string name="log_send">Send log</string>
+    <string name="log_send">Send Log</string>
+    <string name="log_share_file">Share as a File</string>
     <string name="log_send_title">Send the log?</string>
     <string name="log_send_body">The log is sent to the CouchSubs server and deleted after 30 days. It contains device and network details (local addresses, PS5/Xbox name), settings and game text read from the screen. Your account password, PSN/Xbox session keys and translation engine keys are not sent.</string>
     <string name="log_send_confirm">Send</string>
@@ -448,8 +456,11 @@
     <string name="tvapp_update_title">A new version of the TV app is available</string>
     <string name="tvapp_update_body">CouchSubs on the %1$s TV is %2$s, this phone has %3$s. Updating takes about a minute; keep the TV on and on the same Wi-Fi.</string>
     <string name="tvapp_update_play_body">CouchSubs on the TV is %1$s and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update.</string>
-    <string name="tvapp_update_button">Update the TV app</string>
-    <string name="tvapp_update_short">Update available: %1$s</string>
+    <string name="tvapp_update_button">Update the TV App</string>
+    <string name="tv_app">TV App</string>
+    <string name="tv_app_not_installed">Not installed</string>
+    <string name="tv_app_install">Install</string>
+    <string name="tv_app_reinstall">Reinstall</string>
     <string name="tvapp_stale_running">CouchSubs on the TV is still running an old version (%1$s). On the TV, close CouchSubs and open it again.</string>
     <string name="tvinstall_title">Install the TV app</string>
     <string name="tvinstall_body">Installs the CouchSubs TV app on your Samsung TV from this phone, without a computer. The phone and the TV must be on the same Wi-Fi.</string>
@@ -489,7 +500,6 @@
     <string name="tvinstall_go_home">Go to the home screen</string>
     <string name="tvinstall_up_to_date">CouchSubs %1$s is already on the TV; opening it.</string>
     <string name="tvinstall_details">Details: %1$s</string>
-    <string name="tvinstall_share_log">Share the install log</string>
     <string name="tvinstall_signin_title">Samsung sign-in</string>
     <string name="tvinstall_signin_browser">Open in browser</string>
     <string name="tvinstall_signin_loading">Opening Samsung\'s sign-in page…</string>
@@ -609,7 +619,7 @@
     <string name="area_custom">Custom</string>
     <string name="area_position">Vertical position</string>
     <string name="area_height">Height</string>
-    <string name="area_keep_centered">Keep centered</string>
+    <string name="area_keep_centered">Keep Centered</string>
     <string name="area_drag_note">Drag the frame to move it, or drag an edge or corner to resize it; the subtitle area stays centered.</string>
     <string name="area_drag_note_free">Drag the frame to move it, or drag an edge or corner to resize it.</string>
     <string name="area_preview_empty">The game picture appears here once translating starts.</string>
@@ -648,7 +658,8 @@
     <string name="metrics_pack">Ready pack</string>
     <string name="metrics_translation">Translation %1$d ms</string>
     <string name="metrics_delay">Delay %1$d ms</string>
-    <string name="settings_test_subtitle">Test on TV</string>
+    <string name="settings_test_subtitle">Try on TV</string>
+    <string name="settings_test_subtitle_short">Try</string>
     <string name="settings_test_needs_start">Start translation first; the test subtitle shows once the TV app connects to the phone.</string>
     <string name="settings_test_tv_not_connected">The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don\'t type it anywhere: approve it in the “Pair this TV?” window that opens on this phone, then test again.</string>
     <string name="settings_pair_tv_note">Pairing is open for 2 minutes. Open CouchSubs on the TV; if the TV says pairing did not finish, press OK on its remote. When the TV shows a code, approve it in the window that opens on this phone.</string>
@@ -906,6 +917,8 @@
     <string name="hdmi_note">The choice is remembered. You can change it later in Settings › Devices.</string>
     <string name="set_free_gemini">For better translation, get a free Gemini key.</string>
     <string name="set_free_gemini_button">Get a Free Key</string>
+    <string name="set_add_gemini_key">Add a Gemini Key</string>
+    <string name="set_add_deepl_key">Add a DeepL Key</string>
     <!-- Perde tasarım dili (iPhone ile aynı metinler) -->
     <string name="tab_home">Home</string>
     <string name="ad_label">Ad</string>
@@ -959,7 +972,7 @@
     <string name="ss_subtitles">Subtitles</string>
     <string name="ss_subtitles_hint">Where, Look</string>
     <string name="ss_reading">Reading</string>
-    <string name="ss_reading_hint">Area, On-Screen Text</string>
+    <string name="ss_reading_hint">Area, Menu and Mission Text</string>
     <string name="ss_devices">Devices</string>
     <string name="ss_devices_hint">Console, TV, OBS</string>
     <string name="ss_app">App</string>
@@ -968,6 +981,10 @@
     <string name="ss_notice_title">Settings have a new layout</string>
     <string name="ss_notice_body">Everything is now in five sections: Translation, Subtitles, Reading, Devices and App. Technical settings are under App › Advanced.</string>
     <string name="ss_notice_ok">Got It</string>
+    <string name="app_version">App Version</string>
+    <string name="app_up_to_date">Up to Date</string>
+    <string name="app_update_available">Update Available</string>
+    <string name="app_update">Update</string>
     <string name="ss_engine">Translation Engine</string>
     <string name="ss_engine_note">The free engine works without a key; Gemini and DeepL translate better with your own key.</string>
     <string name="ss_pace_custom">Custom (Your Earlier Setting)</string>
@@ -1004,6 +1021,7 @@
     <string name="ss_reading_area">Reading Area</string>
     <string name="ss_reading_area_note">The part of the picture where the game shows its subtitles.</string>
     <string name="ss_screen_text">On-Screen Text</string>
+    <string name="ss_screen_text_note">Translates menu, map and mission text.</string>
     <string name="ss_objectives">Objectives and Tips</string>
     <string name="ss_all">All</string>
     <string name="ss_st_off_note">Only the subtitles are translated.</string>
@@ -1024,6 +1042,9 @@
     <string name="ss_console">Console</string>
     <string name="ss_console_note">The PS5, PS4 or Xbox the picture comes from.</string>
     <string name="ss_hdmi_note">The TV input the console is plugged into; the TV app opens it.</string>
+    <string name="ss_hdmi_applies_tv">Applies when subtitles are shown on the TV.</string>
+    <string name="ss_hdmi_needs_tv">Available after a TV is paired.</string>
+    <string name="ss_hdmi_android_tv">The TV app on Android TV finds the console\'s input by itself.</string>
     <string name="ss_obs">Stream (OBS)</string>
     <string name="ss_obs_note">Add the subtitles to your stream as a browser source.</string>
     <string name="ss_theme">Theme</string>
@@ -1058,8 +1079,9 @@
     <string name="ss_other_engine_note">OpenAI, Claude or DeepSeek with your own key.</string>
     <string name="ss_placement_note">On the TV and in OBS: where the Turkish line sits next to the English subtitle.</string>
     <string name="dim_screen">Dim Screen</string>
+    <string name="dim_screen_short">Dim</string>
     <string name="dim_screen_hint">Tap to wake</string>
-    <string name="ss_screen">Screen</string>
+    <string name="ss_screen">Screen and Background</string>
     <string name="set_dim_on_start">Dim the Screen When Translation Starts</string>
     <string name="set_dim_on_start_note">Translation keeps running on a black screen: it saves battery and doesn\'t light up a dark room. Touch the screen to bring it back.</string>
 </resources>

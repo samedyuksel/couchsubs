@@ -52,8 +52,10 @@
                     </c:Unit>
                 </c:SpacedStack>
             </c:AccountCard>
-            <TextBlock x:Name="Error" Style="{StaticResource ErrorText}" TextWrapping="Wrap"
-                       Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource VisibleIf}}" />
+            <c:SpacedStack Gap="s" Visibility="{Binding Text, ElementName=Error, Converter={StaticResource VisibleIf}}">
+                <TextBlock x:Name="Error" Style="{StaticResource ErrorText}" TextWrapping="Wrap" />
+                <Button Content="{t:T 'Send Log'}" Style="{StaticResource CompactButton}" HorizontalAlignment="Left" Click="OnSendLog" />
+            </c:SpacedStack>
         </c:SpacedStack>
     </c:StepLayout>
 </UserControl>

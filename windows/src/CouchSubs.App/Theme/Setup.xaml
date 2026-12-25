@@ -122,7 +122,7 @@
     </Style>
 
     <!-- Hata kutusu (Mac DSErrorBox): kırmızımsı ince kenarlık, %6 kırmızı zemin, başlık (ne oldu), ilk paragraf (neden), sonraki
-         paragraflar numaralı (çözüm), altta düğmeler ve her zaman "Günlüğü Kopyala". -->
+         paragraflar numaralı (çözüm), altta düğmeler ve her zaman "Günlüğü Kopyala" ile "Günlüğü Gönder". -->
     <Style TargetType="c:ErrorBox">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
@@ -139,7 +139,8 @@
                                 <c:SpacedStack x:Name="PART_Body" Gap="xs" />
                                 <WrapPanel Margin="{m:Sp '0,xxs,0,0'}">
                                     <ContentPresenter Margin="{m:Sp '0,0,xs,0'}" />
-                                    <Button x:Name="PART_CopyLog" Style="{DynamicResource CompactButton}" Content="{m:T 'Copy Log'}" />
+                                    <Button x:Name="PART_CopyLog" Style="{DynamicResource CompactButton}" Content="{m:T 'Copy Log'}" Margin="{m:Sp '0,0,xs,0'}" />
+                                    <Button x:Name="PART_SendLog" Style="{DynamicResource CompactButton}" Content="{m:T 'Send Log'}" />
                                 </WrapPanel>
                             </c:SpacedStack>
                         </Border>

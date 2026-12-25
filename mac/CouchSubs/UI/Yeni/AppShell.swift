@@ -230,7 +230,10 @@ private struct LogCopyButton: View {
 /// Günlüğü Kopyala'nın yanındaki "Günlüğü Gönder" (Windows ShellWindow'daki LogSend ile aynı akış): basınca altında onay
 /// (ne gönderildiği, Gönder / Vazgeç), sonra maskelenmiş günlük (LogArchive.text) gzip'lenip CouchSubs sunucusuna gider
 /// (CouchSubsCore `LogUpload`); dönen kod (CS-7F3K9Q) Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
+///
+/// `compact`: hata kutularında ve sorun kartlarında "Günlüğü Kopyala"nın yanındaki küçük düğme; akış aynı.
 struct LogSendButton: View {
+    var compact = false
     private enum Phase: Equatable { case idle, confirm, sending, done(LogUpload.Outcome) }
 
     @State private var hovering = false
@@ -238,9 +241,18 @@ struct LogSendButton: View {
     @State private var copied = false
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            pill(showsTitle: true)
-            pill(showsTitle: false)
+        Group {
+            if compact {
+                Button(phase == .sending ? "Sending…" : "Send Log") { phase = .confirm }
+                    .buttonStyle(DSButtonStyle(kind: .compact))
+                    .disabled(phase == .sending)
+                    .help(Text("Sends CouchSubs's logs to us (personal data masked) and gives you a short code to share."))
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    pill(showsTitle: true)
+                    pill(showsTitle: false)
+                }
+            }
         }
         .popover(isPresented: Binding(get: { phase != .idle }, set: { if !$0, phase != .sending { phase = .idle } }),
                  arrowEdge: .bottom) {

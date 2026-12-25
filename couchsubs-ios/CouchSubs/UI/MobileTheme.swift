@@ -161,7 +161,7 @@ private struct CompactButtonBody: View {
             .labelStyle(StackedLabelStyle())
             .font(.system(.footnote, weight: .medium))
             .foregroundStyle(kind == .destructive ? Color.dsLiveText : kind == .primary ? Color.dsOnAmber : Color.dsText)
-            .padding(.horizontal, Mobile.Space.inline)
+            .padding(.horizontal, Mobile.Space.titleToBody)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(kind == .primary ? Color.dsAmber : pressed ? Color.dsField : Color.dsSurface, in: shape)
             .overlay(shape.strokeBorder(kind == .destructive ? Color.dsLiveRing : Color.dsBorder))
@@ -181,6 +181,27 @@ private struct StackedLabelStyle: LabelStyle {
                 .multilineTextAlignment(.center)
         }
         .padding(.vertical, Mobile.Space.inline)
+    }
+}
+
+/// Yan yana dizilen yardımcı düğmenin içi: simge üstte, ad altta ve hep tek satır. Tam ad sığmazsa kısa ad yazılır, o da
+/// sığmazsa küçülür (Android HelperBar ile aynı). Ekran okuyucu her zaman tam adı okur.
+struct ToolLabel: View {
+    let title: LocalizedStringKey
+    let short: LocalizedStringKey
+    let symbol: String
+
+    var body: some View {
+        VStack(spacing: Mobile.Space.hair) {
+            Image(systemName: symbol).frame(height: 20)
+            ViewThatFits(in: .horizontal) {
+                Text(title).lineLimit(1)
+                Text(short).lineLimit(1).minimumScaleFactor(0.6)
+            }
+        }
+        .padding(.vertical, Mobile.Space.titleToBody)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
     }
 }
 
@@ -222,12 +243,14 @@ enum TileEmphasis { case none, selected, warning, danger }
 struct Tile<Content: View>: View {
     var emphasis: TileEmphasis = .none
     var spacing: CGFloat = Mobile.Space.inline
+    /// Yan yana karolar eşit boyda: satırın yüksekliğini doldurur (`BentoGrid`).
+    var fills = false
     @ViewBuilder var content: Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Mobile.Radius.tile, style: .continuous)
         VStack(alignment: .leading, spacing: spacing) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
             // Satır listesi kartı (aralık 0, satırlar ayraçlı ve en az 52): satırın kendi yüksekliği boşluğu verir, üst ve
             // altta yalnız küçük pay kalır.
             .padding(.horizontal, Mobile.Space.tile)
@@ -333,7 +356,7 @@ struct StatTile: View {
     var statusOK = true
 
     var body: some View {
-        Tile(spacing: Mobile.Space.gap) {
+        Tile(spacing: Mobile.Space.gap, fills: true) {
             HStack(spacing: Mobile.Space.inline) {
                 DSIconSquare(symbol: symbol, tone: iconTone, size: 26)
                 Text(label).font(Font.dsLabel).foregroundStyle(Mobile.Palette.secondary).lineLimit(1)
@@ -382,6 +405,7 @@ struct MobileInfoRow: View {
                 .monospacedDigit()
                 .foregroundStyle(Mobile.Palette.text)
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
             RowChevron()
         }
         .frame(minHeight: Mobile.Control.row)
@@ -401,18 +425,34 @@ struct InfoTile: View {
     var option = false
 
     var body: some View {
-        Tile(emphasis: emphasis) {
-            HStack(spacing: Mobile.Space.inline) {
-                MobileTileIcon(symbol: symbol, tint: chevron || option ? .accent : .neutral)
-                Text(title).font(Mobile.TypeScale.cardTitle).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if chevron { RowChevron() }
-                if option { DSRadio(on: emphasis == .selected) }
+        Tile(emphasis: emphasis, fills: true) {
+            // Yarım genişlikteki kartta başlık simgeyle işaretin arasına sığmazsa altlarına iner ("Bu telefond/a" bölünüyordu).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Mobile.Space.inline) {
+                    icon
+                    Text(title).font(Mobile.TypeScale.cardTitle).lineLimit(1)
+                    Spacer(minLength: 0)
+                    mark
+                }
+                VStack(alignment: .leading, spacing: Mobile.Space.inline) {
+                    HStack {
+                        icon
+                        Spacer(minLength: 0)
+                        mark
+                    }
+                    Text(title).font(Mobile.TypeScale.cardTitle).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(caption).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
+    }
+
+    private var icon: some View { MobileTileIcon(symbol: symbol, tint: chevron || option ? .accent : .neutral) }
+
+    @ViewBuilder private var mark: some View {
+        if chevron { RowChevron() }
+        if option { DSRadio(on: emphasis == .selected) }
     }
 }
 
@@ -425,6 +465,8 @@ struct MobileTileIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(.subheadline, weight: .semibold))
+            // Kutusu sabit: büyük yazıda simge yanındaki ada taşmasın.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .foregroundStyle(color)
             .frame(width: 20, height: 20)
             .accessibilityHidden(true)
@@ -561,6 +603,7 @@ struct ListRow<Trailing: View>: View {
             Spacer(minLength: Mobile.Space.inline)
             if let detail {
                 Text(verbatim: detail).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary).lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             trailing
         }
@@ -639,6 +682,8 @@ struct MobileScreen<Header: View, Content: View, Bottom: View>: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .opensAtEnd(Showcase.scrollsToEnd)
+        .opens(at: Showcase.scrollTarget)
         .softScrollEdges()
         .edgeBar(.top) {
             header
@@ -677,6 +722,25 @@ struct MobileScreen<Header: View, Content: View, Bottom: View>: View {
 }
 
 extension View {
+    /// Yalnız ekran görüntüsü kipinde (`Showcase.scrollsToEnd`): sayfa sonundan açılır.
+    @ViewBuilder func opensAtEnd(_ on: Bool) -> some View {
+        if on, #available(iOS 17, *) { defaultScrollAnchor(.bottom) } else { self }
+    }
+
+    /// Yalnız ekran görüntüsü kipinde (`Showcase.scrollTarget`): sayfa bu kimlikli bölümden açılır.
+    @ViewBuilder func opens(at target: String?) -> some View {
+        if let target {
+            ScrollViewReader { proxy in
+                task {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    proxy.scrollTo(target, anchor: .top)
+                }
+            }
+        } else {
+            self
+        }
+    }
+
     /// iPad'in geniş penceresinde ortada en çok `Mobile.Layout.column` genişliğinde sütun; `on` false ise (iPhone, dar
     /// bölünmüş pencere) görünüm hiç değişmez.
     @ViewBuilder func padColumn(_ on: Bool) -> some View {
@@ -943,14 +1007,23 @@ extension View {
 }
 
 /// İki sütunlu bento ızgara: aralık 12; `bentoWide()` kartlar tam satır. Bir satırdaki kartların yüksekliği eşittir.
-struct BentoGrid: Layout {
+struct BentoGrid<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Erişilebilirlik yazı boylarında karolar alt alta iner: yarım karoda sözcük ortadan bölünüyordu ("PS5-00/2").
+    var body: some View { BentoLayout(stacked: typeSize.isAccessibilitySize) { content } }
+}
+
+private struct BentoLayout: Layout {
     var spacing: CGFloat = Mobile.Space.gap
+    let stacked: Bool
 
     private func rows(_ subviews: Subviews) -> [[Int]] {
         var rows: [[Int]] = []
         var current: [Int] = []
         for index in subviews.indices {
-            if subviews[index][BentoWideKey.self] {
+            if isWide(subviews[index]) {
                 if !current.isEmpty { rows.append(current); current = [] }
                 rows.append([index])
             } else {
@@ -962,10 +1035,12 @@ struct BentoGrid: Layout {
         return rows
     }
 
+    private func isWide(_ view: Subviews.Element) -> Bool { stacked || view[BentoWideKey.self] }
+
     private func heights(_ rows: [[Int]], width: CGFloat, subviews: Subviews) -> [CGFloat] {
         let column = (width - spacing) / 2
         return rows.map { row in
-            let cellWidth = row.count == 1 && subviews[row[0]][BentoWideKey.self] ? width : column
+            let cellWidth = row.count == 1 && isWide(subviews[row[0]]) ? width : column
             return row.map { subviews[$0].sizeThatFits(ProposedViewSize(width: cellWidth, height: nil)).height }.max() ?? 0
         }
     }
@@ -984,7 +1059,7 @@ struct BentoGrid: Layout {
         var y = bounds.minY
         for (row, height) in zip(allRows, rowHeights) {
             for (position, index) in row.enumerated() {
-                let wide = subviews[index][BentoWideKey.self]
+                let wide = isWide(subviews[index])
                 let width = wide ? bounds.width : column
                 let x = bounds.minX + (wide ? 0 : CGFloat(position) * (column + spacing))
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: width, height: height))

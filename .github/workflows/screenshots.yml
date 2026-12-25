@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# README ve mağaza görüntüleri: uygulamanın kendi ekranları, örnek verilerle (scripts/mac-screenshots.sh,
+# scripts/ios-screenshots.sh). Elle başlatılır; PNG'ler "ekran-goruntuleri-<platform>" eserinde 14 gün durur, depoya
+# hiçbir şey yazılmaz, sır kullanılmaz. Betik yoksa o platformun adımları atlanır.
+# Çalıştırma: gh workflow run screenshots.yml -f platform=mac -f lang=all -f version=1.0.2
+name: screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Hangi uygulama
+        type: choice
+        options: [all, mac, ios]
+        default: all
+      lang:
+        description: Dil
+        type: choice
+        options: [all, tr, en]
+        default: all
+      version:
+        description: Ayarlar'da görünen sürüm (mağaza görüntüleri için; boşsa projedeki)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'ios' && '["ios"]' || inputs.platform == 'all' && '["mac","ios"]' || '["mac"]') }}
+    name: ${{ matrix.platform }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      SCREENSHOT_LANG: ${{ inputs.lang || 'all' }}
+      VERSION: ${{ inputs.version }}
+      SCRIPT: scripts/${{ matrix.platform }}-screenshots.sh
+      OUT: ${{ github.workspace }}/build/screenshots/${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Betik var mı
+        id: script
+        run: |
+          if [ -f "$SCRIPT" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "::notice::$SCRIPT yok, atlandı."; fi
+
+      - name: chiaki-ng
+        if: steps.script.outputs.found == 'true'
+        run: git submodule update --init --depth 1 third-party/chiaki-ng
+
+      - name: Önbellek anahtarı
+        if: steps.script.outputs.found == 'true'
+        id: key
+        run: |
+          echo "chiaki=$(git rev-parse HEAD:third-party/chiaki-ng)" >> "$GITHUB_OUTPUT"
+          echo "xcode=$(xcodebuild -version | tr '\n' ' ' | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+
+      # Mac: apple-build.yml ile aynı önbellek (aynı yollar ve anahtar). iPhone görüntüleri simülatörde çekilir, dilimi ayrı.
+      - name: CChiaki dilimleri (Mac, önbellek)
+        if: steps.script.outputs.found == 'true' && matrix.platform == 'mac'
+        id: cache-mac
+        uses: actions/cache@v4
+        with:
+          path: |
+            third-party/build/macos
+            third-party/build/ios-iphoneos
+          key: cchiaki-${{ steps.key.outputs.chiaki }}-${{ steps.key.outputs.xcode }}-${{ hashFiles('scripts/build-chiaki-macos.sh', 'scripts/build-chiaki-ios.sh', 'third-party/patches/**') }}
+
+      - name: CChiaki dilimi (simülatör, önbellek)
+        if: steps.script.outputs.found == 'true' && matrix.platform == 'ios'
+        id: cache-ios
+        uses: actions/cache@v4
+        with:
+          path: third-party/build/ios-iphonesimulator
+          key: cchiaki-sim-${{ steps.key.outputs.chiaki }}-${{ steps.key.outputs.xcode }}-${{ hashFiles('scripts/build-chiaki-ios.sh', 'third-party/patches/**') }}
+
+      - name: Araçlar
+        if: steps.script.outputs.found == 'true'
+        env:
+          CACHED: ${{ steps.cache-mac.outputs.cache-hit == 'true' || steps.cache-ios.outputs.cache-hit == 'true' }}
+        run: |
+          # XcodeGen sabit sürüm (apple-build.yml ile aynı).
+          XCODEGEN_VERSION=2.48.0
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          if [ "$CACHED" != "true" ]; then brew install cmake ninja pkg-config protobuf; fi
+          echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+
+      - name: CChiaki derle (Mac)
+        if: steps.script.outputs.found == 'true' && matrix.platform == 'mac' && steps.cache-mac.outputs.cache-hit != 'true'
+        run: |
+          MAC_ARCHS=arm64 JOBS=4 ./scripts/build-chiaki-macos.sh
+          SLICES=iphoneos JOBS=4 ./scripts/build-chiaki-ios.sh
+
+      - name: CChiaki derle (simülatör)
+        if: steps.script.outputs.found == 'true' && matrix.platform == 'ios' && steps.cache-ios.outputs.cache-hit != 'true'
+        run: SLICES=iphonesimulator JOBS=4 ./scripts/build-chiaki-ios.sh
+
+      - name: Görüntüler
+        if: steps.script.outputs.found == 'true'
+        run: |
+          # Faresi olmayan koşucuda kaydırma çubukları hep görünür ve yer kaplar; kullanıcının Mac'indeki gibi olsun.
+          defaults write -g AppleShowScrollBars -string WhenScrolling
+          ./scripts/make-cchiaki-xcframework.sh 2>&1 | grep -v "has no symbols"
+          "./$SCRIPT" "$OUT"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.script.outputs.found == 'true' }}
+        with:
+          name: ekran-goruntuleri-${{ matrix.platform }}
+          path: ${{ env.OUT }}/**/*.png
+          if-no-files-found: error
+          retention-days: 14

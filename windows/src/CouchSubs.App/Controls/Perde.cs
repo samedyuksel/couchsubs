@@ -806,7 +806,8 @@ public static class PerdeBrushes
         using (var g = geometry.Open())
         {
             g.BeginFigure(new Point(0, h), true, true);
-            const int steps = 48;
+            // Büyük çizimde (tam ekran) kenar köşeli görünmesin: en çok 8 noktada bir köşe (Mac DSSceneRidge).
+            var steps = Math.Max(48, (int)(w / 8));
             for (var index = 0; index <= steps; index++)
             {
                 var t = (double)index / steps;
@@ -1150,6 +1151,28 @@ public sealed class CoverArt : FrameworkElement
     }
 }
 
+/// <summary>Uzun adın kesilmeden sığacağı boyu seçen ölçü (Mac DSTextFit): boylar büyükten küçüğe denenir.</summary>
+internal static class TextFit
+{
+    /// <summary>Verilen boyda en çok bu kadar satırın yüksekliği (Segoe UI satırı yazı boyunun ~1,33 katı; pay bir satırı geçmez).</summary>
+    public static double Height(double size, int lines) => Math.Ceiling(size * 1.4 * lines);
+
+    /// <summary>Yazının sözcükleri bölünmeden sığdığı ilk boy ve satır sayısı; hiçbirine sığmazsa sonuncusu.</summary>
+    public static (double Size, int Lines) Choose(string text, FontFamily family, FontWeight weight, double room, double pixelsPerDip,
+                                                  params (double Size, int Lines)[] steps)
+    {
+        var face = new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal);
+        foreach (var step in steps)
+        {
+            var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, step.Size, Brushes.White, pixelsPerDip);
+            var widest = formatted.MinWidth;
+            formatted.MaxTextWidth = Math.Max(1, room);
+            if (widest <= room && formatted.Height <= Height(step.Size, step.Lines)) return step;
+        }
+        return steps[^1];
+    }
+}
+
 /// <summary>
 /// Oyun kapağı kartı (DSGameCover): 3:4 kapak, alttan scrim üstünde kalın beyaz başlık, sol üstte isteğe bağlı cam durum
 /// hapı. Seçiliyken amber halka ve arkasında kapağın renginden durağan ışıma (bulanık kopya). Tıklanabilir.
@@ -1179,8 +1202,8 @@ public sealed class GameCover : ButtonBase
         glow.Effect = new BlurEffect { Radius = 18, RenderingBias = RenderingBias.Performance };
         root.Children.Add(glow);
         var stage = new Grid();
-        // Ad önce taban boyda en çok iki satır; sığmazsa 2 pt küçük en çok üç satır, o da sığmazsa "…" (#1817: "Red Dead
-        // Redemption 2" ikinci satırda kesiliyordu). Mac/iPhone ve Android'de aynı kural.
+        // Ad önce taban boyda en çok iki satır; sığmazsa 2 pt küçük en çok üç satır, kıl payı sığmazsa biraz daha küçük
+        // ("Call of Duty: Modern Warfare (2019)"), o da sığmazsa "…". Mac/iPhone ve Android'de aynı kural (#1817).
         var (titleSize, titleLines) = TitleFit(title, width - 20);
         stage.Children.Add(new CoverArt
         {
@@ -1193,7 +1216,7 @@ public sealed class GameCover : ButtonBase
         stage.Children.Add(new TextBlock
         {
             Text = title, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = titleSize, TextWrapping = TextWrapping.Wrap,
-            MaxHeight = titleSize * (titleLines + 0.8), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Bottom,
+            MaxHeight = TextFit.Height(titleSize, titleLines), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(10, 0, 10, 9), Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 0, Opacity = 0.5, Color = Colors.Black },
         });
         if (!string.IsNullOrEmpty(status))
@@ -1213,18 +1236,15 @@ public sealed class GameCover : ButtonBase
     }
 
     /// <summary>
-    /// Kapaktaki adın boyu ve en çok satırı: taban boyda (12/14) iki satıra sığıyorsa o, sığmıyorsa 2 küçük boy ve üç satır.
+    /// Kapaktaki adın boyu ve en çok satırı: taban boyda (12/14) iki satıra sığıyorsa o, sığmıyorsa 2 küçük boy ve üç satır;
+    /// üç satıra kıl payı sığmayan ad en çok %15 daha küçülür (Mac minimumScaleFactor).
     /// </summary>
     public static (double Size, int Lines) TitleFit(string title, double room, double pixelsPerDip = 1)
     {
         var baseSize = room + 20 < 110 ? 12.0 : 14.0;
-        var face = new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-        var text = new FormattedText(title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, baseSize, Brushes.White, pixelsPerDip)
-        {
-            MaxTextWidth = Math.Max(1, room),
-        };
-        // FormattedText satır yüksekliği yazı boyunun ~1,33 katı; iki satır ~2,7 kat.
-        return text.Height <= baseSize * 2.8 ? (baseSize, 2) : (baseSize - 2, 3);
+        var small = baseSize - 2;
+        return TextFit.Choose(title, new FontFamily("Segoe UI Variable Text, Segoe UI"), FontWeights.Bold, room, pixelsPerDip,
+            (baseSize, 2), (small, 3), (small * 0.92, 3), (small * 0.85, 3));
     }
 
     public bool Selected

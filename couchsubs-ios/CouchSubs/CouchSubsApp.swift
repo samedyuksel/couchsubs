@@ -102,7 +102,11 @@ struct CouchSubsApp: App {
         model.onGameStarted = { [weak app] in Task { await app?.gameStarted() } }
         _model = StateObject(wrappedValue: model)
         _app = StateObject(wrappedValue: app)
-        _promo = StateObject(wrappedValue: PromoController(enabled: !testing))
+        _promo = StateObject(wrappedValue: PromoController(enabled: !testing && !Showcase.on))
+        #if DEBUG
+        model.applyShowcase()
+        if Showcase.on { AppVersionCheck.shared.showcase() }
+        #endif
     }
 
     /// Tanıtım popup'ı yalnız karşılama, kurulum ve ilk tur bittikten sonra hazırlanır (yeni kullanıcı ilk açılışta görmez).
@@ -110,15 +114,15 @@ struct CouchSubsApp: App {
         UserDefaults.standard.bool(forKey: "welcomeSeen") && model.step == .done && app.tourDone
     }
 
-    /// Hata ayıklama: COUCHSUBS_DEMO=1 ile kurulum bitmiş gibi açılır (ekran görüntüsü ve tasarım denetimi için;
-    /// PS5'e bağlanmaz). Anahtarlığa dokunmaz.
+    /// Hata ayıklama: COUCHSUBS_DEMO=1 ya da COUCHSUBS_SHOWCASE ile kurulum bitmiş gibi açılır (ekran görüntüsü ve tasarım
+    /// denetimi için; PS5'e bağlanmaz). Anahtarlığa dokunmaz.
     private static func demoStore() -> CouchSubsCore.AppStore? {
         #if DEBUG
-        guard ProcessInfo.processInfo.environment["COUCHSUBS_DEMO"] == "1" else { return nil }
+        guard ProcessInfo.processInfo.environment["COUCHSUBS_DEMO"] == "1" || Showcase.on else { return nil }
         let store = EphemeralStore()
         store.save(Data([1, 2, 3]), for: StoreKey.accountId)
-        store.save(RegisteredConsole(host: "192.168.1.103", name: "PS5-002", registKey: Data(), morning: Data()), for: StoreKey.console)
-        store.save(LGTV(name: "Salon TV", host: "192.168.1.50", brand: .lg), for: StoreKey.tv)
+        store.save(RegisteredConsole(host: Showcase.console.host, name: Showcase.console.name, registKey: Data(), morning: Data()), for: StoreKey.console)
+        store.save(Showcase.tv, for: StoreKey.tv)
         store.save("demo", for: StoreKey.tvKey)
         store.save(true, for: StoreKey.setupComplete)
         return store
@@ -136,6 +140,8 @@ struct CouchSubsApp: App {
                 .environmentObject(app)
                 .environmentObject(promo)
                 .appSurface()
+                // Mağaza görüntüsünde iPad'in pencere tutamacı görünmesin.
+                .persistentSystemOverlays(Showcase.on ? .hidden : .automatic)
                 // Meta'nın dönüş adresleri.
                 .onOpenURL { url in
                     guard AppConfig.facebookAppID != nil else { return }
@@ -347,9 +353,11 @@ struct RootView: View {
             // COUCHSUBS_LANDSCAPE=1: uygulama yatay açılır (iPad yatay ekran görüntüleri için).
             if ProcessInfo.processInfo.environment["COUCHSUBS_LANDSCAPE"] == "1" { Orientation.request(.landscape) }
             // COUCHSUBS_SETUP_STEP=hdmi: kurulumun TV girişi adımı (ekran görüntüsü için).
-            if ProcessInfo.processInfo.environment["COUCHSUBS_SETUP_STEP"] == "hdmi" {
+            // "console" ve "output": konsol eşleştirme ve altyazı hedefi adımları.
+            let steps: [String: PhoneModel.Step] = ["console": .console, "output": .output, "hdmi": .hdmi]
+            if let step = ProcessInfo.processInfo.environment["COUCHSUBS_SETUP_STEP"].flatMap({ steps[$0] }) {
                 welcomeSeen = true
-                model.step = .hdmi
+                model.step = step
             }
             guard let names = ProcessInfo.processInfo.environment["COUCHSUBS_ROUTE"] else { return }
             // Ana ekran yerleşsin; yığın ilk çizimde değişirse gezinme boş kalıyor.
@@ -398,7 +406,7 @@ struct RootView: View {
     /// isteği görüntünün üstünde pencere açmaz.
     private static var screenshotMode: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["COUCHSUBS_DEMO"] == "1"
+        ProcessInfo.processInfo.environment["COUCHSUBS_DEMO"] == "1" || Showcase.on
         #else
         false
         #endif
@@ -474,7 +482,7 @@ struct RootView: View {
                 }
             }
             // Reklam şeridi boştaki uygulama sayfalarında; çeviri sürerken (oyun görüntüsü ve açılan sayfalar) yok.
-            .environment(\.mobileAdBand, PromoPolicy.adBandVisible(appPage: true, translating: model.isRunning, demo: model.demoMode))
+            .environment(\.mobileAdBand, !Showcase.on && PromoPolicy.adBandVisible(appPage: true, translating: model.isRunning, demo: model.demoMode))
             .environment(\.perdeTabBar, tabBar(nil))
             .navigationDestination(for: Route.self) { route in
                 Group {
@@ -511,7 +519,7 @@ struct RootView: View {
                 case .tvUpdate: TVInstallScreen(update: model.tvAppUpdate, onDone: goHome)
                 }
                 }
-                .environment(\.mobileAdBand, PromoPolicy.adBandVisible(appPage: route.showsAdBand, translating: model.isRunning, demo: model.demoMode))
+                .environment(\.mobileAdBand, !Showcase.on && PromoPolicy.adBandVisible(appPage: route.showsAdBand, translating: model.isRunning, demo: model.demoMode))
                 .environment(\.perdeTabBar, tabBar(route))
             }
         }

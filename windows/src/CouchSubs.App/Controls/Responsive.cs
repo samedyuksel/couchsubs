@@ -83,11 +83,19 @@ public static class Responsive
 /// görünmez, çubuğun kenarından itibaren <c>l</c> (24) boyunca saydamdan tama solar. Alt çubuk yoksa altta solma yok.
 /// Maske görünümün kendi ölçüsüyle (mutlak) çizilir: göreli maske çizilen içeriğin sınırına gerilir, kısa sayfada
 /// başlığı ve son kartı siliyordu.
+/// <c>Bottom</c>: kart içindeki liste (Canlı Akış; Mac LiveFeedCard) yalnız alt kenarında <c>l</c> boyunca solar; listenin
+/// altında aynı kadar boşluk kalır ki sona kaydırılınca son satır tam okunsun.
 /// </summary>
 public static class ScrollFade
 {
+    public static readonly DependencyProperty BottomProperty = DependencyProperty.RegisterAttached("Bottom", typeof(bool), typeof(ScrollFade),
+        new PropertyMetadata(false, OnChanged));
+
+    public static bool GetBottom(DependencyObject element) => (bool)element.GetValue(BottomProperty);
+    public static void SetBottom(DependencyObject element, bool value) => element.SetValue(BottomProperty, value);
+
     public static readonly DependencyProperty InsetsProperty = DependencyProperty.RegisterAttached("Insets", typeof(Thickness), typeof(ScrollFade),
-        new PropertyMetadata(new Thickness(), OnInsets));
+        new PropertyMetadata(new Thickness(), OnChanged));
 
     private static readonly DependencyProperty HookedProperty = DependencyProperty.RegisterAttached("Hooked", typeof(bool), typeof(ScrollFade),
         new PropertyMetadata(false));
@@ -95,7 +103,7 @@ public static class ScrollFade
     public static Thickness GetInsets(DependencyObject element) => (Thickness)element.GetValue(InsetsProperty);
     public static void SetInsets(DependencyObject element, Thickness value) => element.SetValue(InsetsProperty, value);
 
-    private static void OnInsets(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    private static void OnChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
         if (element is not FrameworkElement view) return;
         if (!(bool)view.GetValue(HookedProperty))
@@ -119,9 +127,13 @@ public static class ScrollFade
         ];
     }
 
+    /// <summary>Yalnız alt kenarda solan listenin durakları.</summary>
+    public static (double Offset, bool Visible)[] BottomStops(double height, double fade) =>
+        height <= 0 ? [] : [(0, true), (Math.Clamp((height - fade) / height, 0, 1), true), (1, false)];
+
     private static void Apply(FrameworkElement view)
     {
-        var stops = Stops(view.ActualHeight, GetInsets(view), Sp.V("l"));
+        var stops = GetBottom(view) ? BottomStops(view.ActualHeight, Sp.V("l")) : Stops(view.ActualHeight, GetInsets(view), Sp.V("l"));
         if (stops.Length == 0) return;
         var brush = new System.Windows.Media.LinearGradientBrush
         {

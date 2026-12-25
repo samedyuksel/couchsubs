@@ -790,6 +790,8 @@ final class AppModel: ObservableObject {
     private var runningCheck: TVAppRunningCheck?
     /// Bağlı TV uygulamasının son bildirdiği sürüm (boş: sürüm bildirmeyen eski uygulama); bağlı uygulama yoksa nil.
     private var runningTVAppVersion: String?
+    /// Kayıtlı TV'nin uygulamasının bildirdiği sürüm (bağlantı kopunca nil); Ayarlar'daki "TV Uygulaması" satırı için.
+    @Published private var savedTVAppVersion: String?
     /// Sürümünü bildiren son kayıtsız TV'nin adresi (aynı satır her bağlantıda yeniden yazılmasın).
     private var lastOtherTVReport: String?
     /// Kayıtsız adreslerden bağlanan TV uygulamalarının izi (Android TV'nin yeni adresi; #1757).
@@ -929,7 +931,10 @@ final class AppModel: ObservableObject {
         // uygulaması bekleniyor / Yeniden kur" der. Eski uygulama yeniden bağlanırsa sürümünü yine bildirir.
         didSet {
             if tvClients == 0, tvAppOutdated != nil { tvAppOutdated = nil }
-            if tvClients == 0 { runningTVAppVersion = nil }
+            if tvClients == 0 {
+                runningTVAppVersion = nil
+                if savedTVAppVersion != nil { savedTVAppVersion = nil }
+            }
         }
     }
     /// TV uygulamasını kendiliğinden açmanın son denemesi neden olmadı (ana ekranda tek satır); açıldıysa nil.
@@ -1004,6 +1009,11 @@ final class AppModel: ObservableObject {
     private(set) var lastFrameAt: Date?
     /// Son karenin geldiği an (ms, `SubtitleStabilizer.uptimeMs`): yerinde çizimde çapanın o karedeki yeri bununla bulunur.
     private(set) var lastFrameMs = 0
+    /// Ekran görüntüsü düzeni (StoreScreenshotTests): konsol yokken kare gelmiş sayılır, ana ekrandaki kare hızı ilerler.
+    func countSampleFrame() {
+        frameCount += 1
+        lastFrameAt = Date()
+    }
     @Published var showAbout = false
     /// Uygulama menüsündeki "Sürüm Notları".
     @Published var showReleaseNotes = false
@@ -1133,7 +1143,8 @@ final class AppModel: ObservableObject {
     static let gameProbeInterval: Duration = .seconds(120)
     /// Paket sunucusundan yeni ve güncellenen paketler (adres yapılandırılmadıysa nil; bkz. `PackUpdater`).
     private var packUpdates: Task<Void, Never>?
-    private var packUpdater: PackUpdater?
+    /// Testte (`testing`) kurulmaz; görüntü düzeni düğmenin açık hâli için örnek birini koyar.
+    var packUpdater: PackUpdater?
 
     // Dublaj
     private var dubber: Dubber?
@@ -1865,9 +1876,6 @@ final class AppModel: ObservableObject {
     /// Ücretsiz Gemini anahtarı kayıtlı ve çeviri Gemini ile yapılıyor ("Daha iyi çeviri" adımı tamam).
     var usesFreeGemini: Bool { settings.translationEngine == .gemini && hasKey(.gemini) }
 
-    /// Ayarlardaki "Ücretsiz anahtar al": Gemini seçilir, anahtar alanı görünür (anahtar gelene dek ücretsiz çeviri sürer).
-    func chooseFreeGemini() { settings.translationEngine = .gemini }
-
     /// Giriş penceresinin yönlendirmesinden hesap kimliği. Her hata kendi iletisiyle (`DetailedError`) döner ve
     /// remoteplay.log'a yazılır; genel "Giriş tamamlanmadı" yalnız son çaredir.
     func completePSNLogin(redirect: URL) async throws {
@@ -2067,6 +2075,7 @@ final class AppModel: ObservableObject {
             followSamsungTV(from: host, version: version)
             return
         }
+        if savedTVAppVersion != version { savedTVAppVersion = version }
         if tv?.brand == .lg, lgRunningReported(version) { return }
         var play = false
         if tv?.brand == .androidTV {
@@ -2222,6 +2231,12 @@ final class AppModel: ObservableObject {
         store.remove(StoreKey.tvAppVersion)
         tvAppMissing = true
         if case .upToDate = tvApp { tvApp = .unknown }
+    }
+
+    /// Ayarlar › Cihazlar › TV kartındaki "TV Uygulaması" satırı (sürüm, durum, tek eylem).
+    var tvAppRow: TVAppRow {
+        TVAppRow.make(state: tvApp, outdated: tvAppOutdated, stale: tvAppStaleRunning, missing: tvAppMissing && !lgReinstallRequested,
+                      running: savedTVAppVersion, installed: installedAppVersion, canInstall: canInstallTVApp, connected: tvClients > 0)
     }
 
     private func needsInstall(_ bundled: BundledTVApp) -> Bool {

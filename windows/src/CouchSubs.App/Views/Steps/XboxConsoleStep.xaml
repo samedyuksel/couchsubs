@@ -12,8 +12,10 @@
             <StackPanel x:Name="Consoles" />
             <TextBlock x:Name="Error" Style="{StaticResource ErrorText}" Margin="{t:Sp '0,s,0,0'}" TextWrapping="Wrap" />
             <!-- Hata olunca Xbox satırlarının da yazıldığı günlük açılır (Mac ve PS5 adımındaki gibi). -->
-            <Button Content="{t:T 'Show log file'}" HorizontalAlignment="Left" Margin="{t:Sp '0,xs,0,0'}" Click="OnShowLog"
-                    Visibility="{Binding Text, ElementName=Error, Converter={StaticResource VisibleIf}}" />
+            <WrapPanel Margin="{t:Sp '0,xs,0,0'}" Visibility="{Binding Text, ElementName=Error, Converter={StaticResource VisibleIf}}">
+                <Button Content="{t:T 'Show log file'}" Style="{StaticResource CompactButton}" Margin="{t:Sp '0,0,xs,0'}" Click="OnShowLog" />
+                <Button Content="{t:T 'Send Log'}" Style="{StaticResource CompactButton}" Click="OnSendLog" />
+            </WrapPanel>
         </StackPanel>
     </c:StepLayout>
 </UserControl>

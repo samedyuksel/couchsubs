@@ -443,7 +443,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (tvAppOutdated == value) return;
             tvAppOutdated = value;
             if (value is null) tvAppStaleRunning = false;
-            Changed(nameof(TvAppOutdated), nameof(ShowTvAppUpdate), nameof(TvStatusText), nameof(TvTone), nameof(TvAppStaleRunning));
+            Changed(nameof(TvAppOutdated), nameof(TvAppRow), nameof(ShowTvAppUpdate), nameof(TvStatusText), nameof(TvTone), nameof(TvAppStaleRunning));
         }
     }
 
@@ -457,6 +457,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private TvAppRunningCheck? runningCheck;
     /// <summary>Bağlı TV uygulamasının son bildirdiği sürüm (boş: eski uygulama); bağlı uygulama yoksa null.</summary>
     private string? runningTvAppVersion;
+    /// <summary>Kayıtlı TV'nin uygulamasının son bildirdiği sürüm (bağlantı kopsa da durur; TV değişince silinir).</summary>
+    private (string Host, string Version)? savedTvReport;
+
+    /// <summary>Ayarlar › Cihazlar › TV kartındaki "TV Uygulaması" satırı.</summary>
+    public TvAppRow TvAppRow => TvAppRow.Of(
+        savedTvReport is { } report && report.Host == tv?.Host ? report.Version : InstalledAppVersion, tvAppOutdated, BundledVersionForTv,
+        missing: HasTv && (tvAppMissing || tvApp.Kind is TvAppKind.DevModeOff or TvAppKind.NeedsPassphrase or TvAppKind.PressInstallOnTv),
+        canInstall: HasTv && CanInstallTvApp && tvApp.Kind != TvAppKind.Working && CanStartTvAppUpdate, canReinstall: CanReinstallTvApp);
     /// <summary>Sürümünü bildiren son kayıtsız TV'nin adresi (aynı satır her bağlantıda yeniden yazılmasın).</summary>
     private string? lastOtherTvReport;
 
@@ -498,6 +506,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             _ = FollowSamsungTvAsync(host, version);
             return;
         }
+        // Sürüm bildirmeyen eski uygulamada satır "< 0.9.69" der (TvAppOutdated).
+        savedTvReport = tv is { } reporting && version.Length > 0 ? (reporting.Host, version) : null;
+        Changed(nameof(TvAppRow));
         if (tv?.Brand == TvBrand.Lg && LgRunningReported(version)) return;
         if (tv?.Brand == TvBrand.AndroidTv)
         {
@@ -1255,6 +1266,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool ShowsOnComputer => settings.Output.ShowsOnComputer();
     /// <summary>Altyazı TV'ye de gidecek ama TV eşleşmedi: ana ekranda "TV bağla" düğmesi çıkar.</summary>
     public bool NeedsTv => ShowsOnTv && !HasTv;
+    /// <summary>
+    /// Ana ekranda TV kartı yalnız yapılacak bir iş varken görünür: TV eşleşmedi, çeviri sürüyor ama TV uygulaması bağlı değil, TV
+    /// uygulaması eski, deneme yazısı gitmedi ya da güncelleme sürüyor. Çeviri başlamamışken TV uygulamasının bağlı olmaması
+    /// olağandır; sürüm, "Yeniden Kur" ve "TV'yi Değiştir" Ayarlar › Cihazlar'daki TV kartında.
+    /// </summary>
+    public bool TvNeedsAttention => ShowsOnTv && (NeedsTv || tvAppOutdated is not null || ShowTvOpenHint || ShowTestTvHint || tvAppUpdating
+        || isRunning && !demoMode && (CanReconnectTv || CanReinstallTvApp));
     /// <summary>Çeviri başlatılabilir mi: PS5 kurulu ve altyazının gideceği bir yer var (TV eşleşmiş ya da bilgisayar ekranı seçili).</summary>
     /// <summary>Görüntü kaynağı hazır ve altyazının gideceği bir yer var.</summary>
     public bool CanStart => (ReadsCaptureWindow ? settings.CaptureWindow is { ProcessName.Length: > 0, Title.Length: > 0 }
@@ -1508,6 +1526,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool NeedsHdmiStep => HasTv && ShowsOnTv && tv is { Brand: not TvBrand.AndroidTv };
 
     /// <summary>
+    /// Ayarlar › Cihazlar › TV kartındaki "TV girişi (HDMI)" seçilemiyorsa nedeni (metin anahtarı), seçilebiliyorsa null;
+    /// koşul kurulumdaki TV Girişi adımıyla aynı (<see cref="NeedsHdmiStep"/>).
+    /// </summary>
+    public string? HdmiInputNote => NeedsHdmiStep ? null
+        : !HasTv ? "Available after a TV is paired."
+        : tv?.Brand == TvBrand.AndroidTv ? "The TV app on Android TV finds the console's input by itself."
+        : "Applies when subtitles are shown on the TV.";
+
+    /// <summary>
     /// Kurulumun TV Girişi adımı: giriş TV'ye gönderilir (<c>style.hdmiInput</c>, TV uygulaması 0.9.77+ o girişi açar).
     /// <paramref name="confirmed"/> false iken yalnız denenir (kaydedilmez, "Sırayla Dene"); onaylanınca kaydedilir.
     /// </summary>
@@ -1529,9 +1556,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     /// <summary>Ücretsiz Gemini anahtarı kayıtlı ve çeviri Gemini ile yapılıyor ("Daha iyi çeviri" adımı tamam).</summary>
     public bool UsesFreeGemini => settings.Engine == TranslationEngine.Gemini && HasKey(TranslationEngine.Gemini);
-
-    /// <summary>Ayarlardaki "Ücretsiz anahtar al": Gemini seçilir, anahtar alanı görünür (anahtar gelene dek ücretsiz çeviri sürer).</summary>
-    public void ChooseFreeGemini() => Settings = settings.WithEngine(TranslationEngine.Gemini);
 
     /// <summary>Giriş penceresinin yönlendirmesinden hesap kimliği. Her başarısızlık kendi iletisiyle
     /// <see cref="AppException"/> olur ve günlüğe yazılır; genel "Giriş tamamlanmadı" yalnız son çaredir.</summary>
@@ -1826,7 +1850,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         private set
         {
             tvApp = value;
-            Changed(nameof(TvApp), nameof(ShowTvAppUpdateDone), nameof(CanStartTvAppUpdate));
+            // Yeni kurulan sürüm, TV'nin kurulumdan önce bildirdiğinin yerine geçer.
+            if (value is { Kind: TvAppKind.UpToDate, Version: { } ready } && savedTvReport is { } reported
+                && DevModeInstaller.IsNewer(ready, reported.Version)) savedTvReport = null;
+            Changed(nameof(TvApp), nameof(TvAppRow), nameof(ShowTvAppUpdateDone), nameof(CanStartTvAppUpdate));
             // Kurulum ya da sürüm denetimi TV'deki uygulamayı güncel buldu: "TV uygulamasını güncelle" kalkar.
             if (value is { Kind: TvAppKind.UpToDate, Version: { } current } && tvAppOutdated is { } outdated
                 && !DevModeInstaller.IsNewer(outdated.Bundled, current)) TvAppOutdated = null;
@@ -5856,7 +5883,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     // --- Uygulama güncellemesi ---
 
     /// <summary>GitHub'da daha yeni sürüm varsa numarası.</summary>
-    public string? UpdateVersion { get => updateVersion; private set => Set(ref updateVersion, value); }
+    public string? UpdateVersion { get => updateVersion; private set => Set(ref updateVersion, value, [nameof(AppVersionState)]); }
     public bool Updating { get => updating; private set => Set(ref updating, value); }
     public double UpdateProgress { get => updateProgress; private set => Set(ref updateProgress, value); }
     public string? UpdateError { get => updateError; private set => Set(ref updateError, value); }
@@ -5888,6 +5915,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             ? text["This copy can't update itself. Reinstall it with the setup file."]
             : null;
 
+    /// <summary>
+    /// "Uygulama Sürümü" satırının durumu (Ayarlar, sol menünün altı). Yalnız açılıştaki güncelleme denetiminin sonucudur:
+    /// denetlenemediyse (ağ yok) ya da geliştirici derlemesiyse <see cref="VersionState.Unknown"/>, durum yazılmaz.
+    /// </summary>
+    public VersionState AppVersionState => updateVersion is not null ? VersionState.UpdateAvailable
+        : updateChecked ? VersionState.UpToDate : VersionState.Unknown;
+    private bool updateChecked;
+
     /// <summary>Açılışta bir kez; ağ yoksa sessizce geçer.</summary>
     public async Task CheckForUpdateAsync()
     {
@@ -5900,10 +5935,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                               $"uygulama hâlâ {updater.Attempts!.CurrentVersion}. Velopack günlüğü: {updater.UpdateLogPath ?? "bilinmiyor"}");
         }
         string? version = null;
-        try { version = await updater.CheckAsync(); }
+        try
+        {
+            version = await updater.CheckAsync();
+            updateChecked = !updater.IsDevelopmentBuild;
+        }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException) { }
         // Ağ yoksa da uygulanamayan güncelleme söylenir.
         UpdateVersion = version ?? failed?.TargetVersion;
+        Changed(nameof(AppVersionState));
     }
 
     public async Task InstallUpdateAsync()

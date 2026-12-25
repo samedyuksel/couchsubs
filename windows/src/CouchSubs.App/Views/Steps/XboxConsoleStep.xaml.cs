@@ -47,4 +47,6 @@ public partial class XboxConsoleStep : UserControl
     }
 
     private void OnShowLog(object sender, RoutedEventArgs e) => LogFile.Show();
+
+    private void OnSendLog(object sender, RoutedEventArgs e) => ShellWindow.SendLog(sender as FrameworkElement);
 }

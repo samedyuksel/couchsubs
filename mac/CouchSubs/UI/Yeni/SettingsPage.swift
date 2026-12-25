@@ -26,7 +26,7 @@ extension SettingsGroup {
         switch self {
         case .translation: "Engine, Speed, Packs"
         case .subtitles: "Where, Look"
-        case .reading: "Area, On-Screen Text"
+        case .reading: "Area, Menu and Mission Text"
         case .devices: "Console, TV, OBS"
         case .app: "Theme, Privacy, Help"
         case .advanced: "Technical Settings"
@@ -69,7 +69,8 @@ enum SettingsSubpage: String, CaseIterable, Hashable {
     var group: SettingsGroup {
         switch self {
         case .packs, .dubbing: .translation
-        case .extraAreas, .gameProfiles, .shortcuts: .reading
+        case .extraAreas, .gameProfiles: .reading
+        case .shortcuts: .app
         }
     }
 
@@ -96,7 +97,7 @@ enum SettingsSubpage: String, CaseIterable, Hashable {
 
 /// Eski bölüm kimliğinden (Temel, Altyazı Görünümü, Gelişmiş, Altyazı Alanı, Oyun Paketleri, Türkçe Dublaj, Çıkış
 /// Ekranları, Klavye Kısayolları, Konsol ve Kaynak) yeni yer: bölüm `SettingsGroup.of(legacySection:)`, eski sayfa artık
-/// alt sayfaysa o da açılır.
+/// alt sayfaysa o da açılır. Alt sayfa taşındıysa (Klavye Kısayolları: Okuma → Uygulama) bölüm alt sayfanınkidir.
 enum SettingsDestination {
     static func of(legacySection id: String) -> (group: SettingsGroup, page: SettingsSubpage?)? {
         guard let group = SettingsGroup.of(legacySection: id) else { return nil }
@@ -106,7 +107,7 @@ enum SettingsDestination {
         case "shortcuts": .shortcuts
         default: nil
         }
-        return (group, page)
+        return (page?.group ?? group, page)
     }
 }
 
@@ -124,9 +125,12 @@ struct SettingsPage: View {
         // görünür (#1617; cam çubuklar neredeyse opak).
         HStack(alignment: .top, spacing: DS.space("l")) {
             ScrollView(.vertical) {
-                SettingsNav(section: $section, page: $page)
-                    .padding(.top, chrome.top + DS.space("l"))
-                    .padding(.bottom, chrome.bottom + DS.space("l"))
+                VStack(alignment: .leading, spacing: DS.space("m")) {
+                    SettingsNav(section: $section, page: $page)
+                    AppVersionCard()
+                }
+                .padding(.top, chrome.top + DS.space("l"))
+                .padding(.bottom, chrome.bottom + DS.space("l"))
             }
             .scrollIndicators(.never)
             .mask(SettingsScrollFade(chrome: chrome))
@@ -159,7 +163,7 @@ struct SettingsPage: View {
                             case .subtitles: SubtitleSettings()
                             case .reading: ReadingSettings(page: $page)
                             case .devices: DeviceSettings()
-                            case .app: AppSettingsPage(section: $section)
+                            case .app: AppSettingsPage(section: $section, page: $page)
                             case .advanced: AdvancedSettings()
                             }
                         }
@@ -241,11 +245,13 @@ private struct SettingsNav: View {
                         .opacity(selected || hovering ? 1 : 0.85)
                     VStack(alignment: .leading, spacing: DS.space("line")) {
                         Text(item.title).font(.dsBodyStrong).foregroundStyle(Color.dsText).lineLimit(1).minimumScaleFactor(0.8)
-                        Text(item.hint).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1)
+                        Text(item.hint).font(.dsCaption).foregroundStyle(Color.dsMuted)
+                            .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, DS.space("s"))
+                .padding(.vertical, DS.space("xs"))
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .background {
                     if selected {
@@ -266,6 +272,34 @@ private struct SettingsNav: View {
     }
 }
 
+
+/// Menünün altındaki sürüm satırı: "Uygulama Sürümü", sürüm ve durumu. Durum yalnız güncelleme denetiminin gerçek
+/// sonucundan gelir (`AppVersionStatus`); denetim yapılmadıysa, yapılamadıysa ve Mac App Store sürümünde yalnız sürüm yazar.
+private struct AppVersionCard: View {
+    @ObservedObject private var status = AppVersionStatus.shared
+    @Environment(\.checkForUpdates) private var checkForUpdates
+
+    var body: some View {
+        DSCard(padding: DS.space("m"), spacing: DS.space("s"), scrolls: false) {
+            VStack(alignment: .leading, spacing: DS.space("xxs")) {
+                Text("App Version").font(.dsCaption).foregroundStyle(Color.dsMuted)
+                Text(verbatim: AppIdentity.version).font(.dsBodyStrong).foregroundStyle(Color.dsText)
+                    .lineLimit(1).minimumScaleFactor(0.8).textSelection(.enabled)
+            }
+            .accessibilityElement(children: .combine)
+            switch status.state {
+            case .unknown: EmptyView()
+            case .upToDate: DSStatusChip("Up to Date", tone: .ok, icon: "checkmark")
+            case .updateAvailable:
+                DSStatusChip("Update Available", tone: .amber)
+                if let checkForUpdates {
+                    Button("Update", action: checkForUpdates).buttonStyle(DSButtonStyle(kind: .compact))
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
 
 /// Menü kartının arkasındaki sıcak renk lekeleri (amber, şeftali, gök mavisi; radyal, bulanıklık süzgeci yok). Durağan:
 /// hareket arkadaki pencere ortam ışığında.
@@ -428,7 +462,9 @@ private enum EngineFamily: Hashable {
 private struct TranslationSettings: View {
     @Binding var page: SettingsSubpage?
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openURL) private var openURL
+    /// "Ücretsiz" seçiliyken anahtarı eklenen motor (Gemini ya da DeepL): yalnız anahtar alanı açılır, etkin motor anahtar
+    /// kaydedilince değişir (`AppModel.saveKey`).
+    @State private var adding: TranslationEngine?
 
     var body: some View {
         SettingsScroll {
@@ -453,6 +489,7 @@ private struct TranslationSettings: View {
                 }
                 engineDetails
             }
+            .onChange(of: model.settings.translationEngine) { _ in adding = nil }
             DSCard(scrolls: false) {
                 let pace = Binding<TranslationPace?>(get: { model.settings.translationPace }, set: { model.settings.translationPace = $0 })
                 DSUnit(title: "Speed", hint: pace.wrappedValue?.explanation ?? "The wait times were changed by hand in Advanced. Pick one above to use a ready setting.") {
@@ -508,29 +545,40 @@ private struct TranslationSettings: View {
 
     @ViewBuilder private var engineDetails: some View {
         let engine = model.settings.translationEngine
+        // Ücretsiz seçiliyken eklenen anahtarın alanı; kaydedilince motor değişir ve alan aynı yerde kalır (deneme sonucu
+        // kaybolmaz).
+        let shown = engine == .free ? adding ?? .free : engine
         if engine != .free, model.settings.sourceLanguage != "en" {
             HintText(text: "Online engines only translate English games. Other game languages use the free translation.")
         }
-        switch engine {
-        case .free:
-            HStack(spacing: DS.space("s")) {
-                Text("For better translation, get a free Gemini key.").font(.dsSmall).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Get a Free Key") {
-                    model.chooseFreeGemini()
-                    openURL(AIProvider.gemini.keyPage)
+        if engine == .free, !model.hasKey(.gemini) || !model.hasDeepLKey {
+            VStack(alignment: .leading, spacing: DS.space("s")) {
+                if !model.hasKey(.gemini) {
+                    Text("For better translation, get a free Gemini key.").font(.dsSmall).fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.dsSecondary)
+                HStack(spacing: DS.space("xs")) {
+                    if !model.hasKey(.gemini) { addKeyButton("Add a Gemini Key", .gemini) }
+                    if !model.hasDeepLKey { addKeyButton("Add a DeepL Key", .deepL) }
+                }
             }
-        case .deepL: DeepLKeySection()
+        }
+        switch shown {
+        case .free: EmptyView()
+        case .deepL: DeepLKeySection(focused: adding == .deepL)
         case .gemini, .openAI, .claude, .deepSeek:
-            if let provider = engine.aiProvider { AIKeySection(provider: provider).id(provider) }
+            if let provider = shown.aiProvider { AIKeySection(provider: provider, focused: adding == shown).id(provider) }
         case .local: LocalAISection()
         }
-        if engine == .gemini {
+        if shown == .gemini {
             HintText(text: FreeGemini.privacy)
             if !model.settings.geminiPaidTier { HintText(text: FreeGemini.limit) }
         }
+    }
+
+    private func addKeyButton(_ title: LocalizedStringKey, _ engine: TranslationEngine) -> some View {
+        Button(title) { adding = engine }
+            .buttonStyle(.dsSecondary)
+            .disabled(adding == engine)
     }
 }
 
@@ -556,7 +604,7 @@ private struct SubtitleSettings: View {
             SettingsScroll {
                 // Görünümün hemen altında Türkçenin yeri ve karakter adı: renk, koyuluk ve yer birlikte okunur (#1617).
                 LookCard()
-                if model.settings.output.usesPlacement { PlacementCard() }
+                PlacementCard()
                 NameCard()
                 if model.settings.output.showsOnComputer {
                     DSCard(scrolls: false) {
@@ -630,40 +678,49 @@ private struct NameCard: View {
     }
 }
 
-/// Türkçenin yeri (TV ve OBS): Örtsün · Üstünde · Altında · Sabit (Sabit'te yükseklik).
+/// Türkçenin yeri (TV ve OBS): Örtsün · Üstünde · Altında · Sabit (Sabit'te yükseklik). Her çıkışta görünür; altyazı
+/// yalnız bilgisayar ekranındayken denetimler soluk ve basılamaz, altında ne zaman geçerli olduğu yazar.
 private struct PlacementCard: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let style = model.settings.style
+        let applies = model.settings.output.usesPlacement
         DSCard(scrolls: false) {
             DSCardHeader("Turkish Placement")
-            DSUnit(hint: "On the TV and in OBS: where the Turkish line sits next to the English subtitle.") {
-                DSTabs(selection: Binding(get: { style.placement }, set: { value in
-                    model.settings.style.placement = value
-                    model.sendTestSubtitle()
-                }), items: [(SubtitlePlacement.cover, LocalizedStringKey("Cover")), (.above, "Above"), (.below, "Below"), (.fixed, "Fixed")])
+            DSUnitStack { controls }
+                .disabled(!applies)
+                .opacity(applies ? 1 : 0.5)
+            if !applies { Text("Applies when subtitles are shown on the TV or in OBS.").dsMuted() }
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        let style = model.settings.style
+        DSUnit(hint: "On the TV and in OBS: where the Turkish line sits next to the English subtitle.") {
+            DSTabs(selection: Binding(get: { style.placement }, set: { value in
+                model.settings.style.placement = value
+                model.sendTestSubtitle()
+            }), items: [(SubtitlePlacement.cover, LocalizedStringKey("Cover")), (.above, "Above"), (.below, "Below"), (.fixed, "Fixed")])
+        }
+        // "Sıkı örtü" yalnız Örtsün'de (OverlayCover.tightCoverShown; iPhone, Windows, Android ile aynı).
+        if OverlayCover.tightCoverShown(placement: style.placement) {
+            DSSwitchRow(title: "Tight cover (no padding)",
+                        subtitle: "The box fits the English line exactly; the text sits close to the edge.",
+                        isOn: Binding(get: { model.settings.style.tightCover }, set: { value in
+                            model.settings.style.tightCover = value
+                            model.sendTestSubtitle()
+                        }))
+        }
+        if style.placement == .fixed {
+            DSSliderRow(title: "Height", valueText: percentText(Double(style.bottomPercent)),
+                        value: Binding(get: { Double(model.settings.style.bottomPercent) },
+                                       set: { model.settings.style.bottomPercent = Int($0.rounded()) }),
+                        range: 0...85, step: 1,
+                        hint: "The left end is the bottom of the screen. You can also move subtitles with the ▲ and ▼ buttons on the TV remote.") { editing in
+                if editing { model.sendTestSubtitle() }
             }
-            // "Sıkı örtü" yalnız Örtsün'de (OverlayCover.tightCoverShown; iPhone, Windows, Android ile aynı).
-            if OverlayCover.tightCoverShown(placement: style.placement) {
-                DSSwitchRow(title: "Tight cover (no padding)",
-                            subtitle: "The box fits the English line exactly; the text sits close to the edge.",
-                            isOn: Binding(get: { model.settings.style.tightCover }, set: { value in
-                                model.settings.style.tightCover = value
-                                model.sendTestSubtitle()
-                            }))
-            }
-            if style.placement == .fixed {
-                DSSliderRow(title: "Height", valueText: percentText(Double(style.bottomPercent)),
-                            value: Binding(get: { Double(model.settings.style.bottomPercent) },
-                                           set: { model.settings.style.bottomPercent = Int($0.rounded()) }),
-                            range: 0...85, step: 1,
-                            hint: "The left end is the bottom of the screen. You can also move subtitles with the ▲ and ▼ buttons on the TV remote.") { editing in
-                    if editing { model.sendTestSubtitle() }
-                }
-            } else {
-                Text(placementHint(style.placement)).dsMuted()
-            }
+        } else {
+            Text(placementHint(style.placement)).dsMuted()
         }
     }
 }
@@ -700,6 +757,8 @@ private struct ReadingSettings: View {
                 LiveRegionPreview(settings: $model.settings, preview: model.framePreview)
                     .frame(maxWidth: DS.size("settingsPreview"))
                 if model.settings.areaPreset == .custom { CustomAreaSliders(settings: $model.settings) }
+                DSSwitchRow(title: "Keep Centered", subtitle: "Resizing the reading area moves both edges, so it stays centered.",
+                            isOn: $model.settings.keepAreaCentered)
                 Text("Drag the frame to move it, or grab an edge or corner to resize it. The subtitle frame should cover where the game shows its subtitles.").dsMuted()
                 if model.settings.areaPreset == .full {
                     Text("While Full Screen is selected the whole screen is read, so extra areas aren't read; choosing another area reads them again.").dsMuted()
@@ -710,7 +769,6 @@ private struct ReadingSettings: View {
             DSCard(spacing: DS.space("xs"), scrolls: false) {
                 SubpageRow(.extraAreas, open: $page)
                 SubpageRow(.gameProfiles, open: $page)
-                SubpageRow(.shortcuts, open: $page)
             }
         }
     }
@@ -725,6 +783,7 @@ private struct ScreenTextCard: View {
         let choice = model.settings.screenTextChoice
         DSCard(scrolls: false) {
             DSCardHeader("On-Screen Text")
+            Text("Translates menu, map and mission text.").dsMuted()
             DSUnit(hint: hint(choice)) {
                 DSTabs(selection: $model.settings.screenTextChoice,
                        items: [(ScreenTextChoice.off, "Off"), (.missionAndHelp, "Objectives and Tips"), (.all, "All")])
@@ -843,17 +902,8 @@ private struct DeviceSettings: View {
                 }
             }
             TVSettingsCard()
-            if model.asksTVInput {
-                // Kurulumda seçilen TV girişi; değişince TV uygulaması o girişi açar (style.hdmiInput).
-                DSCard(scrolls: false) {
-                    DSCardHeader("TV input (HDMI)")
-                    DSTabs(selection: Binding(get: { model.settings.style.hdmiInput }, set: { value in
-                        model.settings.style.hdmiInput = value
-                        model.sendTestSubtitle()
-                    }), items: (1...4).map { (Int?.some($0), LocalizedStringKey("HDMI \($0)")) })
-                }
-            }
-            if model.settings.output.showsOnTV { TVAppCard() }
+            // Kurulum adımları, soru ya da hata varken; sürüm ve durum TV kartındaki "TV Uygulaması" satırında.
+            if model.tv != nil, model.tvApp.showsSteps { TVAppCard() }
             OBSCard()
             SecondScreenCard()
         }
@@ -864,6 +914,7 @@ private struct DeviceSettings: View {
 
 private struct AppSettingsPage: View {
     @Binding var section: SettingsGroup
+    @Binding var page: SettingsSubpage?
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
     @State private var confirmReset = false
@@ -900,6 +951,7 @@ private struct AppSettingsPage: View {
                 SubpageRow(title: "Help", hint: "Answers to common questions on the CouchSubs site.") { openURL(Self.helpPage) }
                 SubpageRow(title: "About CouchSubs") { model.showAbout = true }
                 SubpageRow(title: "Set Up Again", hint: "The console, account and TV pairing are removed; translation and appearance settings are kept.") { confirmReset = true }
+                SubpageRow(.shortcuts, open: $page)
                 SubpageRow(title: "Advanced", hint: "Wait times, reading and technical settings.") { section = .advanced }
             }
             DSCard(scrolls: false) {
@@ -941,8 +993,6 @@ private struct AdvancedSettings: View {
                     DSSwitchRow(title: "Check Unchanged Subtitle Areas More Often",
                                 subtitle: "When the subtitle area looks unchanged, read it again after 2 frames instead of 20. Uses more CPU.",
                                 isOn: $model.settings.fastSubtitleDetection)
-                    DSSwitchRow(title: "Keep Centered", subtitle: "Resizing the reading area moves both edges, so it stays centered.",
-                                isOn: $model.settings.keepAreaCentered)
                 }
                 DSCard(scrolls: false) {
                     DSCardHeader("On-Screen Text")
@@ -964,17 +1014,10 @@ private struct AdvancedSettings: View {
                         }
                     }
                 }
-                DSCard(scrolls: false) {
-                    DSCardHeader("Subtitles")
-                    if model.settings.output.usesPlacement {
-                        DSSelectRow(title: "Background area", selection: $model.settings.style.backgroundShape,
-                                    options: [(SubtitleBackgroundShape.fit, String(localized: "Fit the text")), (SubtitleBackgroundShape.band, String(localized: "Full-width band"))],
-                                    hint: "A full-width band also covers the sides of the English subtitle.")
-                    }
-                    DSSwitchRow(title: "Keep previous lines above in fast dialogue", subtitle: "When off, each new line replaces the previous one.",
-                                isOn: $model.settings.style.stackPrevious)
-                    // Görüntü modu yalnız Android TV'de anlamlı.
-                    if model.settings.output.showsOnTV, model.tv?.brand == .androidTV {
+                // Görüntü modu yalnız Android TV'de anlamlı.
+                if model.settings.output.showsOnTV, model.tv?.brand == .androidTV {
+                    DSCard(scrolls: false) {
+                        DSCardHeader("TV")
                         AndroidDisplayModePicker(mode: $model.settings.style.displayMode)
                         if model.settings.style.displayMode != .inApp {
                             OverlayZoomPicker(zoom: $model.settings.style.overlayZoom) { model.sendZoomTest() }
@@ -1018,7 +1061,9 @@ struct SubtitlePreviewBox: View {
                 VStack(spacing: DS.space("unitHint")) {
                     Spacer(minLength: 0)
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        sample(line, index: index, current: index == lines.count - 1, style: style, size: CGFloat(display) * 0.5)
+                        // Aynı konuşan her satırda aynı renkte.
+                        sample(line, index: lines.firstIndex { $0.who == line.who } ?? index, current: index == lines.count - 1, style: style,
+                               size: CGFloat(display) * 0.5)
                     }
                 }
                 .padding(DS.space("m"))
@@ -1073,7 +1118,8 @@ struct SubtitlePreviewBox: View {
     }
 }
 
-/// Görünüm: önizleme, yazı boyutu, zemin rengi ve koyuluğu, yazı rengi, kalın yazı; deneme altyazısı.
+/// Görünüm: önizleme, yazı boyutu, zeminin rengi, koyuluğu ve genişliği, köşe, yazı rengi, kalın yazı, hızlı konuşmada
+/// önceki satırlar; deneme altyazısı. Sıra dört platformda aynı.
 private struct LookCard: View {
     @EnvironmentObject private var model: AppModel
     @State private var size: Double = 30
@@ -1090,9 +1136,12 @@ private struct LookCard: View {
             sizeSection
             backgroundSection
             darknessSection
+            widthSection
             cornersSection
             textSection
             DSSwitchRow(title: "Bold Text", subtitle: "Thicker letters are easier to read from afar.", isOn: $model.settings.style.bold)
+            DSSwitchRow(title: "Keep previous lines above in fast dialogue", subtitle: "When off, each new line replaces the previous one.",
+                        isOn: $model.settings.style.stackPrevious)
             DSUnit(hint: "Shows a sample line wherever the subtitles go.") {
                 Button("Send Test Subtitle") { model.sendTestSubtitle() }.buttonStyle(.dsSecondary)
             }
@@ -1161,6 +1210,17 @@ private struct LookCard: View {
         return DSUnit(title: "Background Darkness", hint: note ?? "How much of the game shows through the box.") {
             DSTabs(selection: level, items: [(Int?.some(45), "Low"), (Int?.some(75), "Medium"), (Int?.some(100), "Full")])
                 .disabled(style.background == 0)
+        }
+    }
+
+    /// Zemin genişliği: kutu yazı kadar ya da ekran boyu bant. TV, OBS ve bilgisayardaki altyazı penceresi uygular.
+    private var widthSection: some View {
+        let shape = Binding<SubtitleBackgroundShape>(get: { model.settings.style.backgroundShape }, set: { value in
+            update { $0.backgroundShape = value }
+            model.sendTestSubtitle()
+        })
+        return DSUnit(title: "Background Width", hint: "A full-width band also covers the sides of the English subtitle.") {
+            DSTabs(selection: shape, items: [(SubtitleBackgroundShape.fit, "Fit the Text"), (.band, "Full-Width Band")])
         }
     }
 
@@ -1270,7 +1330,8 @@ extension AreaPreset {
 
 // MARK: TV
 
-/// TV kartı (Cihazlar): eşli TV, TV uygulamasının durumu, deneme altyazısı, TV'yi değiştir ve eşleşmeyi kaldır.
+/// TV kartı (Cihazlar): eşli TV, "TV Uygulaması" satırı (sürüm, durum, tek eylem), deneme altyazısı, TV girişi (HDMI),
+/// TV'yi değiştir ve eşleşmeyi kaldır.
 private struct TVSettingsCard: View {
     @EnvironmentObject private var model: AppModel
 
@@ -1308,6 +1369,7 @@ private struct TVSettingsCard: View {
                  status: model.hasTV ? "Linked" : nil, statusTone: model.tvClients > 0 ? .ok : .muted,
                  selected: model.tvClients > 0)
         Text(tvState).dsMuted()
+        if model.tv != nil { appRow }
         // Süren iş (kendiliğinden başlayan TV uygulaması güncellemesi dahil): hangi adımda olunduğu.
         if let phase = tvPhase {
             HStack(spacing: DS.space("xs")) {
@@ -1430,6 +1492,7 @@ private struct TVSettingsCard: View {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             if outcome == shown { outcome = nil }
         }
+        inputUnit
         // Eşli TV her zaman değiştirilebilir; eşleşme yalnız eşliyken kaldırılabilir.
         if model.tv != nil {
             HStack(spacing: DS.space("xs")) {
@@ -1448,6 +1511,67 @@ private struct TVSettingsCard: View {
         if model.settings.style.placement == .fixed {
             Text("In fixed position you can also move subtitles with the ▲ and ▼ buttons on the TV remote.").dsMuted()
         }
+    }
+
+    /// "TV Uygulaması" satırı: sürüm ve durum solda, duruma göre tek eylem sağda. Adımlar, sorular ve hatalar alttaki TV
+    /// uygulaması kartında (`TVAppCard`) sürer.
+    @ViewBuilder private var appRow: some View {
+        let row = model.tvAppRow
+        VStack(alignment: .leading, spacing: DS.unitHintGap) {
+            HStack(spacing: DS.space("s")) {
+                VStack(alignment: .leading, spacing: DS.space("xxs")) {
+                    Text("TV App").font(.dsBodyStrong).foregroundStyle(Color.dsText)
+                    HStack(spacing: DS.space("xs")) {
+                        if let version = row.version {
+                            Text(verbatim: version).font(.dsSmall.monospacedDigit()).foregroundStyle(Color.dsMuted)
+                        } else if row.status == nil {
+                            Text("Unknown").dsMutedSmall()
+                        }
+                        switch row.status {
+                        case .upToDate: DSStatusChip("Up to Date", tone: .ok, icon: "checkmark")
+                        case .updateAvailable: DSStatusChip("Update Available", tone: .amber)
+                        case .notInstalled: DSStatusChip("Not installed", tone: .muted)
+                        case nil: EmptyView()
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                if let action = row.action {
+                    Button(action == .install ? "Install" : action == .update ? "Update" : "Reinstall") {
+                        Task { await model.reinstallTVApp() }
+                    }
+                    .buttonStyle(.dsSecondary)
+                    .disabled(checking || model.tvApp == .working)
+                }
+            }
+            if row.fromPlay {
+                Text(LocalizedStringKey(String(format: String(localized: "CouchSubs on the TV is %@ and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update."),
+                                               row.version ?? ""))).dsMuted()
+            }
+            if case .upToDate = model.tvApp { TVAppReadyHints() }
+        }
+    }
+
+    /// TV girişi (HDMI): konsolun takılı olduğu giriş; değişince TV uygulaması o girişi açar (style.hdmiInput). Hep görünür;
+    /// sorulmadığı durumda (`AppModel.asksTVInput`) soluk ve nedeni altında.
+    private var inputUnit: some View {
+        let applies = model.asksTVInput
+        return DSUnit(title: "TV input (HDMI)", hint: inputHint) {
+            DSTabs(selection: Binding(get: { model.settings.style.hdmiInput }, set: { value in
+                model.settings.style.hdmiInput = value
+                model.sendTestSubtitle()
+            }), items: (1...4).map { (Int?.some($0), LocalizedStringKey("HDMI \($0)")) })
+            .disabled(!applies)
+            .opacity(applies ? 1 : 0.5)
+        }
+    }
+
+    private var inputHint: LocalizedStringKey {
+        if model.asksTVInput { return "The TV input the console is plugged into; the TV app opens it." }
+        if !model.hasTV { return "Available after a TV is paired." }
+        if model.tv?.brand == .androidTV { return "The TV app on Android TV finds the console's input by itself." }
+        return "Applies when subtitles are shown on the TV."
     }
 
     /// Kart eylemi: düğme iş bitene kadar yükleniyor durumunda kalır, öteki düğmelere basılamaz.
@@ -1508,9 +1632,6 @@ private struct TVSettingsCard: View {
 
     private var tvState: LocalizedStringKey {
         guard model.hasTV else { return "Not Set Up" }
-        if model.tvClients > 0, case .upToDate(let version) = model.tvApp {
-            return LocalizedStringKey(String(format: String(localized: "TV app %@ · Connected."), version))
-        }
         return model.tvClients > 0 ? "Connected" : LocalizedStringKey(model.tvStatusText)
     }
 }

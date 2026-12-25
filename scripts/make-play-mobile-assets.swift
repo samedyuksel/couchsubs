@@ -2,10 +2,12 @@
 // Android telefon uygulamasının (com.couchsubs.mobile) Google Play görsellerini üretir:
 //   store/play-mobile/icon.png                         512×512, Play simgesi (design/logo.svg)
 //   store/play-mobile/<dil>/featureGraphic.png         1024×500, öne çıkan görsel (dile göre alt satır)
-//   store/play-mobile/phoneScreenshots/N-ad.png        1080×1920 (9:16), docs/screenshots/telefon/*.png'den
-// Kaynak telefon görüntüleri 780×1688'dir (≈9:19,5); Play uzun kenarın kısa kenarın iki katını geçmesine izin
-// vermediği için görüntü 1920 yüksekliğe büyütülüp uygulamanın zemin rengiyle 1080 genişliğe ortalanır (kırpma yok).
-// Konsol adı ya da logosu kullanılmaz. Kullanım: swift scripts/make-play-mobile-assets.swift   (depo kökünden)
+//   store/play-mobile/<dil>/phoneScreenshots/N-ad.png     telefon, 1080×1920 (altyazı ekranı 1920×1080)
+//   store/play-mobile/<dil>/sevenInchScreenshots/N-ad.png 7 inç tablet, 1224×2176
+//   store/play-mobile/<dil>/tenInchScreenshots/N-ad.png   10 inç tablet, 2560×1440
+// Ekran görüntülerinin kaynağı uygulamanın kendisi: Android'deki VitrinScreenshots testinin çıktısı
+// (couchsubs-android/app/build/outputs/vitrin; nasıl üretilir: docs/play-store-mobile.md §3).
+// Konsol logosu kullanılmaz. Kullanım (depo kökünden): swift scripts/make-play-mobile-assets.swift [vitrin klasörü] [çıktı klasörü]
 
 import AppKit
 
@@ -17,7 +19,9 @@ let textSecondary = NSColor(srgbRed: 0xA9 / 255, green: 0xA5 / 255, blue: 0x9C /
 let accent = NSColor(srgbRed: 0xF5 / 255, green: 0xB8 / 255, blue: 0x3D / 255, alpha: 1)
 
 guard let logo = NSImage(contentsOfFile: "design/logo.svg") else { fatalError("design/logo.svg okunamadı") }
-let out = "store/play-mobile"
+let arguments = CommandLine.arguments.dropFirst()
+let showcase = arguments.first ?? "couchsubs-android/app/build/outputs/vitrin"
+let out = arguments.dropFirst().first ?? "store/play-mobile"
 
 func render(width: Int, height: Int, to path: String, alpha: Bool = false, draw: (NSRect) -> Void) {
     // Öne çıkan görsel ve ekran görüntüleri saydamlıksız (24 bit) olmalı; simge saydamlıklı olabilir.
@@ -75,24 +79,26 @@ for (language, tagline) in taglines {
     }
 }
 
-// Sıra mağazadaki sıradır. 09-altyazi (yatay ekran, dikey tuvalde kesik) bilerek alınmadı.
-let screenshots = [
-    ("1-karsilama", "01-karsilama-1"),
-    ("2-ana", "07-ana"),
-    ("3-calisiyor", "08-calisiyor"),
-    ("4-paketler", "10-paketler"),
-    ("5-psn", "03-psn"),
-    ("6-hedef", "05-hedef"),
-]
-for (name, source) in screenshots {
-    guard let image = NSImage(contentsOfFile: "docs/screenshots/telefon/\(source).png"),
-          let rep = image.representations.first else { fatalError("\(source).png okunamadı") }
-    let width = CGFloat(rep.pixelsWide), height = CGFloat(rep.pixelsHigh)
-    render(width: 1080, height: 1920, to: "\(out)/phoneScreenshots/\(name).png") { rect in
-        background.setFill()
-        rect.fill()
-        let scaledWidth = (width * rect.height / height).rounded()
-        image.draw(in: NSRect(x: ((rect.width - scaledWidth) / 2).rounded(), y: 0, width: scaledWidth, height: rect.height))
+// Ekran görüntüleri uygulamanın kendi ekranlarıdır (tasarım panosu değil): önce VitrinScreenshots testi çalıştırılır, burada
+// yalnız mağaza sırasıyla adlandırılıp saydamlıksız yazılır; büyütme, kenarlık ve kırpma yok.
+let phone = ["02-ceviri-suruyor", "03-altyazi-ekrani", "01-ana", "06-ayarlar-altyazi", "04-paketler", "08-altyazi-hedefi",
+             "07-konsol-eslestirme", "05-ayarlar"]
+let tablet = ["02-ceviri-suruyor", "03-altyazi-ekrani", "01-ana", "06-ayarlar-altyazi"]
+let screenshots = [("telefon", "phoneScreenshots", phone), ("tablet7", "sevenInchScreenshots", tablet), ("tablet10", "tenInchScreenshots", tablet)]
+for (code, locale) in [("tr", "tr-TR"), ("en", "en-US")] {
+    for (source, target, names) in screenshots {
+        for (index, name) in names.enumerated() {
+            let path = "\(showcase)/\(source)/\(name)-\(code).png"
+            guard let image = NSImage(contentsOfFile: path), let rep = image.representations.first else {
+                fatalError("\(path) okunamadı; önce VitrinScreenshots çalıştırılmalı (docs/play-store-mobile.md §3)")
+            }
+            let long = max(rep.pixelsWide, rep.pixelsHigh), short = min(rep.pixelsWide, rep.pixelsHigh)
+            // Play: kenarlar 320–3840, uzun kenar kısanın en çok iki katı.
+            guard short >= 320, long <= 3840, long <= short * 2 else { fatalError("\(path): \(rep.pixelsWide)×\(rep.pixelsHigh) Play'in boy kuralına uymuyor") }
+            render(width: rep.pixelsWide, height: rep.pixelsHigh, to: "\(out)/\(locale)/\(target)/\(index + 1)-\(name.dropFirst(3)).png") { rect in
+                image.draw(in: rect)
+            }
+        }
     }
 }
 print("Telefon Play görselleri üretildi: \(out)")

@@ -193,6 +193,13 @@ public final class GamePackLibrary: @unchecked Sendable {
         public let entries: Int
         /// Kullanıcının klasöründen geldiyse false.
         public let builtIn: Bool
+
+        public init(id: String, title: String, entries: Int, builtIn: Bool) {
+            self.id = id
+            self.title = title
+            self.entries = entries
+            self.builtIn = builtIn
+        }
     }
 
     /// Uygulamayla gelen paketler (core/Sources/CouchSubsCore/Resources/packs).

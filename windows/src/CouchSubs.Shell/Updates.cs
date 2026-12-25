@@ -14,9 +14,11 @@ public interface IUpdater
     Uri DownloadPage { get; }
     /// <summary>Güncelleme denemelerinin kaydı; yoksa (testler, geliştirici derlemesi) null.</summary>
     UpdateAttemptJournal? Attempts => null;
+    /// <summary>Sürümü CI'ın vermediği geliştirici derlemesi: yayındaki sürümle karşılaştırılamaz, "Güncel" yazılmaz.</summary>
+    bool IsDevelopmentBuild => false;
     /// <summary>Velopack'in güncellemeyi uygularken yazdığı günlüğün yolu (velopack.log); bilinmiyorsa null.</summary>
     string? UpdateLogPath => null;
-    /// <summary>Daha yeni sürüm varsa numarası, yoksa null.</summary>
+    /// <summary>Daha yeni sürüm varsa numarası, bu sürüm güncelse null; denetlenemezse (ağ yok) hata fırlatır.</summary>
     Task<string?> CheckAsync();
     Task<IReadOnlyList<ReleaseNoteRun>> ReleaseNotesAsync(string version);
     /// <summary>
@@ -93,6 +95,12 @@ public static class AppVersion
     /// <summary>Derlemenin sürümü (CI etiketten verir: -p:Version=0.1.0-beta.10); "+commit" eki atılır.</summary>
     public static string Current(Assembly assembly) =>
         (assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
+
+    /// <summary>Ekrandaki kısa sürüm: ön sürümde yalnız eki ("0.1.0-beta.135" → "beta.135"), değilse sürümün kendisi.</summary>
+    public static string Short(string version) => version.IndexOf('-') is > 0 and var dash && dash < version.Length - 1 ? version[(dash + 1)..] : version;
+
+    /// <summary>Directory.Build.props'taki sürüm: derlemeye sürüm verilmediyse (geliştirici derlemesi) bu kalır.</summary>
+    public const string Development = "0.1.0";
 
     public static bool IsNewer(string candidate, string current) => Compare(candidate, current) > 0;
 

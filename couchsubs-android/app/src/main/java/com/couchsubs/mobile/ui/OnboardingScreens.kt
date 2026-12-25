@@ -158,7 +158,9 @@ fun InfoDialog(title: String, body: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDone: () -> Unit) {
+fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null,
+               /** Ağdaki konsollar; ekran görüntüsü testinde örnek liste. */
+               search: () -> List<ConsoleInfo> = { ConsoleDiscovery.discover(null, 3000) }, onDone: () -> Unit) {
     val settings = Services.settings
     var consoles by remember { mutableStateOf<List<ConsoleInfo>?>(null) }
     var host by remember { mutableStateOf(settings.console?.host ?: "") }
@@ -179,7 +181,7 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
     var searchVersion by remember { mutableStateOf(0) }
     LaunchedEffect(searchVersion) {
         consoles = null
-        consoles = withContext(Dispatchers.IO) { ConsoleDiscovery.discover(null, 3000) }
+        consoles = withContext(Dispatchers.IO) { search() }
         // Eşleştirme olmazsa günlükte konsolun (PS5/PS4) bulunup bulunmadığı da görünsün (Windows/Mac ile aynı satır).
         runCatching { android.util.Log.i("CouchSubsSession", ConsoleSearchLog.line(consoles.orEmpty())) }
         if (host.isEmpty()) consoles?.firstOrNull()?.let { host = it.host }
@@ -270,7 +272,7 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
             }
             Text(stringResource(R.string.pair_code_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         }
-        problem?.let { NoteTile(it) }
+        problem?.let { NoteTile(it) { LogSendButton() } }
         // PS5 bağlıyken "Uzaktan Oynama bağlandı" yazısı kalıcıdır; bildirim ayarı değil, bu ayar gizler (GitHub #177).
         Text(stringResource(R.string.pair_hide_status), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         if (working) Text(ConsoleKind.label(shownKind, stringResource(R.string.pair_working)), style = Tokens.Type.body, color = Tokens.Color.secondary)
@@ -322,7 +324,9 @@ fun registrationErrors(): (RegistrationFailure) -> String {
 }
 
 @Composable
-fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand?) -> Unit)? = null, onDone: () -> Unit) {
+fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand?) -> Unit)? = null,
+                 /** Ağdaki TV'ler; ekran görüntüsü testinde örnek liste. */
+                 search: () -> List<FoundTv> = { TvDiscovery.search() }, onDone: () -> Unit) {
     val context = LocalContext.current
     val settings = Services.settings
     var target by remember { mutableStateOf(settings.target) }
@@ -334,7 +338,7 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand?) -> Unit)
     var searchVersion by remember { mutableStateOf(0) }
     LaunchedEffect(searchVersion) {
         tvs = null
-        tvs = withContext(Dispatchers.IO) { runCatching { TvDiscovery.search() }.getOrDefault(emptyList()) }
+        tvs = withContext(Dispatchers.IO) { runCatching { search() }.getOrDefault(emptyList()) }
     }
     fun choose(tv: FoundTv) {
         // Android TV'nin adresi bilinmiyorsa (elle seçildi) TV uygulaması telefonu kendisi bulur; kayıt yalnız adla olur.

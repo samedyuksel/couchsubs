@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.tween
@@ -33,6 +35,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -162,9 +166,12 @@ fun MainScreen(
     val topBar: @Composable () -> Unit = {
         TopBar {
             if (status.running) {
-                val elapsed = rememberElapsed(status.startedAt)
-                StatusChip(stringResource(R.string.running_pill, DateUtils.formatElapsedTime(elapsed)),
-                    if (status.streaming) ChipTone.LIVE else ChipTone.AMBER)
+                val elapsed = DateUtils.formatElapsedTime(rememberElapsed(status.startedAt))
+                val pill = stringResource(R.string.running_pill, elapsed)
+                // Büyük yazıda logonun yanına yalnız süre sığar; ekran okuyucu tümünü söyler.
+                StatusChip(if (LocalDensity.current.fontScale >= 1.5f) elapsed else pill,
+                    if (status.streaming) ChipTone.LIVE else ChipTone.AMBER,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = pill })
             }
         }
     }
@@ -215,7 +222,7 @@ fun MainScreen(
                         Heading(stringResource(ConsoleText.unpaired(xbox)), stringResource(R.string.main_unpaired_body))
                         NoteTile(stringResource(ConsoleText.unpairedNote(xbox)), Tokens.Color.secondary)
                     }
-                    AnimatedNote(status.error)
+                    AnimatedNote(status.error) { LogSendButton() }
                     TvAppUpdateCard(onTvUpdate)
                     // Perde: TV önizlemesi kahraman alan; altyazının nerede görüneceğini gösterir, dokununca hedef seçilir.
                     val targetLabel = targetName(settings)
@@ -278,6 +285,7 @@ fun MainScreen(
                         { InfoRow(stringResource(R.string.main_last_session),
                             if (settings.lastSessionMs > 0) durationText(context, settings.lastSessionMs) else "—", onClick = onHistory) },
                     ))
+                    LogSendButton(fullWidth = true)
                     DeveloperSignature()
                 }
             }
@@ -321,7 +329,7 @@ fun metricsText(context: Context, pair: com.couchsubs.mobile.core.ShownPair): St
     return parts.joinToString(" · ")
 }
 
-fun engineName(context: Context): String = when (Services.settings.engine) {
+fun engineName(context: Context, engine: com.couchsubs.mobile.settings.EngineChoice = Services.settings.engine): String = when (engine) {
     com.couchsubs.mobile.settings.EngineChoice.FREE -> context.getString(R.string.engine_free_short)
     com.couchsubs.mobile.settings.EngineChoice.DEEPL -> "DeepL"
     com.couchsubs.mobile.settings.EngineChoice.GEMINI -> "Gemini"
@@ -353,6 +361,17 @@ private fun DemoHeader(onExit: () -> Unit) {
     }
 }
 
+/** Bağlantı gecikince: "Yeniden bağlan" ve yanında "Günlüğü Gönder"; dar ekranda ve büyük yazıda alt alta (iPhone ile aynı). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReconnectRow(onSendLog: () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap),
+    verticalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
+    PerdeButton(stringResource(R.string.reconnect), ButtonKind.SECONDARY, fullWidth = false) {
+        com.couchsubs.mobile.service.TranslationService.reconnect()
+    }
+    PerdeButton(stringResource(R.string.log_send), ButtonKind.SECONDARY, fullWidth = false, onClick = onSendLog)
+}
+
 /** Çeviri sürerken (tuval Telefon-Calisiyor): süre, paket, canlı satır ve önceki satırlar, sayılar. */
 @Composable
 private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, onStop: () -> Unit, onPhoneView: () -> Unit,
@@ -365,23 +384,25 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
             now = System.currentTimeMillis()
         }
     }
+    // Bağlantı kartındaki "Günlüğü Gönder"in penceresi; bağlantı gelip düğmeler kalksa da açık kalır.
+    var sendingLog by remember { mutableStateOf(false) }
+    if (sendingLog) LogSendDialog { sendingLog = false }
     ScreenScaffold(top = topBar, bottom = {
-        // İkincil düğmeler yan yana (iPhone ile aynı): altyazı ekranı telefonda gösterirken ya da deneme modunda, "TV'de
-        // dene" TV'ye çevirirken, "Ekranı çevir" yalnız görüntü gelirken.
+        // Yardımcı düğmeler tek satırda (iPhone ile aynı): altyazı ekranı telefonda gösterirken ya da deneme modunda, "TV'de
+        // Dene" TV'ye çevirirken, "Ekranı Çevir" yalnız görüntü gelirken, "Ekranı Karart" (#1584) altyazı telefonda değilken.
         val target = Services.settings.target
-        if (target.showsOnPhone || status.demo || target.showsOnTv || status.streaming)
-            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
-                if (target.showsOnPhone || status.demo)
-                    SecondaryButton(stringResource(R.string.main_phone_view), Modifier.weight(1f), onClick = onPhoneView)
-                if (target.showsOnTv) SecondaryButton(stringResource(R.string.settings_test_subtitle), Modifier.weight(1f)) {
-                    com.couchsubs.mobile.service.TranslationService.sendTestSubtitle(context.getString(R.string.test_subtitle_text))
-                }
-                if (status.streaming) ScreenTranslateButton(status, Modifier.weight(1f))
-            }
-        // "Ekranı Karart" (#1584): çeviri sürer, ekran siyaha döner; dokununca açılır (iPhone ile aynı yer).
         val activity = context.findActivity()
-        if (activity != null && ScreenDim.allowed(status))
-            SecondaryButton(stringResource(R.string.dim_screen), Modifier.fillMaxWidth()) { ScreenDim.dim(activity, status) }
+        HelperBar(listOfNotNull(
+            if (target.showsOnPhone || status.demo) HelperAction(CouchIcons.Smartphone, stringResource(R.string.main_phone_view),
+                stringResource(R.string.main_phone_view_short), onClick = onPhoneView) else null,
+            if (target.showsOnTv) HelperAction(CouchIcons.Tv, stringResource(R.string.settings_test_subtitle),
+                stringResource(R.string.settings_test_subtitle_short)) {
+                com.couchsubs.mobile.service.TranslationService.sendTestSubtitle(context.getString(R.string.test_subtitle_text))
+            } else null,
+            if (status.streaming) screenTranslateAction(status) else null,
+            if (activity != null && ScreenDim.allowed(status)) HelperAction(CouchIcons.Moon, stringResource(R.string.dim_screen),
+                stringResource(R.string.dim_screen_short)) { ScreenDim.dim(activity, status) } else null,
+        ))
         // Perde: kırmızı yumuşak hap + nabız noktası; deneme modundan çıkış kare simgeli.
         if (status.demo) StopButton(stringResource(R.string.demo_mode_exit), onClick = onStop)
         else LiveButton(stringResource(R.string.stop), onClick = onStop)
@@ -394,12 +415,11 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
         if (!status.streaming && status.phase.isNotEmpty()) Text(status.phase, style = Tokens.Type.caption, color = Tokens.Color.secondary)
         // Oturum yeniden denemeyi bıraktıysa hemen, süren denemelerde 45 sn sonra: uygulamayı kapatıp açmadan bağlantı
         // baştan kurulur (ReconnectOffer; Mac/iPhone ile aynı).
-        if (status.running && !status.demo && !status.streaming &&
-            com.couchsubs.mobile.remoteplay.ReconnectOffer.shows(status.notLiveSince, status.gaveUp, now))
-            SecondaryButton(stringResource(R.string.reconnect)) { com.couchsubs.mobile.service.TranslationService.reconnect() }
-        AnimatedNote(status.error)
-        // TV'ye çevirirken telefon kilitlenebilir: pil kısıtlaması açıksa çeviri ekran kapanınca durabilir.
-        if (!status.demo && Services.settings.target.showsOnTv) BackgroundLimitNote()
+        val stuck = status.running && !status.demo && !status.streaming &&
+            com.couchsubs.mobile.remoteplay.ReconnectOffer.shows(status.notLiveSince, status.gaveUp, now)
+        // Yanında günlüğü gönderme (iPhone ile aynı sıra); düğmeler görünürken hata notunda ikinci kez çıkmaz.
+        if (stuck) ReconnectRow { sendingLog = true }
+        AnimatedNote(status.error, actions = if (stuck) null else ({ LogSendButton() }))
         // TV uygulaması sürümünü çeviri başında, altyazı akışına bağlanınca bildirir: eskiyse güncelleme önerisi çeviri
         // ekranında da görünür. Önceden yalnız ana ekrandaydı, çeviri sürerken hiç görülmüyordu; TV'de 0.9.71 kalmıştı
         // (GitHub #1199). Windows, Mac ve iPhone ile aynı.
@@ -425,11 +445,13 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
                 }
             }
         }
+        // TV'ye çevirirken telefon kilitlenebilir: pil kısıtlaması açıksa çeviri ekran kapanınca durabilir (TV uyarılarının altında).
+        if (!status.demo && Services.settings.target.showsOnTv) BackgroundLimitNote()
         val current = status.recent.firstOrNull()
         // İlk altyazı gelene kadar ve bağlantı koptuğunda: kolu açınca PS5'te ana hesap seçilmeli (GitHub #231, MainAccountTip).
         if (com.couchsubs.mobile.remoteplay.MainAccountTip.visible(ps5 = !Services.settings.xbox, demo = status.demo,
                 hasSubtitle = current != null, streaming = status.streaming))
-            NoteTile(stringResource(R.string.psn_main_account_steps), Tokens.Color.secondary)
+            MainAccountSteps()
         // Otomatik ekran yazısı beta.63'te açık geliyordu; bir kez kapatıldı, kullanıcıya söylenir.
         if (com.couchsubs.mobile.settings.AppSettings.autoScreenTextNotice)
             NoteTile(stringResource(R.string.auto_screen_text_notice), Tokens.Color.secondary)
@@ -512,6 +534,20 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
                     style = Tokens.Type.titleNumeric, color = Tokens.Color.text)
             } },
         )
+        LogSendButton(fullWidth = true)
+    }
+}
+
+/** Ana hesap uyarısı: başlık ve üç kısa numaralı madde (Mac, Windows ve iPhone ile aynı metinler; PS4'te konsolun adıyla). */
+@Composable
+internal fun MainAccountSteps() {
+    val kind = Services.settings.console?.kind
+    Tile(Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.main_account_title), style = Tokens.Type.headline, color = Tokens.Color.text)
+        listOf(R.string.main_account_1, R.string.main_account_2, R.string.main_account_3).forEachIndexed { index, step ->
+            val text = stringResource(step)
+            NumberedStep(index + 1, kind?.named(text) ?: text)
+        }
     }
 }
 
@@ -591,7 +627,9 @@ private fun TourOverlay(step: TourStep, target: Rect?, xbox: Boolean, onSkip: ()
 
 /** Oyun paketleri (ücretsiz): anahtarla toptan, karoya dokunarak paket başına açılıp kapatılır. */
 @Composable
-fun PacksScreen(onBack: () -> Unit, packInUse: String?, onSettings: () -> Unit = {}) {
+fun PacksScreen(onBack: () -> Unit, packInUse: String?, onSettings: () -> Unit = {},
+                /** Bu telefondaki paketler; ekran görüntüsü testinde örnek liste. */
+                installed: (Context) -> List<com.couchsubs.mobile.core.GamePackLibrary.Info> = Services::installedPacks) {
     val context = LocalContext.current
     val settings = Services.settings
     val version by Services.packsVersion.collectAsState()
@@ -603,7 +641,7 @@ fun PacksScreen(onBack: () -> Unit, packInUse: String?, onSettings: () -> Unit =
     // eskiden ekran her açılışta bütün paketleri baştan çözüp sunucuyu da bekliyor, Ayarlar'dan her dönüşte uzun süre
     // "Paketler yükleniyor…" kalıyordu (#1465).
     LaunchedEffect(version) {
-        val local = withContext(Dispatchers.IO) { Services.installedPacks(context) }
+        val local = withContext(Dispatchers.IO) { installed(context) }
         catalog = Services.merge(local, emptyList())
         val remote = withContext(Dispatchers.IO) { Services.remotePacks() }
         if (remote.isNotEmpty()) catalog = Services.merge(local, remote)
@@ -794,15 +832,16 @@ fun open(context: Context, url: String) {
     }
 }
 
-/** "Ekranı çevir": oyun ekranının tamamını çevirir; çeviri sürerken ya da sonuçlar ekrandayken dokununca kaldırır (iPhone ile aynı). */
+/** "Ekranı Çevir": oyun ekranının tamamını çevirir; çeviri sürerken ya da sonuçlar ekrandayken dokununca kaldırır (iPhone ile aynı). */
 @Composable
-fun ScreenTranslateButton(status: LiveStatus, modifier: Modifier = Modifier) {
-    val label = when (status.screenState) {
-        LiveStatus.ScreenState.IDLE -> R.string.screen_translate
-        LiveStatus.ScreenState.WORKING -> R.string.screen_working
-        LiveStatus.ScreenState.SHOWN -> R.string.screen_remove
+private fun screenTranslateAction(status: LiveStatus): HelperAction {
+    val (title, short) = when (status.screenState) {
+        LiveStatus.ScreenState.IDLE -> R.string.screen_translate to R.string.screen_translate_short
+        LiveStatus.ScreenState.WORKING -> R.string.screen_working to R.string.screen_working_short
+        LiveStatus.ScreenState.SHOWN -> R.string.screen_remove to R.string.screen_remove_short
     }
-    SecondaryButton(stringResource(label), modifier) { com.couchsubs.mobile.service.TranslationService.translateScreen() }
+    return HelperAction(CouchIcons.Viewfinder, stringResource(title), stringResource(short),
+        active = status.screenState != LiveStatus.ScreenState.IDLE) { com.couchsubs.mobile.service.TranslationService.translateScreen() }
 }
 
 /** Çevrimiçi motor hatasının ana ekran metni: "DeepL şu an çevirmiyor. <neden> Bu arada ücretsiz çeviri kullanılıyor." */

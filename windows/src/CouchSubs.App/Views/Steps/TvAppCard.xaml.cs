@@ -88,6 +88,9 @@ public partial class TvAppCard : UserControl
     public static readonly DependencyProperty ShownProperty = DependencyProperty.Register(nameof(Shown), typeof(bool), typeof(TvAppCard),
         new PropertyMetadata(true, (d, _) => ((TvAppCard)d).Refresh()));
 
+    /// <summary>Ayarlar'da true: uygulama hazırken durum kartı çizilmez; sürüm ve "Yeniden Kur" TV kartındaki "TV Uygulaması" satırında.</summary>
+    public bool HidesReady { get; set; }
+
     private void Refresh()
     {
         if (controller is not null) Show(controller.TvApp);
@@ -180,7 +183,7 @@ public partial class TvAppCard : UserControl
         // Durum kartı yalnız bilgi veren ya da etkileşim gereken durumlarda (Hata kutusu ayrı).
         StatusCard.Visibility = Visible(state.Kind is TvAppKind.SignIn or TvAppKind.ApproveOnTv or TvAppKind.PressInstallOnTv
             or TvAppKind.ChooseAndroidTv or TvAppKind.NeedsPassphrase or TvAppKind.DevModeOff or TvAppKind.Working
-            || (state.Kind == TvAppKind.UpToDate && (Detail.Text.Length > 0 || Reinstall.Visibility == Visibility.Visible)));
+            || (!HidesReady && state.Kind == TvAppKind.UpToDate && (Detail.Text.Length > 0 || Reinstall.Visibility == Visibility.Visible)));
         Checklist.Visibility = Visible(LgSteps.Visibility == Visibility.Visible || SamsungSteps.Visibility == Visibility.Visible
             || AndroidSteps.Visibility == Visibility.Visible || PassphraseArea.Visibility == Visibility.Visible
             || WirelessSteps.Visibility == Visibility.Visible);

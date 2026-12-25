@@ -547,7 +547,7 @@ private struct TVChecklistRow: View {
 // MARK: Hata kutusu
 
 /// Hata kutusu: kırmızımsı ince kenarlık, başlık (ne oldu), açıklama paragrafları (neden ve çözüm, numaralı), altta
-/// düğmeler ve her zaman "Günlüğü Kopyala".
+/// düğmeler ve her zaman "Günlüğü Kopyala" ile "Günlüğü Gönder" (dar kartta alt satıra geçer).
 struct DSErrorBox<Actions: View>: View {
     let title: LocalizedStringKey
     let message: String
@@ -573,9 +573,10 @@ struct DSErrorBox<Actions: View>: View {
                         .textSelection(.enabled)
                 }
             }
-            HStack(spacing: DS.space("xs")) {
+            DSFlow(spacing: DS.space("xs")) {
                 actions
                 Button(copied ? "Log Copied" : "Copy Log") { copyLog() }.buttonStyle(DSButtonStyle(kind: .compact))
+                LogSendButton(compact: true)
             }
             .padding(.top, DS.space("xxs"))
         }

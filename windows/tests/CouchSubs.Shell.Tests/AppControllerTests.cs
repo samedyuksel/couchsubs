@@ -1344,12 +1344,12 @@ public class AppControllerTests
         Assert.StartsWith("Google returned a quota error", OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.Gemini, Localizer.ForLanguage("en")));
     }
 
-    /// <summary>Ayarlardaki "Ücretsiz anahtar al" Gemini'yi seçer; anahtar gelene dek ücretsiz çeviri sürer.</summary>
+    /// <summary>Anahtarsız seçilen Gemini'de anahtar gelene dek ücretsiz çeviri sürer.</summary>
     [Fact]
-    public void ChooseFreeGeminiSelectsGeminiWithoutAKey()
+    public void GeminiWithoutAKeyKeepsTheFreeTranslation()
     {
         var controller = Make();
-        controller.ChooseFreeGemini();
+        controller.Settings = controller.Settings.WithEngine(TranslationEngine.Gemini);
         Assert.Equal(TranslationEngine.Gemini, controller.Settings.Engine);
         Assert.False(controller.OnlineTranslationActive);
         Assert.False(controller.UsesFreeGemini);
@@ -1773,9 +1773,12 @@ public class AppControllerRunTests
     {
         var (controller, services) = SamsungReady();
         Assert.False(controller.ShowTvOpenHint);
+        // Ana ekrandaki TV kartı yalnız yapılacak iş varken görünür.
+        Assert.False(controller.TvNeedsAttention);
         await controller.StartAsync();
         var keeper = Assert.Single(services.Keepers);
         Assert.True(controller.ShowTvOpenHint);
+        Assert.True(controller.TvNeedsAttention);
         Assert.Contains("app list", controller.TvOpenHintText);
         Assert.False(controller.HasTvOpenReason);
         services.OnOpenResult!(TvOpenProblem.Unreachable);
@@ -1788,6 +1791,7 @@ public class AppControllerRunTests
         controller.Stop();
         Assert.False(controller.ShowTvOpenHint);
         Assert.False(controller.HasTvOpenReason);
+        Assert.False(controller.TvNeedsAttention);
         controller.Dispose();
     }
 

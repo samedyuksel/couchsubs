@@ -5,7 +5,6 @@ package com.couchsubs.mobile.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.http.SslError
@@ -145,15 +144,6 @@ fun TvInstallScreen(onBack: () -> Unit, onDone: () -> Unit = onBack) {
         TvBrand.LG -> LgInstallScreen(onBack, onDone, picker, forBrand)
         else -> SamsungInstallScreen(onBack, onDone, picker, forBrand)
     }
-}
-
-/** Ayarlar'daki TV uygulaması satırının değeri: kurulu TV ve sürüm ya da bekleyen güncelleme. */
-@Composable
-internal fun tvAppSummary(): String? {
-    val status by TvAppUpdate.status.collectAsState()
-    (status as? TvAppStatus.Outdated)?.let { return stringResource(R.string.tvapp_update_short, it.bundled) }
-    val tv = Services.settings.installedTv ?: return null
-    return listOfNotNull(brandName(tv.brand), tv.version?.takeIf { it.isNotEmpty() }).joinToString(" · ")
 }
 
 /** Ana ekranda: TV'deki uygulama telefondakinden eskiyse tek dokunuşla güncelleme önerisi. */
@@ -327,7 +317,7 @@ private fun SamsungInstallScreen(onBack: () -> Unit, onDone: () -> Unit, brandPi
             InstallState.Idle -> Unit
             is InstallState.Working -> InstallWorking(current.step)
             is InstallState.Done -> InstallDone(stringResource(if (current.installed) R.string.tvinstall_done else R.string.tvinstall_up_to_date, current.version))
-            is InstallState.Failed -> InstallErrorBox(failureText(current, phoneIp), onShareLog = { shareLog(context, logFile) })
+            is InstallState.Failed -> InstallErrorBox(failureText(current, phoneIp))
         }
     }
 }
@@ -619,11 +609,4 @@ internal fun phoneIpv4Address(networks: Iterable<NetworkAddressCandidate>): Stri
         ?.hostAddress
 
     return addressFor { it.isWifi } ?: addressFor { it.isEthernet }
-}
-
-internal fun shareLog(context: Context, file: File) {
-    val text = runCatching { file.readText().takeLast(60_000) }.getOrDefault("")
-    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "CouchSubs tvinstall.log")
-        .putExtra(Intent.EXTRA_TEXT, text)
-    runCatching { context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

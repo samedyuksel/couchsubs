@@ -7,9 +7,8 @@ import SwiftUI
 import XCTest
 @testable import CouchSubs
 
-/// Geliştirme aracı: README'deki ekran görüntüleri (docs/screenshots/mac). Yalnız `COUCHSUBS_SCREENSHOTS` ortam
-/// değişkeni (klasör) verilince çalışır; `scripts/mac-screenshots.sh` başlatır. Uygulamanın ekranları koyu görünümde,
-/// örnek verilerle (sahte hizmetler, bellekteki kayıt) birer pencerede açılır ve pencerenin kendisi (başlık çubuğu
+/// Geliştirme aracı: bütün ekranların karşılaştırma görüntüleri (README ve App Store görüntüleri `StoreScreenshotTests`'te).
+/// Yalnız `COUCHSUBS_SCREENSHOTS` ortam değişkeni (klasör) verilince çalışır. Uygulamanın ekranları örnek verilerle (sahte hizmetler, bellekteki kayıt) birer pencerede açılır ve pencerenin kendisi (başlık çubuğu
 /// dahil, ekranın 2x ölçeğinde) PNG'ye çizilir; Ekran Kaydı izni gerekmez.
 @MainActor
 final class ScreenshotTests: XCTestCase {

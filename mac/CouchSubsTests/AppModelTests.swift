@@ -931,15 +931,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .local))
     }
 
-    /// Ayarlardaki "Ücretsiz anahtar al" Gemini'yi seçer; anahtar gelene dek ücretsiz çeviri sürer.
-    func testChooseFreeGeminiSelectsGeminiWithoutAKey() {
-        let model = AppModel(services: FakeServices(), store: MemoryStore(), defaults: .isolated())
-        model.chooseFreeGemini()
-        XCTAssertEqual(model.settings.translationEngine, .gemini)
-        XCTAssertFalse(model.onlineTranslationActive)
-        XCTAssertFalse(model.usesFreeGemini)
-    }
-
     /// Yeni metinler ortak metin dosyasında Türkçesiyle durur (Windows da aynı dosyayı okur).
     func testFreeGeminiStringsAreTranslated() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

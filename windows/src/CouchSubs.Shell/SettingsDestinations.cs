@@ -19,7 +19,7 @@ public enum SettingsDestination
     ExtraAreas,
     /// <summary>Okuma › Oyun Profilleri.</summary>
     GameProfiles,
-    /// <summary>Okuma › Klavye Kısayolları.</summary>
+    /// <summary>Uygulama › Klavye Kısayolları.</summary>
     Shortcuts,
 }
 
@@ -28,9 +28,9 @@ public static class SettingsDestinations
     /// <summary>Gezinmede seçili görünen ana bölüm (alt sayfada üst bölümü; Gelişmiş'te Uygulama).</summary>
     public static SettingsDestination Parent(this SettingsDestination page) => page switch
     {
-        SettingsDestination.Advanced => SettingsDestination.App,
+        SettingsDestination.Advanced or SettingsDestination.Shortcuts => SettingsDestination.App,
         SettingsDestination.Packs or SettingsDestination.Dubbing => SettingsDestination.Translation,
-        SettingsDestination.ExtraAreas or SettingsDestination.GameProfiles or SettingsDestination.Shortcuts => SettingsDestination.Reading,
+        SettingsDestination.ExtraAreas or SettingsDestination.GameProfiles => SettingsDestination.Reading,
         _ => page,
     };
 

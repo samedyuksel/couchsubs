@@ -75,9 +75,10 @@ enum SubtitlePalette {
     }
 }
 
-/// Önizlemedeki örnek satırlar (tuvaldeki gibi).
+/// Önizlemedeki örnek satırlar (tuvaldeki gibi). Görüntü düzeni (StoreScreenshotTests) özgün satırlarını koyar.
+@MainActor
 enum SubtitleSample {
-    static let lines: [(who: String, text: String)] = [
+    static var lines: [(who: String, text: String)] = [
         ("Jason", "Tamam. Gidelim."), ("Lucia", "Yakınımda kal. Bunu birlikte yapacağız."), ("Cal", "Bir sürü silah sesi duyuyorum!"),
     ]
 }

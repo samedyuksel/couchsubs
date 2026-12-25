@@ -193,7 +193,7 @@ struct HomeScreen: View {
                 LanguagePackTile()
             }
             TranslationProblemNotes()
-            LogShareButton()
+            LogSendButton()
             DeveloperSignature()
         } bottom: {
             Button {
@@ -225,11 +225,12 @@ struct HomeScreen: View {
                     // Perde kapak yığını: oyun enerjisi kapaklarda.
                     PerdeCoverStack(titles: coverTitles)
                     VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                        Text("Instant subtitles with ready packs").font(Mobile.TypeScale.headline).lineLimit(1)
+                        Text("Instant subtitles with ready packs").font(Mobile.TypeScale.headline)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Text(model.installedPacks.isEmpty ? String(localized: "GTA 6, GTA V, Red Dead Redemption 2, Mafia and more")
                              : PacksScreen.summary(model.installedPacks))
                             .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                            .lineLimit(1)
+                            .multilineTextAlignment(.leading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     if !model.settings.gamePacks { MobilePill(text: String(localized: "Off")) }
@@ -293,6 +294,8 @@ struct RunningScreen: View {
     private var reduceMotion: Bool { systemReduceMotion || motionOff }
     @Binding var path: [Route]
     @State private var showSubtitles = false
+    /// Bağlantı kartındaki "Günlüğü Gönder"in penceresi; kart bağlantı gelince kaybolsa da açık kalır.
+    @State private var sendingLog = false
     @State private var flash = false
 
     var body: some View {
@@ -318,11 +321,14 @@ struct RunningScreen: View {
                         MobileNote(text: model.ps5StatusText, tone: Mobile.Palette.secondary)
                     }
                     // Oturum yeniden denemeyi bıraktıysa hemen, süren denemelerde 45 sn sonra: uygulamayı kapatıp açmadan
-                    // bağlantı baştan kurulur (ReconnectOffer; Android ile aynı).
+                    // bağlantı baştan kurulur (ReconnectOffer; Android ile aynı). Yanında günlüğü gönderme.
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         if model.offersReconnect(now: context.date) {
-                            Button { model.reconnect() } label: { Label("Reconnect", systemImage: "arrow.clockwise") }
-                                .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                            HStack(spacing: Mobile.Space.inline) {
+                                Button { model.reconnect() } label: { Label("Reconnect", systemImage: "arrow.clockwise") }
+                                Button { sendingLog = true } label: { Label("Send Log", systemImage: "paperplane") }
+                            }
+                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
                         }
                     }
                 }
@@ -333,8 +339,7 @@ struct RunningScreen: View {
                 // İlk altyazı gelene kadar ve bağlantı koptuğunda: kolu açınca PS5'te ana hesap seçilmeli (GitHub #231).
                 if MainAccountTip.isVisible(ps5: !model.isXbox, demo: model.demoMode, hasSubtitle: !model.recentLines.isEmpty,
                                             streaming: model.sessionState == .streaming) {
-                    MobileNote(text: String(localized: "To play without the connection dropping: 1. On the PS5, start the game with your MAIN account first. 2. Then start translating. 3. Don't switch users during the game; when you turn on the controller, choose your MAIN account. Don't play with the second account CouchSubs signs in with, or the controller will turn off by itself or won't work in the game."),
-                               tone: Mobile.Palette.secondary)
+                    MainAccountTile()
                 }
                 // Görüntü bir dakikadır geliyor ama hiç altyazı satırı okunmadı (GitHub #503, #566, #572; SubtitleOffTip).
                 // Otomatik ekran yazısı beta.63'te açık geliyordu; bir kez kapatıldı, kullanıcıya söylenir.
@@ -432,32 +437,20 @@ struct RunningScreen: View {
                 }
             }
             // "Arka planda sürdür (Resim içinde resim)": bu önizleme uygulamadan çıkınca küçük pencereye geçer (BackgroundPiP).
-            if model.backgroundPiP && BackgroundPiP.isSupported {
+            if let frame = Showcase.running ? Showcase.frame : nil {
+                Tile {
+                    Image(decorative: frame, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: Mobile.Radius.control))
+                }
+            } else if model.backgroundPiP && BackgroundPiP.isSupported {
                 BackgroundPiPTile()
             } else {
                 Text("Keep CouchSubs open on the screen while you play, or turn on “Keep translating in the background (Picture in Picture)” in Settings › App. iOS stops the connection when the app goes to the background; the screen stays on while translating.")
                     .dsMuted()
             }
-            LogShareButton()
+            LogSendButton()
         } bottom: {
-            // İkincil eylemler tek satırda küçük düğmeler; "Çeviriyi durdur" altta tam genişlikte.
-            if model.settings.output.showsOnComputer || model.settings.output.showsOnTV || model.sessionState == .streaming {
-                HStack(spacing: Mobile.Space.gap) {
-                    if model.settings.output.showsOnComputer || model.demoMode {
-                        Button { showSubtitles = true } label: { Label("Subtitle screen", systemImage: "rectangle.landscape.rotate") }
-                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
-                    }
-                    if model.settings.output.showsOnTV {
-                        Button { model.sendTestSubtitle() } label: { Label("Test on TV", systemImage: "tv") }
-                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
-                    }
-                    if model.sessionState == .streaming {
-                        ScreenTranslateButton()
-                    }
-                }
-            }
-            // "Ekranı Karart" (#1584): çeviri sürer, ekran siyaha döner; dokununca açılır.
-            if model.canDimScreen { DimScreenButton() }
+            RunningTools { showSubtitles = true }
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 if model.demoMode { model.exitDemo() } else { model.stop() }
@@ -472,6 +465,7 @@ struct RunningScreen: View {
             .buttonStyle(DSButtonStyle(kind: model.demoMode ? .stop : .live))
         }
         .fullScreenCover(isPresented: $showSubtitles) { SubtitleScreen() }
+        .sheet(isPresented: $sendingLog) { LogSendSheet() }
         // "Bu telefonda": altyazı ekranı oturumda bir kez kendiliğinden açılır, ana sekmeye her dönüşte değil.
         .onAppear {
             if model.opensSubtitleScreen() { showSubtitles = true }
@@ -491,6 +485,49 @@ struct RunningScreen: View {
     private func elapsed(at date: Date) -> String {
         let seconds = max(0, Int(date.timeIntervalSince(model.runningSince ?? date)))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// Çeviri ekranının altındaki yardımcı düğmeler: tek satır, küçük (Altyazı Ekranı, TV'de Dene, Ekranı Çevir, Ekranı Karart;
+/// Android ile aynı sıra), sığmayan ad kısalır (`ToolLabel`). Ana düğmeyle birlikte ekranın yaklaşık %15'ini geçmez, bu yüzden yazı büyümesi burada sınırlı.
+private struct RunningTools: View {
+    @EnvironmentObject private var model: PhoneModel
+    let openSubtitles: () -> Void
+
+    var body: some View {
+        let output = model.settings.output
+        if output.showsOnComputer || output.showsOnTV || model.demoMode || model.sessionState == .streaming || model.canDimScreen {
+            HStack(spacing: Mobile.Space.inline) {
+                if output.showsOnComputer || model.demoMode {
+                    Button(action: openSubtitles) { ToolLabel(title: "Subtitle Screen", short: "Subtitles", symbol: "rectangle.landscape.rotate") }
+                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                }
+                if output.showsOnTV {
+                    Button { model.sendTestSubtitle() } label: { ToolLabel(title: "Try on TV", short: "Try", symbol: "tv") }
+                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                }
+                if model.sessionState == .streaming { ScreenTranslateButton() }
+                // "Ekranı Karart" (#1584): çeviri sürer, ekran siyaha döner; dokununca açılır.
+                if model.canDimScreen { DimScreenButton() }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        }
+    }
+}
+
+/// Bağlantı kopmasın diye üç madde: kolu açınca PS5'te ana hesap seçilmeli (GitHub #231; Mac, Windows ve Android ile aynı).
+private struct MainAccountTile: View {
+    var body: some View {
+        Tile(spacing: Mobile.Space.gap) {
+            HStack(spacing: Mobile.Space.inline) {
+                MobileTileIcon(symbol: "info.circle")
+                Text("So the connection doesn't drop").font(Mobile.TypeScale.headline)
+            }
+            .accessibilityElement(children: .combine)
+            NumberedStep(text: String(localized: "On the PS5, start the game with your main account first, then start translating."), fallback: 1)
+            NumberedStep(text: String(localized: "Don't switch users during the game. When you turn on the controller, choose your main account."), fallback: 2)
+            NumberedStep(text: String(localized: "Don't play with the second account CouchSubs signs in with: the controller turns off or doesn't work in the game."), fallback: 3)
+        }
     }
 }
 
@@ -650,7 +687,7 @@ struct SubtitleScreen: View {
                 })
             // "Arka planda sürdür" açıkken PiP katmanı altyazının arkasında, tam ekran ve neredeyse saydam: kullanıcı
             // görmez (siyah zeminde %1), iOS ise görünür sayar; bu ekrandan çıkınca görüntü küçük pencerede sürer.
-            if model.backgroundPiP && BackgroundPiP.isSupported {
+            if model.backgroundPiP && BackgroundPiP.isSupported && !Showcase.on {
                 PiPPreview()
                     .ignoresSafeArea()
                     .opacity(0.01)
@@ -801,7 +838,7 @@ struct SubtitleScreen: View {
                 }
                 if model.sessionState == .streaming {
                     IconButton(symbol: model.screenState == .idle ? "text.viewfinder" : "xmark.circle",
-                               label: model.screenState == .idle ? "Translate screen" : "Remove screen translations") {
+                               label: model.screenState == .idle ? "Translate the Screen" : "Remove screen translations") {
                         model.translateScreen()
                     }
                 }
@@ -1070,9 +1107,9 @@ struct ScreenTranslateButton: View {
             model.translateScreen()
         } label: {
             switch model.screenState {
-            case .idle: Label("Translate screen", systemImage: "text.viewfinder")
-            case .working: Label("Translating the screen…", systemImage: "hourglass")
-            case .shown: Label("Remove screen translations", systemImage: "xmark.circle")
+            case .idle: ToolLabel(title: "Translate the Screen", short: "Translate", symbol: "text.viewfinder")
+            case .working: ToolLabel(title: "Translating the screen…", short: "Translating…", symbol: "hourglass")
+            case .shown: ToolLabel(title: "Remove screen translations", short: "Remove", symbol: "xmark.circle")
             }
         }
         .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
