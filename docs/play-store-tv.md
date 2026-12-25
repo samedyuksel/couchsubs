@@ -139,21 +139,22 @@ Hepsi betikle üretilir ve fastlane klasörlerindedir (`images/`):
 | `icon.png` | 512×512 | `swift scripts/make-play-assets.swift` (design/logo.svg) |
 | `featureGraphic.png` | 1024×500 | aynı betik; dile göre alt yazı |
 | `tvBanner.png` | 1280×720 | aynı betik (Play'in istediği Android TV afişi) |
-| `tvScreenshots/1-demo … 4-panel.png` | 1920×1080 | `scripts/play-screenshots.sh` |
+| `tvScreenshots/1-stacked … 4-demo.png` | 1920×1080 | `scripts/play-screenshots.sh` |
 | `res/drawable-nodpi/banner.png` | 320×180 | aynı Swift betiği (TV ana ekranı afişi) |
 
 **Ekran görüntüleri hakkında:** Emülatörde Android TV sistem görüntüsü yok; görüntüler TV uygulamasının **gerçek
 sayfasının** (tv-webos + `tv-android/platform.js`, aynı CSS ve metinler) Chrome'da 1920×1080 çizilmesiyle üretildi.
-Android köprüsü ve bilgisayar bağlantısı taklit edildi (`scripts/play-screenshot-harness.js`); altyazı metinleri demo
-türünden kurgu cümlelerdir. Arka plan düz koyu: TV'de HDMI görüntüsü sayfanın altındaki ayrı katmandadır ve TV'nin ekran
-görüntüsünde de (adb `screencap`) siyah çıkar. Yani bunlar **taklit ortamda çizilmiş görüntülerdir**, TV'den alınmadı.
+Android köprüsü ve bilgisayar bağlantısı taklit edildi (`scripts/play-screenshot-harness.js`); altyazı cümleleri deneme
+modununkidir, konuşanlar dört platformun görüntüleriyle aynıdır (Lucia, Jason). TV'de HDMI görüntüsü sayfanın altındaki
+ayrı katmandadır ve TV'nin ekran görüntüsünde de (adb `screencap`) siyah çıkar; altyazılı görüntülerde yerine uygulamanın
+çizdiği gün batımı sahnesi konur (oyun görüntüsü değil). Yani bunlar **taklit ortamda çizilmiş görüntülerdir**, TV'den alınmadı.
 TV-G4 ("değiştirilmemiş, güncel sürümü doğru gösteren en az bir görüntü") için yüklemeden önce bir tanesini gerçek TV'den
 almanız önerilir: `adb exec-out screencap -p > demo.png` (demo açıkken).
 
-1. `1-demo` – demo: örnek altyazı ve DEMO notu
-2. `2-stacked` – hızlı konuşma: önceki satır üstte soluk
-3. `3-waiting` – ilk ekran: "Bilgisayarınızda CouchSubs uygulamasını açın" ve "Demoyu izle"
-4. `4-panel` – durum paneli: HDMI, bağlantı, son altyazı, kumanda tuşları
+1. `1-stacked` – hızlı konuşma: önceki satır üstte soluk, konuşan adları renkli
+2. `2-subtitle` – tek satır altyazı
+3. `3-waiting` – ilk ekran: "Telefonda (ya da bilgisayarda) CouchSubs'ı açıp Çeviriyi başlat'a basın" ve "Demoyu izle"
+4. `4-demo` – demo: örnek altyazı ve DEMO notu
 
 ## 7. Play Console formlarının cevapları
 
