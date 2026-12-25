@@ -39,7 +39,9 @@ enum class AndroidInstallError {
     PACKAGE_MISSING,
 }
 
-class AndroidInstallException(val error: AndroidInstallError, val detail: String? = null, val installedFromPlay: Boolean = false) :
+/** [installedVersion]: [installedFromPlay] ise TV'deki mağaza kopyasının sürümü. */
+class AndroidInstallException(val error: AndroidInstallError, val detail: String? = null, val installedFromPlay: Boolean = false,
+                              val installedVersion: String? = null) :
     IOException(if (detail == null) error.name else "${error.name}: $detail")
 
 /** ADB çerçevesi: 24 baytlık küçük-endian başlık ve veri (sdb'yle aynı biçim; denetim toplamına bakılmaz). */

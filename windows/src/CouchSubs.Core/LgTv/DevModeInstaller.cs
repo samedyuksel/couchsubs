@@ -61,6 +61,9 @@ public enum DevModeError
     /// <summary>Android TV: TV'deki CouchSubs Google Play'den kurulmuş ve eski; kaldırılmaz, güncellemesi TV'deki Play Store'dan
     /// yapılır (22 Ara). Mac playUpdate, telefonlardaki REPLACE_NEEDED + Play kopyası.</summary>
     PlayUpdate,
+    /// <summary>Android TV: TV'deki CouchSubs Google Play'den kurulmuş ve çalışıyor; kullanıcı yeniden kurmak istedi ama kopyaya
+    /// dokunulmaz, güncellemesi mağazadan kendiliğinden gelir (#1809). Mac playCopy, telefonlardaki "StoreCopy".</summary>
+    PlayCopy,
 }
 
 /// <param name="detail">Sorunu bulmak için ayrıntı (komut çıktısı gibi); hata günlüğüne yazılır, kullanıcıya gösterilmez.</param>

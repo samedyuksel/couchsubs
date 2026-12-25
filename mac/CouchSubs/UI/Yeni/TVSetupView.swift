@@ -623,6 +623,7 @@ enum TVErrorTitle {
         case .notPaired: "The TV Doesn't Know This Computer"
         case .pairingFailed: "Pairing Didn't Work"
         case .playUpdate: "Update It From the TV's Play Store"
+        case .playCopy: "The TV App Is From the Play Store"
         }
     }
 }

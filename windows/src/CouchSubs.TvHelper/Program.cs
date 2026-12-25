@@ -71,8 +71,8 @@ try
             {
                 Pairing = pairing,
                 OnApprovalNeeded = Approve,
-                // İlk kurulum APK ile (PlayListed verilmez); Play'den kurulmuş kopyanın güncellemesinde TV'de Play sayfası
-                // açılır, olmazsa "PlayUpdate" hatası döner (Mac: TV'deki Play Store'dan güncelleyin).
+                // İlk kurulum APK ile (PlayListed verilmez). Play'den kurulmuş kopyaya dokunulmaz: denetimde kurulu sayılır,
+                // --open ile "PlayCopy", desteklenmeyecek kadar eskiyse "PlayUpdate" hatası döner.
                 OnPlayOpened = () => Emit("progress", ("step", "play")),
                 // --replace-foreign: kullanıcı "Kaldırıp Kur" dedi; yoksa başka imzalı uygulamada ForeignApp hatası döner.
                 ReplaceForeign = args.Contains("--replace-foreign"),

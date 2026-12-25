@@ -169,6 +169,11 @@ class TranslationService : Service() {
          */
         fun resolvePairing(id: String, accept: Boolean) {
             val pairing = liveServer?.pairing
+            // Aynı isteğin ikinci onayı: eşleşme tamam, "Eşleştirme isteğinin süresi doldu" yazılmaz (#1809).
+            if (accept && pairing?.wasApproved(id) == true) {
+                Log.i(TAG, "TV eşleştirme isteği zaten onaylanmıştı")
+                return
+            }
             val host = pairing?.pending?.takeIf { it.id == id }?.host.orEmpty()
             val resolved = pairing?.resolve(id, accept) == true
             if (resolved && accept) adoptPairedTv(host)
@@ -1037,6 +1042,10 @@ class TranslationService : Service() {
             runCatching { com.couchsubs.mobile.tv.TvAppUpdate.reported(applicationContext, version, host,
                 subtitleServer.tvAppFromPlay) }
                 .onFailure { Log.w(TAG, "TV uygulaması sürümü işlenemedi: ${it.message}") }
+        }
+        // TV panelinin "TV uygulaması eski" yazısı da aynı kurala uyar: mağaza kopyasına paketin sürümü bildirilmez (#1809).
+        subtitleServer.knownTvApp = { host ->
+            settings.installedTv?.takeIf { SubtitleServer.isFromSavedTv(host, it.host) }?.let { com.couchsubs.mobile.tv.TvAppUpdate.known(it) }
         }
         // TV'de elle seçilen giriş (yalnız kayıtlı TV'den) "TV girişi" ayarına yazılır; TV'nin otomatik denemeleri yazılmaz.
         // Dört platformda aynı.

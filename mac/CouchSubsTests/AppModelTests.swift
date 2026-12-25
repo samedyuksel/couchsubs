@@ -241,12 +241,14 @@ final class FakeServices: AppServices {
     }
     /// Her Android kurulumunda "güncelse de aç" istendi mi.
     var androidOpenRequests: [Bool] = []
+    /// TV'deki mağaza kopyası: denetim ona dokunmaz, sürümünü döndürür (#1809).
+    var androidVersionKept: String?
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
         androidOpenRequests.append(open)
         events.forEach(onEvent)
         if let installError { throw installError }
         brandInstalls.append((.androidTV, host))
-        return app.version
+        return androidVersionKept ?? app.version
     }
 }
 
@@ -2368,6 +2370,35 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertEqual(model.tvApp, .upToDate("0.7.0"))
         XCTAssertEqual(model.tv?.host, "192.168.1.40")
         XCTAssertEqual(store.load(LGTV.self, for: StoreKey.tv)?.host, "192.168.1.40")
+    }
+
+    /// #1809 (CS-XDRMVH): TV'nin Play Store'undan kurulan 0.9.140 paketten eski ama mağazada yenisi yok: öneri çıkmaz; sessiz
+    /// denetim kaynağını öğrenir. Mağazada hiç olmayan sürüm (hata ayıklamayla kurulmuş) için öneri çıkar. Windows ile aynı.
+    func testStoreCopyOfTheTVAppIsNotCalledOutdated() async {
+        let host = "192.168.1.40"
+        let services = FakeServices()
+        services.bundled[.androidTV] = BundledTVApp(url: URL(fileURLWithPath: "/tmp/a_0.9.149.apk"), version: "0.9.149")
+        services.androidVersionKept = "0.9.140"
+        services.androidHosts = [host]
+        let store = MemoryStore()
+        let model = model(services, store: store)
+        model.tv = LGTV(name: "Android TV", host: host, brand: .androidTV)
+        model.tvAppReported("0.9.140", from: host)
+        XCTAssertNil(model.tvAppOutdated)
+        await model.refreshTVApp()
+        XCTAssertEqual(model.tvApp, .upToDate("0.9.140"))
+        XCTAssertEqual(store.load(Bool.self, for: StoreKey.tvAppFromPlay), true)
+        model.tvAppReported("0.9.140", from: host)
+        XCTAssertNil(model.tvAppOutdated)
+        model.tvAppReported("0.9.144", from: host)
+        XCTAssertEqual(model.tvAppOutdated, TVAppOutdated(installed: "0.9.144", bundled: "0.9.149"))
+    }
+
+    /// Kullanıcı mağaza kopyasının üstüne kurmak isterse: hata metni ve günlük isteme satırı değil, "bir şey yapmanız gerekmez".
+    func testStoreCopyMessageSaysNothingIsNeeded() {
+        let text = TVAppCard.message(for: .playCopy, brand: .androidTV, reason: "TV'deki CouchSubs TV 0.9.140 Google Play'den")
+        XCTAssertEqual(text, TVAppCard.message(for: .playCopy, brand: .androidTV))
+        XCTAssertEqual(TVHelper.error(code: "PlayCopy"), .playCopy)
     }
 
     // #352, #389: TV'den kaldırılan uygulama; TV sihirbazda yeniden seçilince adres boşalıyor, kayıtlı sürüm kalıyordu.

@@ -464,6 +464,13 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     public string? LatestTvAppVersion { get; set; }
 
+    /// <summary>
+    /// Kayıtlı Android TV'nin (adresi) uygulaması için bu bilgisayarda bilinenler: mağazadan kurulmuş kopyaya <c>latest</c>
+    /// bildirilmez, yoksa TV'nin paneli mağazada olmayan sürüm için "TV uygulaması eski" der (#1809). Null: bilinmiyor.
+    /// Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    public (string Host, global::CouchSubs.Core.LgTv.KnownTvApp App)? KnownTvApp { get; set; }
+
     /// <summary>TV uygulaması altyazı akışına her bağlandığında bildirdiği sürümle (boş: eski TV uygulaması) ve bağlanan
     /// TV'nin adresiyle (bilinmiyorsa boş; bkz. <see cref="SubtitleAccess.TvHost"/>) çağrılır (iş parçacığı havuzunda).</summary>
     public event Action<string, string>? TvAppVersionReported;
@@ -1251,6 +1258,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 // Anahtarsız OBS sayfası eski bir OBS adresidir; TV uygulamasının eski olduğu anlamına gelmez.
                 if (legacy && !obs && Interlocked.Exchange(ref legacySeen, 1) == 0) LegacyClientConnected?.Invoke();
                 var unreported = false;
+                var latest = "";
                 if (!obs)
                 {
                     var version = ParseTvAppVersion(request.Parameter("v"));
@@ -1264,10 +1272,13 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                     var peer = tcp.Client.RemoteEndPoint is System.Net.IPEndPoint reporter ? SubtitleAccess.TvHost(reporter.Address) : "";
                     // TV uygulamasının sistemi (Tizen/webOS/Android TV): yanlış markayla kaydedilmiş TV'nin onarımı için (#1862).
                     global::CouchSubs.Core.LgTv.TvAppPlatforms.Record(peer, request.UserAgent);
+                    latest = global::CouchSubs.Core.LgTv.TvAppSources.LatestFor(global::CouchSubs.Core.LgTv.TvAppPlatforms.Of(request.UserAgent),
+                        version, IsPlayStore(request.Parameter("store")), ParseTvAppVersion(LatestTvAppVersion),
+                        KnownTvApp is { } known && IsFromSavedTv(peer, known.Host) ? known.App : null);
                     TvAppVersionReported?.Invoke(version, peer);
                     if (ParseChosenInput(request.Parameter("hdmi"), request.Parameter("hdmiBy")) is { } chosen) TvInputChosen?.Invoke(chosen, peer);
                 }
-                await OpenStream(tcp, obs, cors, checkedKey, obs ? null : ParseHdmiPort(request.Parameter("hdmi")), unreported, viewerKind);
+                await OpenStream(tcp, obs, cors, checkedKey, obs ? null : ParseHdmiPort(request.Parameter("hdmi")), unreported, viewerKind, latest);
             }
             else if (method == "GET" && path == "/ack")
             {
@@ -1361,7 +1372,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     }
 
     private async Task OpenStream(TcpClient tcp, bool viewer, string cors, string checkedKey, int? hdmi = null, bool legacy = false,
-                                  string viewerKind = "")
+                                  string viewerKind = "", string latest = "")
     {
         var head = new StringBuilder()
             .Append("HTTP/1.1 200 OK\r\n")
@@ -1387,7 +1398,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             if (client.LinkId is { } link)
             {
                 var json = new SortedDictionary<string, object> { ["id"] = link };
-                if (ParseTvAppVersion(LatestTvAppVersion) is { Length: > 0 } latest) json["latest"] = latest;
+                if (latest.Length > 0) json["latest"] = latest;
                 head.Append(Frame("link", json));
             }
             head.Append(RegionReplay(viewer || SendsToTv));

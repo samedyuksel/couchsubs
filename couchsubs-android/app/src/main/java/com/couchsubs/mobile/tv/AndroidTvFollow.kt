@@ -110,13 +110,13 @@ object AndroidTvFollow {
      * TV uygulaması kayıtlı TV'nin adresi dışından bağlandı ([TvAppUpdate.reported]): ön koşul tutarsa arka planda bakılır,
      * aynı Android TV ise kayıt taşınır ve sürüm bildirimi kayıtlı TV'ninki olarak yeniden işlenir.
      */
-    fun reportedFromOther(context: Context, host: String, version: String) {
+    fun reportedFromOther(context: Context, host: String, version: String, fromPlay: Boolean = false) {
         val now = System.currentTimeMillis()
         val others = tracker.note(host.trim(), now)
         if (!worthChecking(TvRelocation.savedTv(), host, others) || !tracker.due(host.trim(), now)) return
         Thread({
             runCatching {
-                if (follow(context, host.trim())) TvAppUpdate.reported(context, version, host)
+                if (follow(context, host.trim())) TvAppUpdate.reported(context, version, host, fromPlay)
             }
         }, "CouchSubsAndroidTvFollow").apply { isDaemon = true }.start()
     }

@@ -681,6 +681,12 @@ class SubtitleServer(
      */
     @Volatile var latestTvAppVersion: String? = null
 
+    /**
+     * Bağlanan TV'nin (adresi) uygulaması için bu telefonun kaydında bilinenler ([TvAppSource.Known]); mağazadan kurulmuş Android TV
+     * kopyasına `latest` bildirilmez, yoksa TV'nin paneli mağazada olmayan sürüm için "TV uygulaması eski" der (#1809).
+     */
+    @Volatile var knownTvApp: ((host: String) -> TvAppSource.Known?)? = null
+
     /** İstenen port doluysa denenecek portlar (null: 8787 için [FALLBACK_PORTS]); testler kendi listesini verir. */
     @Volatile var fallbackPorts: List<Int>? = null
 
@@ -1129,7 +1135,7 @@ class SubtitleServer(
                         onTvAppVersion?.invoke(version, peer)
                         chosenInput(request.parameter("hdmi"), request.parameter("hdmiBy"))?.let { onTvInputChosen?.invoke(it, peer) }
                     }
-                    openStream(socket, obs, cors, checkedKey, unreported, ViewerLinkLog.kind(request.parameter("viewer")))
+                    openStream(socket, obs, cors, checkedKey, unreported, ViewerLinkLog.kind(request.parameter("viewer")), request)
                 }
                 // TV uygulaması ağdaki CouchSubs'ı bu yanıtla tanır.
                 method == "GET" && path == "/obs" && obsOverlay.isNotEmpty() -> respondAndClose(socket, "200 OK", obsOverlay, cors, "text/html; charset=utf-8")
@@ -1193,7 +1199,7 @@ class SubtitleServer(
     }
 
     private fun openStream(socket: Socket, viewer: Boolean, cors: String, checkedKey: String, legacy: Boolean = false,
-                           viewerKind: String = "viewer") {
+                           viewerKind: String = "viewer", request: SubtitleAccess.Request? = null) {
         val head = StringBuilder()
             .append("HTTP/1.1 200 OK\r\n")
             .append("Content-Type: text/event-stream; charset=utf-8\r\n")
@@ -1203,6 +1209,9 @@ class SubtitleServer(
             .append("retry: 2000\n\n")
         val link = if (viewer) "" else makeLinkId()
         val client = Client(socket, viewer, legacy, link, if (viewer) viewerKind else "")
+        // Mağazadan kurulmuş Android TV kopyasına mağazada olmayabilecek sürüm bildirilmez (#1809).
+        val latest = if (viewer) "" else TvAppSource.latestFor(TvAppPlatform.of(request?.userAgent), tvAppVersion(request?.parameter("v")),
+            isPlayStore(request?.parameter("store")), tvAppVersion(latestTvAppVersion), knownTvApp?.invoke(client.host))
         // Başlık, listeye girdikten sonra gelebilecek ilk olaydan önce yazılır (istemci kilidi tutulurken eklenir).
         val count = synchronized(client) {
             val count = synchronized(lock) {
@@ -1210,7 +1219,6 @@ class SubtitleServer(
                 lastStyle?.let { head.append(styleFrame(it, setApart)) }
                 // Bağlantı kimliği stilden sonra (Mac/iPhone ve Windows ile aynı sıra; bkz. onTvStale).
                 if (!viewer) {
-                    val latest = tvAppVersion(latestTvAppVersion)
                     val json = if (latest.isEmpty()) mapOf("id" to link) else mapOf("id" to link, "latest" to latest)
                     head.append("event: link\ndata: ").append(Json.write(json)).append("\n\n")
                 }

@@ -35,6 +35,38 @@ public class AndroidTvAppTests
     public void AppInstalledForMainUserIsNotALeftoverEvenIfAnotherProfileLacksIt() =>
         Assert.False(AndroidTvApp.IsLeftover(Installed + "\n      User 10: ceDataInode=678 installed=false hidden=false\n"));
 
+    /// #1809: TV'de açık olan profile bakılır; ana profilde kurulu uygulama öbür profilde yoksa o profile geri getirilir.
+    [Fact]
+    public void ActiveProfileDecidesWhetherTheAppIsThere()
+    {
+        var mainOnly = Installed + "\n      User 10: ceDataInode=678 installed=false hidden=false\n";
+        Assert.True(AndroidTvApp.IsLeftover(mainOnly, "10"));
+        Assert.True(AndroidTvApp.CanInstallExisting(mainOnly, "10"));
+        Assert.Equal("shell:pm install-existing --user 10 com.couchsubs.tv", AndroidTvApp.InstallExistingCommand("10"));
+        Assert.Equal("shell:pm install-existing --user 0 com.couchsubs.tv", AndroidTvApp.InstallExistingCommand());
+    }
+
+    /// Ortak deneme dosyası tv-app-source.json (Core TvAppSourceTests, Mac/iPhone, Android): mağaza sürümü sınırı ve profil numarası.
+    [Fact]
+    public void ProfileNumberAndStoreVersionMatchTheSharedFixture()
+    {
+        using var fixture = System.Text.Json.JsonDocument.Parse(File.ReadAllText(FixturePath("tv-app-source.json")));
+        Assert.Equal(Android.AndroidTvInstaller.MinPlayVersion, fixture.RootElement.GetProperty("minPlayVersion").GetString());
+        var users = fixture.RootElement.GetProperty("users").EnumerateArray().ToList();
+        Assert.NotEmpty(users);
+        foreach (var item in users)
+            Assert.Equal(item.GetProperty("user").GetString(), Android.AndroidTvProfile.Number(item.GetProperty("output").GetString()!));
+        Assert.Equal("--user 10 ", Android.AndroidTvProfile.Option("10"));
+        Assert.Equal("", Android.AndroidTvProfile.Option(null));
+        Assert.False(Android.AndroidTvProfile.Refused("Success\n"));
+        Assert.False(Android.AndroidTvProfile.Refused("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]"));
+        Assert.True(Android.AndroidTvProfile.Refused("Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]"));
+        Assert.True(Android.AndroidTvProfile.Refused("Error: Unknown option --user"));
+    }
+
+    private static string FixturePath(string name, [System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "..", "core", "Tests", "CouchSubsCoreTests", "Fixtures", name));
+
     [Fact]
     public void InstallExistingOutputIsRead()
     {

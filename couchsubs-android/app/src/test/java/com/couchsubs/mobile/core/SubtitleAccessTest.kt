@@ -86,6 +86,36 @@ class SubtitleAccessTest {
             }
         } finally { server.stop() }
     }
+    /**
+     * Mağazadan kurulmuş Android TV kopyasına telefondaki paketin sürümü bildirilmez: TV'nin paneli mağazada olmayan sürüm için
+     * "TV uygulaması eski" demesin (#1809). Bu telefonun kurduğu kopyaya ve öbür markalara bildirilir.
+     */
+    @Test fun linkLeavesOutTheVersionForStoreCopies() {
+        val server = SubtitleServer(port = 0, allowLegacy = true)
+        server.latestTvAppVersion = "0.9.149"
+        var known: TvAppSource.Known? = null
+        server.knownTvApp = { known }
+        val port = server.start()
+        fun linkData(query: String, agent: String): String = Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 3000
+            socket.getOutputStream().write("GET /events?$query HTTP/1.1\r\nHost: localhost\r\nUser-Agent: $agent\r\n\r\n".toByteArray())
+            val reader = socket.getInputStream().bufferedReader()
+            var line = reader.readLine()
+            while (line != null && line != "event: link") line = reader.readLine()
+            reader.readLine()
+        }
+        val androidTv = "Mozilla/5.0 (Linux; Android 11; iFFALCON) AppleWebKit/537.36"
+        try {
+            assertFalse(linkData("v=0.9.140", androidTv).contains("latest"))
+            assertFalse(linkData("v=0.9.148&store=play", androidTv).contains("latest"))
+            assertTrue(linkData("v=0.9.144", androidTv).contains("\"latest\":\"0.9.149\""))
+            known = TvAppSource.Known(false, "0.9.140")
+            assertTrue(linkData("v=0.9.140", androidTv).contains("\"latest\":\"0.9.149\""))
+            known = null
+            assertTrue(linkData("v=0.9.140", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.5)").contains("\"latest\":\"0.9.149\""))
+        } finally { server.stop() }
+    }
+
     /** `link` olayı telefondaki TV paketinin sürümünü (`latest`) taşır; TV daha eskiyse paneli "TV uygulaması eski" der (#1199). */
     @Test fun linkCarriesBundledTvAppVersion() {
         val server = SubtitleServer(port = 0, allowLegacy = true)
@@ -157,8 +187,19 @@ class SubtitleAccessTest {
         assertFalse(SubtitleServer.isPlayStore(null))
         assertFalse(SubtitleServer.isPlayStore("sideload"))
         val androidTv = com.couchsubs.mobile.tv.InstalledTv(com.couchsubs.mobile.tv.TvBrand.ANDROID_TV, "192.168.1.6")
-        assertEquals(com.couchsubs.mobile.tv.TvAppStatus.Outdated(androidTv, "0.9.140", "0.9.149", fromPlay = true),
-            com.couchsubs.mobile.tv.TvAppUpdate.decide(androidTv, "0.9.140", "0.9.149", fromPlay = true))
+        // Mağaza kopyası paketten eski diye güncelleme önerilmez; mağazada yenisi olmayabilir (#1809, CS-XDRMVH).
+        val updates = com.couchsubs.mobile.tv.TvAppUpdate
+        assertEquals(com.couchsubs.mobile.tv.TvAppStatus.UpToDate("0.9.140"), updates.decide(androidTv, "0.9.140", "0.9.149", evidence = true))
+        // Kaynağını bildirmeyen mağaza sürümü: kayıt bilmiyorsa öneri yok, bu telefon kurduysa var.
+        assertEquals(com.couchsubs.mobile.tv.TvAppStatus.UpToDate("0.9.140"), updates.decide(androidTv, "0.9.140", "0.9.149"))
+        val sideloaded = androidTv.copy(version = "0.9.140", fromPlay = false)
+        assertEquals(com.couchsubs.mobile.tv.TvAppStatus.Outdated(sideloaded, "0.9.140", "0.9.149"), updates.decide(sideloaded, "0.9.140", "0.9.149"))
+        // Desteklenen en eski sürümden eski mağaza kopyası TV'deki Play Store'dan güncellenir.
+        assertEquals(com.couchsubs.mobile.tv.TvAppStatus.Outdated(androidTv, "0.9.139", "0.9.149", fromPlay = true),
+            updates.decide(androidTv, "0.9.139", "0.9.149", evidence = true))
+        assertEquals(true, updates.originOf(androidTv, "0.9.140", true))
+        assertEquals(null, updates.originOf(androidTv, "0.9.140", null))
+        assertEquals(false, updates.originOf(androidTv, "0.9.144", null))
         assertTrue(com.couchsubs.mobile.tv.android.AndroidTvSetup.opensDebugPath(fromUpdate = true, hasInstalledTv = false))
         assertTrue(com.couchsubs.mobile.tv.android.AndroidTvSetup.opensDebugPath(fromUpdate = false, hasInstalledTv = true))
         assertFalse(com.couchsubs.mobile.tv.android.AndroidTvSetup.opensDebugPath(fromUpdate = false, hasInstalledTv = false))

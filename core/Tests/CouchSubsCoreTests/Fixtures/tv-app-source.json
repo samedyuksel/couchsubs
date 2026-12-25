@@ -1,0 +1,59 @@
+{
+  "about": "Android TV uygulamasının kaynağı (Google Play kopyası mı, telefonun/bilgisayarın hata ayıklamayla kurduğu mu) ve güncelleme önerisi (#1809, CS-XDRMVH). Swift TVAppSourceTests, Windows TvAppSourceTests ve Android TvAppSourceTest aynı dosyayı okur. evidence: true = TV store=play bildirdi ya da TV'deki kopya Play imzalı, false = kopya bizim imzamızla, null = kanıt yok. knownPlay/knownVersion: bu cihazdaki TV kaydı.",
+  "minPlayVersion": "0.9.140",
+  "unmarkedPlayVersions": ["0.9.140", "0.9.148"],
+  "sources": [
+    {"name": "TV store=play bildirdi", "version": "0.9.149", "evidence": true, "knownPlay": null, "knownVersion": null, "source": "play"},
+    {"name": "TV'deki kopya Play imzalı (CS-XDRMVH)", "version": "0.9.140", "evidence": true, "knownPlay": null, "knownVersion": null, "source": "play"},
+    {"name": "TV'deki kopya bizim imzamızla", "version": "0.9.140", "evidence": false, "knownPlay": null, "knownVersion": null, "source": "adb"},
+    {"name": "Okunan imza eski kayıttan önce gelir", "version": "0.9.140", "evidence": false, "knownPlay": true, "knownVersion": "0.9.140", "source": "adb"},
+    {"name": "Mağazadaki sürüm, kaynağını bildirmiyor", "version": "0.9.140", "evidence": null, "knownPlay": null, "knownVersion": null, "source": "unknown"},
+    {"name": "Mağazaya gönderilmiş ikinci işaretsiz sürüm", "version": "0.9.148", "evidence": null, "knownPlay": null, "knownVersion": null, "source": "unknown"},
+    {"name": "Mağazada hiç olmamış sürüm", "version": "0.9.144", "evidence": null, "knownPlay": null, "knownVersion": null, "source": "adb"},
+    {"name": "Mağazada hiç olmamış sürüm, kayıt Play dese de", "version": "0.9.144", "evidence": null, "knownPlay": true, "knownVersion": "0.9.140", "source": "adb"},
+    {"name": "0.9.149'dan beri Play kopyası kaynağını bildirir", "version": "0.9.149", "evidence": null, "knownPlay": null, "knownVersion": null, "source": "adb"},
+    {"name": "Mağazadan önceki sürüm", "version": "0.9.88", "evidence": null, "knownPlay": null, "knownVersion": null, "source": "adb"},
+    {"name": "Sürüm bildirmeyen eski uygulama", "version": "", "evidence": null, "knownPlay": null, "knownVersion": null, "source": "adb"},
+    {"name": "Bu cihaz kurmuş, aynı sürüm", "version": "0.9.140", "evidence": null, "knownPlay": false, "knownVersion": "0.9.140", "source": "adb"},
+    {"name": "Bu cihaz daha yenisini kurmuştu, TV şimdi mağaza sürümünde", "version": "0.9.140", "evidence": null, "knownPlay": false, "knownVersion": "0.9.149", "source": "play"},
+    {"name": "Kayıt Play kopyası diyor", "version": "0.9.140", "evidence": null, "knownPlay": true, "knownVersion": null, "source": "play"}
+  ],
+  "decisions": [
+    {"name": "Play kopyası, mağazada yenisi yok (CS-XDRMVH)", "version": "0.9.140", "bundled": "0.9.149", "source": "play", "suggests": false,
+     "log": "TV uygulaması 0.9.140 (kaynak: Google Play), paket 0.9.149: güncelleme önerilmedi (mağaza kopyası desteklenen en eski sürümden, 0.9.140, eski değil; güncellemesi mağazadan kendiliğinden gelir)"},
+    {"name": "Kaynağı bilinmeyen mağaza sürümü", "version": "0.9.140", "bundled": "0.9.149", "source": "unknown", "suggests": false,
+     "log": "TV uygulaması 0.9.140 (kaynak: bilinmiyor, Google Play kopyası olabilir), paket 0.9.149: güncelleme önerilmedi (mağaza kopyası desteklenen en eski sürümden, 0.9.140, eski değil; güncellemesi mağazadan kendiliğinden gelir)"},
+    {"name": "Hata ayıklamayla kurulmuş eski kopya", "version": "0.9.140", "bundled": "0.9.149", "source": "adb", "suggests": true,
+     "log": "TV uygulaması 0.9.140 (kaynak: hata ayıklama/ADB), paket 0.9.149: güncelleme önerildi (paket daha yeni)"},
+    {"name": "Desteklenen en eski sürümden eski Play kopyası", "version": "0.9.139", "bundled": "0.9.149", "source": "play", "suggests": true,
+     "log": "TV uygulaması 0.9.139 (kaynak: Google Play), paket 0.9.149: güncelleme önerildi (mağaza kopyası desteklenen en eski sürümden, 0.9.140, eski)"},
+    {"name": "Güncel", "version": "0.9.149", "bundled": "0.9.149", "source": "adb", "suggests": false,
+     "log": "TV uygulaması 0.9.149 (kaynak: hata ayıklama/ADB), paket 0.9.149: güncelleme önerilmedi (güncel)"},
+    {"name": "Play kopyası paketten yeni", "version": "0.9.151", "bundled": "0.9.149", "source": "play", "suggests": false,
+     "log": "TV uygulaması 0.9.151 (kaynak: Google Play), paket 0.9.149: güncelleme önerilmedi (güncel)"},
+    {"name": "Sürüm bildirmeyen eski uygulama", "version": "", "bundled": "0.9.149", "source": "adb", "suggests": true,
+     "log": "TV uygulaması < 0.9.69 (kaynak: hata ayıklama/ADB), paket 0.9.149: güncelleme önerildi (paket daha yeni)"},
+    {"name": "Bu cihazda paket yok", "version": "0.9.140", "bundled": "", "source": "adb", "suggests": false,
+     "log": "TV uygulaması 0.9.140 (kaynak: hata ayıklama/ADB), paket ?: güncelleme önerilmedi (paket sürümü bilinmiyor)"}
+  ],
+  "latest": [
+    {"name": "Android TV, Play kopyası: panel eski demez", "platform": "android", "version": "0.9.140", "reportsPlay": false, "knownPlay": true, "knownVersion": "0.9.140", "bundled": "0.9.149", "latest": ""},
+    {"name": "Android TV, kaynağı bilinmeyen mağaza sürümü", "platform": "android", "version": "0.9.140", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "0.9.149", "latest": ""},
+    {"name": "Android TV, store=play", "platform": "android", "version": "0.9.149", "reportsPlay": true, "knownPlay": null, "knownVersion": null, "bundled": "0.9.150", "latest": ""},
+    {"name": "Android TV, bu cihazın kurduğu eski kopya", "platform": "android", "version": "0.9.140", "reportsPlay": false, "knownPlay": false, "knownVersion": "0.9.140", "bundled": "0.9.149", "latest": "0.9.149"},
+    {"name": "Android TV, mağazada olmayan sürüm", "platform": "android", "version": "0.9.144", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "0.9.149", "latest": "0.9.149"},
+    {"name": "Android TV, güncel", "platform": "android", "version": "0.9.149", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "0.9.149", "latest": "0.9.149"},
+    {"name": "Samsung değişmez", "platform": "tizen", "version": "0.9.140", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "0.9.149", "latest": "0.9.149"},
+    {"name": "LG değişmez", "platform": "webos", "version": "0.9.140", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "0.9.149", "latest": "0.9.149"},
+    {"name": "Sistemi bilinmeyen TV değişmez", "platform": null, "version": "0.9.140", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "0.9.149", "latest": "0.9.149"},
+    {"name": "Paket sürümü yok", "platform": "android", "version": "0.9.144", "reportsPlay": false, "knownPlay": null, "knownVersion": null, "bundled": "", "latest": ""}
+  ],
+  "users": [
+    {"output": "0\n", "user": "0"},
+    {"output": "10\r\n", "user": "10"},
+    {"output": "", "user": null},
+    {"output": "Error: unknown command 'get-current-user'\n", "user": null},
+    {"output": "/system/bin/sh: am: not found", "user": null},
+    {"output": "0; rm -rf /", "user": null}
+  ]
+}

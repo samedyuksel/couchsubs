@@ -1040,12 +1040,14 @@ class AppSettings(context: Context) : AreaStore {
             val brand = prefs.getString("tvApp.brand", null)?.let { runCatching { enumValueOf<TvBrand>(it) }.getOrNull() } ?: return null
             val host = prefs.getString("tvApp.host", null)?.takeIf { it.isNotBlank() } ?: return null
             return InstalledTv(brand, host, prefs.getInt("tvApp.port", 0), prefs.getString("tvApp.version", null),
-                prefs.getString("tvApp.uuid", null), prefs.getString("tvApp.mac", null))
+                prefs.getString("tvApp.uuid", null), prefs.getString("tvApp.mac", null),
+                if (prefs.contains("tvApp.fromPlay")) prefs.getBoolean("tvApp.fromPlay", false) else null)
         }
         set(value) = prefs.edit().apply {
-            if (value == null) listOf("tvApp.brand", "tvApp.host", "tvApp.port", "tvApp.version", "tvApp.uuid", "tvApp.mac").forEach { remove(it) }
+            if (value == null) listOf("tvApp.brand", "tvApp.host", "tvApp.port", "tvApp.version", "tvApp.uuid", "tvApp.mac", "tvApp.fromPlay").forEach { remove(it) }
             else putString("tvApp.brand", value.brand.name).putString("tvApp.host", value.host).putInt("tvApp.port", value.port)
                 .putString("tvApp.version", value.version).putString("tvApp.uuid", value.uuid).putString("tvApp.mac", value.mac)
+                .apply { if (value.fromPlay == null) remove("tvApp.fromPlay") else putBoolean("tvApp.fromPlay", value.fromPlay) }
         }.apply()
 
     /** LG geliştirici modu için son başarılı uzatma zamanı (ms), TV adresine göre saklanır. */

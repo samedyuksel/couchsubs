@@ -31,6 +31,8 @@ public class AdbConnectionTests
         public string Reply { get; set; } = "Success\n";
         /// <summary>Hizmete özel yanıt (shell: hizmetleri); null dönerse <see cref="Reply"/>.</summary>
         public Func<string, string?>? ReplyFor { get; set; }
+        /// <summary>exec: kurulum akışına özel yanıt; null dönerse <see cref="Reply"/>.</summary>
+        public Func<string, string?>? ExecReplyFor { get; set; }
         /// <summary>Bu önekle açılan hizmete hiç yanıt verilmez (TV takıldı).</summary>
         public string? HangOn { get; set; }
         /// <summary>Android 7 öncesi TV: <c>cmd</c> yok, exec: hemen "cmd: not found" yazıp kapanır.</summary>
@@ -84,6 +86,7 @@ public class AdbConnectionTests
                     case AdbConnection.Open:
                         OpenedService = Encoding.UTF8.GetString(packet.Data).TrimEnd('\0');
                         OpenedServices.Add(OpenedService);
+                        if (OpenedService.StartsWith("exec:", StringComparison.Ordinal)) ReceivedData.SetLength(0);
                         if (HangOn is not null && OpenedService.StartsWith(HangOn, StringComparison.Ordinal)) break;
                         await Send(AdbConnection.Okay, 77, packet.Arg0, []);
                         if (OpenedService == "sync:")
@@ -127,7 +130,7 @@ public class AdbConnectionTests
                         await Send(AdbConnection.Okay, 77, packet.Arg0, []);
                         if (ReceivedData.Length >= ExpectedLength(OpenedService!))
                         {
-                            await Send(AdbConnection.Wrte, 77, packet.Arg0, Encoding.UTF8.GetBytes(Reply));
+                            await Send(AdbConnection.Wrte, 77, packet.Arg0, Encoding.UTF8.GetBytes(ExecReplyFor?.Invoke(OpenedService!) ?? Reply));
                             await Send(AdbConnection.Clse, 77, packet.Arg0, []);
                         }
                         break;
@@ -428,50 +431,71 @@ public class AdbConnectionTests
     private const string PlayDumpsys =
         "  versionName=0.9.140\n  installerPackageName=com.android.vending\n  signatures=PackageSignatures{a1b2c3 version:2, signatures:[186474d9], past signatures:[]}\n";
 
-    [Fact]
-    public async Task OutdatedPlayCopyIsNotRemovedButSentToPlayStore()
+    [Theory]
+    // #1809: mağaza kopyası çalışıyor, mağazada yenisi olmayabilir ("bir şey yapmanız gerekmez"). Desteklenen en eski
+    // sürümden eskiyse güncellemesi TV'deki Play Store'dan istenir.
+    [InlineData("0.9.140", false)]
+    [InlineData("0.9.139", true)]
+    public async Task OutdatedPlayCopyIsNeitherRemovedNorOverwritten(string onTv, bool tooOld)
     {
-        // 22 Ara: Play'den kurulmuş eski kopya (Play imzalı) kaldırılmaz, üstüne APK kurulmaz; güncellemesi TV'deki Play
-        // Store'dan (PlayUpdate). Masaüstü OpenPlayStore vermez: TV'de Play sayfası da açılmaz.
+        // 22 Ara: Play'den kurulmuş eski kopya (Play imzalı) kaldırılmaz, üstüne APK kurulmaz; TV'de Play sayfası da açılmaz.
         var dir = Directory.CreateTempSubdirectory().FullName;
         var apk = Path.Combine(dir, "couchsubs.apk");
         await File.WriteAllBytesAsync(apk, RandomNumberGenerator.GetBytes(3000));
         using var key = AndroidTvInstaller.LoadOrCreateKey(dir);
-        await using var tv = new FakeAdbd { TrustedKey = key, Reply = PlayDumpsys };
+        await using var tv = new FakeAdbd { TrustedKey = key, Reply = PlayDumpsys.Replace("0.9.140", onTv) };
         tv.Serve();
         var error = await Assert.ThrowsAsync<AndroidInstallException>(() =>
             new AndroidTvInstaller("127.0.0.1", dir, tv.Port).EnsureInstalledAsync(apk, "0.9.144"));
-        Assert.Equal(AndroidInstallError.PlayUpdate, error.Error);
+        Assert.Equal(tooOld ? AndroidInstallError.PlayUpdate : AndroidInstallError.PlayCopy, error.Error);
         Assert.DoesNotContain(tv.OpenedServices, s => s.Contains("uninstall") || s.StartsWith("exec:cmd package install") || s.Contains("pm install"));
         Assert.DoesNotContain(tv.OpenedServices, s => s.Contains("market://"));
     }
 
     [Fact]
-    public async Task OutdatedPlayCopyIsUpdatedThroughThePlayPage()
+    public async Task AutomaticCheckKeepsAWorkingPlayCopy()
     {
-        // OpenPlayStore (kullanıcının başlattığı kurulum): TV'de Play sayfası açılır, Play kopyası güncellenince açılır.
+        // Kendiliğinden denetim (kullanıcı kurulum istemedi): mağaza kopyası kurulu sayılır, hata çıkmaz (#1809).
         var dir = Directory.CreateTempSubdirectory().FullName;
         using var key = AndroidTvInstaller.LoadOrCreateKey(dir);
-        var opened = false;
+        await using var tv = new FakeAdbd { TrustedKey = key, Reply = PlayDumpsys };
+        tv.Serve();
+        var lines = new List<string>();
+        var installer = new AndroidTvInstaller("127.0.0.1", dir, tv.Port) { Log = lines.Add, AcceptPlayCopy = true };
+        var (version, installed) = await installer.EnsureInstalledAsync("yok.apk", "0.9.149");
+        Assert.Equal("0.9.140", version);
+        Assert.False(installed);
+        Assert.Contains(lines, l => l.Contains("mağaza kopyasına dokunulmuyor"));
+        Assert.DoesNotContain(tv.OpenedServices, s => s.Contains("uninstall") || s.Contains("install -r") || s.Contains("market://"));
+    }
+
+    /// <summary>
+    /// #1809 (CS-XDRMVH): seçeneksiz kurulum bütün profillere kuruyordu; TV'nin ayarlarından kaldırılan uygulama öbür profilde
+    /// kalıp Play Store'dan kurmayı engelliyordu. APK yalnız TV'de açık profile kurulur; TV kabul etmezse eski komut denenir.
+    /// </summary>
+    [Theory]
+    [InlineData("0\n", null, "exec:cmd package install -r --user 0 -S 3000")]
+    [InlineData("10\n", null, "exec:cmd package install -r --user 10 -S 3000")]
+    [InlineData("Error: unknown command 'get-current-user'\n", null, "exec:cmd package install -r -S 3000")]
+    [InlineData("10\n", "Failure [INSTALL_FAILED_USER_RESTRICTED]\n", "exec:cmd package install -r -S 3000")]
+    public async Task ApkIsInstalledOnlyForTheActiveProfile(string current, string? refusal, string expected)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var apk = Path.Combine(dir, "couchsubs.apk");
+        await File.WriteAllBytesAsync(apk, RandomNumberGenerator.GetBytes(3000));
+        using var key = AndroidTvInstaller.LoadOrCreateKey(dir);
         await using var tv = new FakeAdbd
         {
             TrustedKey = key,
-            ReplyFor = service =>
-            {
-                if (service.Contains("market://")) { opened = true; return "Starting: Intent { act=android.intent.action.VIEW }\n"; }
-                if (service.StartsWith("shell:dumpsys", StringComparison.Ordinal)) return opened ? PlayDumpsys.Replace("0.9.140", "0.9.149") : PlayDumpsys;
-                return null;
-            },
+            ReplyFor = service => service == "shell:am get-current-user" ? current : null,
+            ExecReplyFor = service => service.Contains("--user") ? refusal : null,
         };
         tv.Serve();
-        var installer = new AndroidTvInstaller("127.0.0.1", dir, tv.Port)
-        {
-            OpenPlayStore = true, PlayWait = TimeSpan.FromSeconds(5), PlayPoll = TimeSpan.FromMilliseconds(50),
-        };
-        var (version, installed) = await installer.EnsureInstalledAsync("yok.apk", "0.9.149");
+        var (version, installed) = await new AndroidTvInstaller("127.0.0.1", dir, tv.Port).EnsureInstalledAsync(apk, "0.9.149");
         Assert.True(installed);
         Assert.Equal("0.9.149", version);
-        Assert.DoesNotContain(tv.OpenedServices, s => s.Contains("uninstall") || s.StartsWith("exec:cmd package install"));
+        Assert.Equal(expected, tv.OpenedServices.Last(s => s.StartsWith("exec:cmd package install")));
+        Assert.Equal(refusal is null ? 1 : 2, tv.OpenedServices.Count(s => s.StartsWith("exec:cmd package install")));
     }
 
     [Fact]

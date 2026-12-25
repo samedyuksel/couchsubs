@@ -359,6 +359,40 @@ final class SubtitleServerTests: XCTestCase {
         XCTAssertEqual((unknown as? HTTPURLResponse)?.statusCode, 404)
     }
 
+    /// Mağazadan kurulmuş Android TV kopyasına bu cihazdaki paketin sürümü bildirilmez: TV'nin paneli mağazada olmayan sürüm için
+    /// "TV uygulaması eski" demesin (#1809). Bu cihazın kurduğu kopyaya ve öbür markalara bildirilir.
+    func testLinkLeavesOutTheVersionForStoreCopies() async throws {
+        let server = SubtitleServer(port: 0)
+        server.latestTVAppVersion = "0.9.149"
+        let port = try await server.start()
+        defer { server.stop() }
+        func latest(_ query: String, _ agent: String) async throws -> String? {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/events?\(query)")!)
+            request.setValue(agent, forHTTPHeaderField: "User-Agent")
+            let (bytes, _) = try await URLSession.shared.bytes(for: request)
+            var previous = ""
+            for try await line in bytes.lines {
+                if previous == "event: link", line.hasPrefix("data:") {
+                    return (try JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? [String: Any])?["latest"] as? String
+                }
+                previous = line
+            }
+            return nil
+        }
+        let androidTV = "Mozilla/5.0 (Linux; Android 11; iFFALCON) AppleWebKit/537.36"
+        let unknown = try await latest("v=0.9.140", androidTV)
+        XCTAssertNil(unknown)
+        let store = try await latest("v=0.9.148&store=play", androidTV)
+        XCTAssertNil(store)
+        let sideloaded = try await latest("v=0.9.144", androidTV)
+        XCTAssertEqual(sideloaded, "0.9.149")
+        server.knownTVApp = (host: "127.0.0.1", known: .init(fromPlay: false, version: "0.9.140"))
+        let known = try await latest("v=0.9.140", androidTV)
+        XCTAssertEqual(known, "0.9.149")
+        let samsung = try await latest("v=0.9.140", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.5)")
+        XCTAssertEqual(samsung, "0.9.149")
+    }
+
     /// `link` olayı bu cihazdaki TV paketinin sürümünü (`latest`) taşır; TV daha eskiyse paneli "TV uygulaması eski" der.
     func testLinkCarriesBundledTVAppVersion() async throws {
         let server = SubtitleServer(port: 0)

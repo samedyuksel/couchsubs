@@ -16,8 +16,10 @@ namespace CouchSubs.TvInstall.Android;
 /// <summary>
 /// Android TV kurulum hataları. <see cref="PlayUpdate"/>: TV'deki CouchSubs Google Play'den kurulmuş ve eski; kaldırılmaz, üstüne
 /// APK kurulmaz, güncellemesi TV'deki Play Store'dan yapılır (telefonlardaki REPLACE_NEEDED + Play kopyası).
+/// <see cref="PlayCopy"/>: TV'deki CouchSubs Google Play'den kurulmuş ve çalışıyor; paketten eski olsa da dokunulmaz,
+/// güncellemesi mağazadan kendiliğinden gelir (#1809).
 /// </summary>
-public enum AndroidInstallError { Unreachable, NotApproved, InstallFailed, ForeignApp, NotPaired, PairingFailed, PlayUpdate }
+public enum AndroidInstallError { Unreachable, NotApproved, InstallFailed, ForeignApp, NotPaired, PairingFailed, PlayUpdate, PlayCopy }
 
 public sealed class AndroidInstallException(AndroidInstallError error, string? detail = null)
     : Exception(detail is null ? error.ToString() : $"{error}: {detail}")

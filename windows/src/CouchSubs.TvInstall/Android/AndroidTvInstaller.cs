@@ -171,16 +171,22 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
             return (installed, false);
         }
         // Play'den kurulmuş (Play imzalı) eski kopya kaldırılmaz, üstüne APK kurulmaz (22 Ara: Google TV'de TV uygulaması TV'nin
-        // Play Store'undan kurulur). Güncellemesi de Play'den: PlayUpdate ("TV'deki Play Store'dan güncelleyin"). OpenPlayStore
-        // verilirse önce TV'de Play sayfası açılıp güncellenmesi beklenir (telefonların kurulum ekranındaki gibi). Masaüstü bunu
-        // vermez: güncelleme TV uygulaması bağlanınca kendiliğinden de deneniyor, oyun sırasında TV'de Play açılmasın.
-        // Kullanıcı "Kaldırıp Kur" derse (ReplaceForeign; Katman modu yalnız bu APK'da) kopya kaldırılıp APK kurulur.
+        // Play Store'undan kurulur). Güncellemesi de Play'den gelir ve mağazadaki sürüm bu paketten geride olabilir (#1809,
+        // CS-XDRMVH): desteklenen sürümdeki kopya kendiliğinden yapılan denetimde kurulu ve güncel sayılır (AcceptPlayCopy),
+        // kullanıcı kurmak isterse PlayCopy ("bir şey yapmanız gerekmez") döner. Kopya desteklenmeyecek kadar eskiyse PlayUpdate
+        // ("TV'deki Play Store'dan güncelleyin"). Kullanıcı "Kaldırıp Kur" derse (ReplaceForeign; Katman modu yalnız bu APK'da)
+        // kopya kaldırılıp APK kurulur.
         if (playCopy && !ReplaceForeign)
         {
-            if (OpenPlayStore && await InstallFromPlayAsync(adb, installed, true, cancellationToken, force: true) is { } updated)
-                return (updated, true);
-            throw new AndroidInstallException(AndroidInstallError.PlayUpdate,
-                $"TV'deki CouchSubs TV {installed} Google Play'den (Play imzası {PlaySignature}); TV'deki Play Store'dan güncellenmeli");
+            var origin = $"TV'deki CouchSubs TV {installed} Google Play'den (Play imzası {PlaySignature})";
+            if (installed is null || Versions.IsNewer(MinPlayVersion, installed))
+                throw new AndroidInstallException(AndroidInstallError.PlayUpdate, $"{origin}; TV'deki Play Store'dan güncellenmeli");
+            if (!AcceptPlayCopy)
+                throw new AndroidInstallException(AndroidInstallError.PlayCopy,
+                    $"{origin}; çalışmaya devam eder, güncellemesi TV'deki Play Store'dan gelir");
+            Log?.Invoke($"Android TV: {origin}, paket {version}; mağaza kopyasına dokunulmuyor, güncellemesi mağazadan gelir");
+            await GrantOverlayAsync(adb, cancellationToken);
+            return (installed, false);
         }
         // İlk kurulum ve bizim APK'mızın güncellemesi APK ile (PlayListed verilmiyor): bu yolu seçen kullanıcı hata ayıklamayı
         // açmış (Play Store'u olmayan TV ya da Katman modu); Play kopyasında Katman modu yok.
@@ -197,7 +203,7 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
                 $"kopyası kaldırılıp {version} kuruluyor: {removed.Trim()}");
         }
         Stall?.Enter("installing");
-        await InstallAsync(adb, apkPath, ReplaceForeign || IsOurs(dumpsys) || playCopy, cancellationToken);
+        await InstallAsync(adb, apkPath, ReplaceForeign || IsOurs(dumpsys) || playCopy, Log, cancellationToken);
         Installed = true;
         Stall?.Enter("launching");
         await GrantOverlayAsync(adb, cancellationToken);
@@ -206,10 +212,16 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
     }
 
     /// <summary>
-    /// Play'den kurulmuş eski kopyada TV'de Play sayfası açılıp güncellenmesi beklensin mi (yalnız kullanıcının başlattığı
-    /// kurulumda anlamlı). Verilmezse <see cref="AndroidInstallError.PlayUpdate"/> hemen döner.
+    /// Desteklenen en eski mağaza sürümü; Core'daki <c>TvAppSources.MinPlayVersion</c> ile aynı (deneme dosyası
+    /// tv-app-source.json ikisini de denetler).
     /// </summary>
-    public bool OpenPlayStore { get; init; }
+    public const string MinPlayVersion = "0.9.140";
+
+    /// <summary>
+    /// Kendiliğinden yapılan denetim (kullanıcı kurulum istemedi; AndroidTvApp verir): desteklenen sürümdeki mağaza kopyası hata
+    /// değil, kurulu uygulama sayılır.
+    /// </summary>
+    internal bool AcceptPlayCopy { get; set; }
 
     /// <summary>Kurulumun bekçisi (AndroidTvApp verir); adımların süresini ölçer, takılınca bağlantıyı kapatır.</summary>
     internal TvStall? Stall { get; set; }
@@ -340,14 +352,16 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
     /// (kullanıcı onayladı ya da TV'deki kopyanın bizim imzamızı taşıdığı kesin); yoksa
     /// <see cref="AndroidInstallError.ForeignApp"/>: başka imzalı uygulama kullanıcı onayı olmadan silinmez.
     /// </summary>
-    private static async Task InstallAsync(AdbConnection adb, string apkPath, bool mayUninstall, CancellationToken cancellationToken)
+    private static async Task InstallAsync(AdbConnection adb, string apkPath, bool mayUninstall, Action<string>? log,
+        CancellationToken cancellationToken)
     {
-        var result = await StreamInstallAsync(adb, apkPath, cancellationToken);
+        var user = await AndroidTvProfile.CurrentAsync(adb, cancellationToken);
+        var result = await ProfileInstallAsync(adb, apkPath, user, log, cancellationToken);
         if (result.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") || result.Contains("INSTALL_FAILED_VERSION_DOWNGRADE"))
         {
             if (!mayUninstall) throw new AndroidInstallException(AndroidInstallError.ForeignApp, result.Trim());
             await adb.RunAsync($"shell:pm uninstall {PackageName}", cancellationToken: cancellationToken);
-            result = await StreamInstallAsync(adb, apkPath, cancellationToken);
+            result = await ProfileInstallAsync(adb, apkPath, user, log, cancellationToken);
         }
         if (!result.Contains("Success"))
             throw new AndroidInstallException(AndroidInstallError.InstallFailed, result.Trim());
@@ -363,20 +377,33 @@ public sealed partial class AndroidTvInstaller(string host, string keyDirectory,
     internal static bool StreamInstallUnsupported(string output) =>
         !output.Contains("Success", StringComparison.Ordinal) && !output.Contains("Failure", StringComparison.Ordinal);
 
-    private static async Task<string> StreamInstallAsync(AdbConnection adb, string apkPath, CancellationToken cancellationToken)
+    /// <summary>
+    /// APK yalnız TV'de açık olan profile kurulur (<see cref="AndroidTvProfile"/>; #1809). Profil sorulamıyorsa (Android 6 ve
+    /// öncesi) ya da TV seçeneği kabul etmezse eski komutla, bütün profillere kurulur. Telefonlarla aynı.
+    /// </summary>
+    private static async Task<string> ProfileInstallAsync(AdbConnection adb, string apkPath, string? user, Action<string>? log,
+        CancellationToken cancellationToken)
+    {
+        var output = await StreamInstallAsync(adb, apkPath, user, cancellationToken);
+        if (user is null || !AndroidTvProfile.Refused(output)) return output;
+        log?.Invoke($"Android TV: yalnız açık profile ({user}) kurulamadı ({output.Trim()}); bütün profillere kuruluyor.");
+        return await StreamInstallAsync(adb, apkPath, null, cancellationToken);
+    }
+
+    private static async Task<string> StreamInstallAsync(AdbConnection adb, string apkPath, string? user, CancellationToken cancellationToken)
     {
         string streamed;
         await using (var apk = File.OpenRead(apkPath))
         {
             // Android 7 ve sonrası: dosyayı TV'ye ayrıca kopyalamadan doğrudan paket yöneticisine akıtır.
-            try { streamed = await adb.RunAsync($"exec:cmd package install -r -S {apk.Length}", apk, cancellationToken); }
+            try { streamed = await adb.RunAsync($"exec:cmd package install -r {AndroidTvProfile.Option(user)}-S {apk.Length}", apk, cancellationToken); }
             catch (AndroidInstallException error) when (error.Error == AndroidInstallError.InstallFailed) { streamed = $"exec: {error.Message}"; }
         }
         if (!StreamInstallUnsupported(streamed)) return streamed;
         // Android 5.1-6 (#1697: "/system/bin/sh: cmd: not found"; masaüstü bu hatayla duruyordu, telefonlar zaten böyle
         // kuruyordu): APK gönderilip pm install ile kurulur.
         await using (var apk = File.OpenRead(apkPath)) await adb.PushAsync(apk, TempApk, cancellationToken: cancellationToken);
-        var output = await adb.RunAsync($"shell:pm install -r {TempApk}", cancellationToken: cancellationToken);
+        var output = await adb.RunAsync($"shell:pm install -r {AndroidTvProfile.Option(user)}{TempApk}", cancellationToken: cancellationToken);
         try { await adb.RunAsync($"shell:rm -f {TempApk}", cancellationToken: cancellationToken); }
         catch (Exception error) when (error is not OperationCanceledException) { /* geçici dosya kalsa da kurulum tamam */ }
         return output;

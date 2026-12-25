@@ -1631,7 +1631,7 @@ final class PhoneModel: ObservableObject {
     /// almıştı; kayıtlı adreste ADB reddedildiği için TV ağda hiç aranmıyordu). Son dakikalarda kayıtsız tek adresten
     /// bağlantı geldiyse ve aynı Android TV olduğu doğrulanırsa kayıt o adrese taşınır. Mac, Windows ve Android ile aynı
     /// kural (`AndroidTVFollow`).
-    func followAndroidTV(from host: String, version: String) {
+    func followAndroidTV(from host: String, version: String, fromPlay: Bool = false) {
         let reporter = host.trimmingCharacters(in: .whitespaces)
         let saved: LGTV? = if let tv, tv.brand == .androidTV { tv }
             else if let installed = installedTVApp, installed.brand == .androidTV { LGTV(name: "Android TV", host: installed.host, brand: .androidTV) }
@@ -1650,9 +1650,9 @@ final class PhoneModel: ObservableObject {
             if self.tv?.brand == .androidTV {
                 self.tvMoved(to: moved)
             } else if let installed = self.installedTVApp {
-                self.saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version))
+                self.saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version, fromPlay: installed.fromPlay))
             }
-            self.tvAppReported(version, from: reporter)
+            self.tvAppReported(version, from: reporter, fromPlay: fromPlay)
         }
     }
 
@@ -1718,7 +1718,7 @@ final class PhoneModel: ObservableObject {
                 self.tvMoved(to: moved)
             } else if let installed = self.installedTVApp {
                 SamsungAppKnowledge.shared.carry(from: installed.host, to: moved.host)
-                self.saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version))
+                self.saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version, fromPlay: installed.fromPlay))
             }
             self.tvAppReported(version, from: reporter)
         }
@@ -1798,7 +1798,7 @@ final class PhoneModel: ObservableObject {
         guard let old, old != moved.host else { return }
         // Telefondan kurulan TV uygulamasının kaydı ve LG anahtarı da yeni adrese geçer (anahtar adrese göre saklanır).
         if let installed = installedTVApp, installed.brand == moved.brand, installed.host == old {
-            saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version))
+            saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: moved.host, port: installed.port, version: installed.version, fromPlay: installed.fromPlay))
         }
         if let update = tvAppUpdate, update.host == old {
             tvAppUpdate = TVAppUpdate(brand: update.brand, host: moved.host, port: update.port, installed: update.installed, bundled: update.bundled,
@@ -1873,7 +1873,7 @@ final class PhoneModel: ObservableObject {
             return nil
         }
         log(TVIdentity.movedLine(from: host, to: moved.host, how: how))
-        saveInstalledTVApp(InstalledTVApp(brand: brand, host: moved.host, port: installed.port, version: installed.version))
+        saveInstalledTVApp(InstalledTVApp(brand: brand, host: moved.host, port: installed.port, version: installed.version, fromPlay: installed.fromPlay))
         if brand == .lg, LGKeys.load(moved.host) == nil, let key = LGKeys.load(host) { LGKeys.save(moved.host, key: key) }
         return moved.host
     }
@@ -3230,22 +3230,47 @@ final class PhoneModel: ObservableObject {
         let savedTV = tv
         defer { checkingTVApp = false }
         let version: String
+        // Android TV'de kopyanın imzası da okunur: mağaza kopyası mı, bizim kurduğumuz mu (#1809).
+        let evidence: Bool?
         switch await TVAppVersionCheck.check(brand: target.0, host: target.1, port: target.2) {
         case .unknown: return
         case .missing:
             // TV'ye bağlanıldı ve listede CouchSubs yok: uygulama silinmiş (#1158); "kurulu" kaydı silinir.
             samsungAppMissing(host: target.1)
             return
-        case .version(let value): version = value
+        case .version(let value, let origin):
+            version = value
+            evidence = origin
         }
         // Denetim sürerken başka TV seçildiyse eski TV'nin sürümü yeni TV'nin kaydı olmaz.
         guard tv?.brand == savedTV?.brand, tv?.host == savedTV?.host else { return }
-        if Versions.isNewer(bundled, than: version) {
-            tvAppUpdate = TVAppUpdate(brand: target.0, host: target.1, port: target.2, installed: version, bundled: bundled)
+        let source = tvAppSource(brand: target.0, version: version, evidence: evidence, bundled: bundled)
+        if source.suggestsUpdate(version: version, bundled: bundled) {
+            tvAppUpdate = TVAppUpdate(brand: target.0, host: target.1, port: target.2, installed: version, bundled: bundled, fromPlay: source == .play)
         } else {
             tvAppUpdate = nil
         }
-        saveInstalledTVApp(InstalledTVApp(brand: target.0, host: target.1, port: target.2, version: version))
+        saveInstalledTVApp(InstalledTVApp(brand: target.0, host: target.1, port: target.2, version: version, fromPlay: target.0 == .androidTV ? source.fromPlay : nil))
+    }
+
+    private var lastTVAppSourceLine: String?
+
+    /// Android TV'deki kopyanın kaynağı (TV'nin Play Store'u mu, hata ayıklamayla kurulan APK mı; `TVAppSource`): mağaza kopyası
+    /// paketten eski diye güncelleme önerilmez, mağazada yenisi olmayabilir (#1809). Karar günlüğe bir kez yazılır. Başka
+    /// markada kopyayı hep telefon/bilgisayar kurar.
+    private func tvAppSource(brand: TVBrand, version: String, evidence: Bool?, bundled: String) -> TVAppSource {
+        guard brand == .androidTV else { return .adb }
+        let source = TVAppSource.of(version: version, evidence: evidence, known: knownTVApp)
+        let line = source.logLine(version: version, bundled: bundled)
+        if line != lastTVAppSourceLine { InstallLog.shared.write(line) }
+        lastTVAppSourceLine = line
+        return source
+    }
+
+    /// Kayıtlı Android TV'deki kopya için bilinenler; başka markada ya da kayıt yoksa nil.
+    private var knownTVApp: TVAppSource.Known? {
+        guard let installed = installedTVApp, installed.brand == .androidTV else { return nil }
+        return TVAppSource.Known(fromPlay: installed.fromPlay, version: installed.version)
     }
 
     /// TV uygulaması altyazı akışına bağlanıp sürümünü bildirdi (boş: 0.9.69'den eski, sürüm bildirmeyen uygulama). LG'de
@@ -3267,7 +3292,7 @@ final class PhoneModel: ObservableObject {
             lastOtherTVReport = host
             tvAppMissing = false
             // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
-            followAndroidTV(from: host, version: version)
+            followAndroidTV(from: host, version: version, fromPlay: fromPlay)
             // Samsung TV yeni adres almış olabilir (#1862, CS-KR3ECF): aynı TV ise kayıt taşınır, bildirim yeniden işlenir.
             followSamsungTV(from: host, version: version)
             return
@@ -3284,17 +3309,21 @@ final class PhoneModel: ObservableObject {
             return
         }
         guard let bundled = TVPackages.version(for: target.0) else { return }
-        if SubtitleServer.isTVAppOutdated(reported: version, bundled: bundled) {
+        let source = tvAppSource(brand: target.0, version: version, evidence: fromPlay ? true : nil, bundled: bundled)
+        if source.suggestsUpdate(version: version, bundled: bundled) {
             let installed = version.isEmpty ? SubtitleServer.unreportedTVAppVersion : version
             if tvAppUpdate == nil { SubtitleLog.write("TV uygulaması eski: TV \(installed), bu telefondaki paket \(bundled).") }
             tvAppUpdate = TVAppUpdate(brand: target.0, host: target.1, port: target.2, installed: installed, bundled: bundled,
-                                      fromPlay: fromPlay && target.0 == .androidTV)
+                                      fromPlay: source == .play)
         } else {
             tvAppUpdate = nil
-            if !version.isEmpty, installedTVApp?.version != version, let installed = installedTVApp {
-                saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: installed.host, port: installed.port, version: version))
-            }
         }
+        // Android TV'de kaynak da kayda geçer (öneri çıksa da): sonraki bağlantıda `latest` ve öneri ona göre belirlenir.
+        guard let saved = installedTVApp, !version.isEmpty, tvAppUpdate == nil || saved.brand == .androidTV else { return }
+        let record = InstalledTVApp(brand: saved.brand, host: saved.host, port: saved.port, version: version,
+                                    fromPlay: saved.brand == .androidTV ? source.fromPlay : nil)
+        if record != saved { saveInstalledTVApp(record) }
+        shareLatestTVAppVersion()
     }
 
     /// LG, kurulumdan ya da kapat-aç'tan sonraki ilk sürüm bildirimi: çalışan uygulama kurulan sürümdeyse denetim biter;
@@ -3353,6 +3382,11 @@ final class PhoneModel: ObservableObject {
             try await startServer()
         }
         tvAppMissing = false
+        // Kayıtlı Android TV kaldıysa kopyası artık mağazadan: telefonun paketi daha yeni diye güncelleme önerilmez (#1809).
+        if let installed = installedTVApp, installed.brand == .androidTV {
+            saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: installed.host, port: installed.port, version: installed.version, fromPlay: true))
+            tvAppUpdate = nil
+        }
         if !settings.output.showsOnTV { settings.output = .tv }
         // TV'de CouchSubs şimdi açılıyor: eşleşme iki dakika açık kalır, TV'nin kodu bu telefonda onaylanır.
         server.pairing.open()
@@ -3361,14 +3395,15 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Telefondan kurulum ya da sürüm denetimi bitti: TV hatırlanır. Android TV onaysız eşlendiği için altyazı hedefi olur.
-    func tvAppInstalled(brand: TVBrand, host: String, port: UInt16?, version: String) async {
+    /// `fromPlay`: TV'deki kopya TV'nin Play Store'undan kurulmuş; telefon ona dokunmadı (#1809).
+    func tvAppInstalled(brand: TVBrand, host: String, port: UInt16?, version: String, fromPlay: Bool = false) async {
         // LG: kurulum (ya da kapat-aç) açık uygulamayı kapatıp açtı; açılan uygulamanın bildirdiği sürüm denetlenir.
         if brand == .lg {
             lgRunningCheck = TVAppRunningCheck(expected: version)
             tvAppStaleRunning = nil
         }
-        saveInstalledTVApp(InstalledTVApp(brand: brand, host: host, port: port, version: version))
-        if tvAppUpdate?.brand == brand, !Versions.isNewer(tvAppUpdate?.bundled ?? "", than: version) { tvAppUpdate = nil }
+        saveInstalledTVApp(InstalledTVApp(brand: brand, host: host, port: port, version: version, fromPlay: brand == .androidTV ? fromPlay : nil))
+        if tvAppUpdate?.brand == brand, fromPlay || !Versions.isNewer(tvAppUpdate?.bundled ?? "", than: version) { tvAppUpdate = nil }
         tvAppMissing = false
         // Kurulan TV altyazı hedefi olur (Android'deki TvAppUpdate.installed gibi); yoksa kurulumun 3. adımında "Devam"
         // kapalı kalıyor, uygulama her açılışta yine o adımdan başlıyordu (#113).
@@ -3412,7 +3447,7 @@ final class PhoneModel: ObservableObject {
     /// CS-DS23XU): sonraki açma, sürüm denetimi ve güncelleme yeni porta gider. Mac, Windows ve Android ile aynı.
     func androidTVPortChanged(host: String, port: UInt16) {
         guard let installed = installedTVApp, installed.brand == .androidTV, installed.host == host, installed.port != port else { return }
-        saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: host, port: port, version: installed.version))
+        saveInstalledTVApp(InstalledTVApp(brand: installed.brand, host: host, port: port, version: installed.version, fromPlay: installed.fromPlay))
     }
 
     /// Başka bir TV seçildi ya da kurulum sıfırlandı: önceki TV'deki uygulamanın kaydı ve ona ait öneriler bırakılır. Eskiden
@@ -3542,6 +3577,11 @@ final class PhoneModel: ObservableObject {
     private func shareLatestTVAppVersion() {
         let brand = installedTVApp?.brand ?? tv?.brand ?? .lg
         server.latestTVAppVersion = TVPackages.version(for: brand) ?? TVPackages.lgVersion
+        if let installed = installedTVApp, let known = knownTVApp {
+            server.knownTVApp = (installed.host, known)
+        } else {
+            server.knownTVApp = nil
+        }
     }
 
     private func startServer() async throws {

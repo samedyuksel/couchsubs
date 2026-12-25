@@ -29,6 +29,8 @@ public static class StoreKeys
     public const string TvDevKey = "tvDevKey";
     /// <summary>Samsung ve Android TV'ye CouchSubs'ın kurduğu sürüm (LG'de sürüm TV'den okunur).</summary>
     public const string TvAppVersion = "tvAppVersion";
+    /// <summary><see cref="TvAppVersion"/>'daki Android TV kopyası TV'nin Play Store'undan mı (bkz. TvAppRecord; #1809).</summary>
+    public const string TvAppFromPlay = "tvAppFromPlay";
     /// <summary>TV uygulamasının daha önce bağlandığı Samsung TV'nin adresi (bkz. SamsungAppKnowledge).</summary>
     public const string TvAppSeen = "tvAppSeen";
     /// <summary>LG geliştirici modu süresinin son uzatıldığı an.</summary>

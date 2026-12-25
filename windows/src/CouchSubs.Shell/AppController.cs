@@ -137,6 +137,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         this.services = services;
         this.store = store;
+        tvAppRecord = new TvAppRecord(store);
         this.settingsStore = settingsStore;
         this.sleep = sleep;
         this.text = text;
@@ -480,6 +481,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// </remarks>
     /// <param name="fromPlay">TV uygulaması Google Play'den kurulmuş (TV 0.9.149+ akışta bildirir): güncellemesi TV'deki Play
     /// Store'dan yapılır, bu bilgisayar kurmayı denemez (22 Ara).</param>
+    /// <remarks>Android TV'de mağazadan kurulmuş (ya da kurulmuş olabilecek) kopya paketten eski olsa da öneri çıkmaz: mağazada
+    /// yenisi olmayabilir (#1809; kural <see cref="TvAppSources"/>, kayıt <see cref="TvAppRecord"/>).</remarks>
     public void TvAppReported(string version, string host = "", bool fromPlay = false)
     {
         runningTvAppVersion = version;
@@ -490,12 +493,24 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (lastOtherTvReport != host) SubtitleLog.Write(SubtitleServer.OtherTvReportLine(host, tv?.Host ?? "", version));
             lastOtherTvReport = host;
             // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
-            _ = FollowAndroidTvAsync(host, version);
+            _ = FollowAndroidTvAsync(host, version, fromPlay);
             // Samsung TV yeni adres almış olabilir (#1862, CS-KR3ECF): aynı TV ise kayıt taşınır, bildirim yeniden işlenir.
             _ = FollowSamsungTvAsync(host, version);
             return;
         }
         if (tv?.Brand == TvBrand.Lg && LgRunningReported(version)) return;
+        if (tv?.Brand == TvBrand.AndroidTv)
+        {
+            var source = tvAppRecord.Report(version, fromPlay, BundledVersionForTv ?? "");
+            ShareLatestTvAppVersion();
+            fromPlay = source == TvAppSource.Play;
+            if (!TvAppSources.SuggestsUpdate(version, BundledVersionForTv ?? "", source))
+            {
+                TvAppOutdated = null;
+                if (source == TvAppSource.Unknown) _ = CheckTvAppSourceAsync();
+                return;
+            }
+        }
         if (BundledVersionForTv is not { } bundled || !SubtitleServer.IsTvAppOutdated(version, bundled))
         {
             TvAppOutdated = null;
@@ -506,11 +521,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var play = fromPlay && tv?.Brand == TvBrand.AndroidTv;
         TvAppOutdated = new TvAppOutdated(installed, bundled, play);
         if (!first) return;
-        if (play)
-        {
-            SubtitleLog.Write($"TV uygulaması eski: TV {installed} (Google Play'den), bu bilgisayardaki paket {bundled}; TV'deki Play Store'dan güncellenmesi bekleniyor.");
-            return;
-        }
+        if (play) return;
         // Sessiz güncelleme en çok saatte bir denenir: bağlantı her kopup geldiğinde (uyarı bağlantı kalkınca düşer)
         // başarısız kurulum yeniden denenmesin (Mac ile aynı).
         if (lastTvAppAutoUpdate is { } last && DateTime.UtcNow - last < TvAppAutoUpdateInterval)
@@ -523,6 +534,21 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         _ = RefreshTvAppAsync();
     }
 
+    private readonly TvAppRecord tvAppRecord;
+
+    /// <summary>
+    /// TV'deki kopyanın mağazadan mı bu bilgisayardan mı kurulduğu bilinmiyor: kullanıcıya bir şey söylenmez. TV'de hata ayıklama
+    /// açıksa (en çok saatte bir) sessiz denetim kopyanın imzasına bakar; bizim kopyamızsa günceller, mağaza kopyasına dokunmaz.
+    /// </summary>
+    private async Task CheckTvAppSourceAsync()
+    {
+        if (tv is not { Brand: TvBrand.AndroidTv, Host.Length: > 0 } target) return;
+        if (lastTvAppAutoUpdate is { } last && DateTime.UtcNow - last < TvAppAutoUpdateInterval) return;
+        if (!await services.IsAndroidDebugOnAsync(target.Host)) return;
+        lastTvAppAutoUpdate = DateTime.UtcNow;
+        await RefreshTvAppAsync();
+    }
+
     /// <summary>Kayıtsız adreslerden bağlanan TV uygulamalarının izi (Android TV'nin yeni adresi; #1757).</summary>
     private readonly AndroidTvFollow.Tracker androidTvFollow = new();
 
@@ -532,7 +558,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// geldiyse ve aynı Android TV olduğu doğrulanırsa kayıt o adrese taşınır, bekçi yeni adresle yeniden kurulur. Mac, iPhone
     /// ve Android ile aynı kural (<see cref="AndroidTvFollow"/>).
     /// </summary>
-    private async Task FollowAndroidTvAsync(string host, string version)
+    private async Task FollowAndroidTvAsync(string host, string version, bool fromPlay)
     {
         host = host.Trim();
         var now = Clock();
@@ -549,7 +575,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             TvMoved(found.Tv);
             RestartKeeperForMovedTv();
             TvNotResponding = false;
-            TvAppReported(version, host);
+            TvAppReported(version, host, fromPlay);
         }
         catch (Exception error)
         {
@@ -1868,8 +1894,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private string? InstalledAppVersion => store.Load<string>(StoreKeys.TvAppVersion);
 
-    private bool NeedsInstall(BundledTvApp bundled) =>
-        InstalledAppVersion is not { } installed || DevModeInstaller.IsNewer(bundled.Version, installed);
+    private bool NeedsInstall(BundledTvApp bundled) => tv?.Brand == TvBrand.AndroidTv ? tvAppRecord.NeedsInstall(bundled.Version)
+        : InstalledAppVersion is not { } installed || DevModeInstaller.IsNewer(bundled.Version, installed);
 
     private async Task RefreshLgAppAsync(LgTv target)
     {
@@ -2129,7 +2155,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (addressChanged && target.Host.Length > 0) services.WriteTvInstallLog(TvReach.MovedLine(target.Host, located.Host));
             tv = located;
             store.Save(StoreKeys.Tv, located);
-            store.Save(StoreKeys.TvAppVersion, version);
+            tvAppRecord.SaveInstalled(version, bundled.Version);
+            ShareLatestTvAppVersion();
             Changed(nameof(Tv));
             TvApp = new TvAppState(TvAppKind.UpToDate, version);
             if (addressChanged && keeper is not null)
@@ -3267,7 +3294,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         xboxGeneration++;
         services.Xbox?.Clear();
         foreach (var key in new[] { StoreKeys.AccountId, StoreKeys.Console, StoreKeys.ConsoleKind, StoreKeys.ConsoleKindLocked, StoreKeys.XboxToken, StoreKeys.XboxConsole,
-                     StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion, StoreKeys.TvAppSeen, StoreKeys.SetupComplete, StoreKeys.LoginPasscode }) store.Remove(key);
+                     StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion, StoreKeys.TvAppFromPlay, StoreKeys.TvAppSeen, StoreKeys.SetupComplete, StoreKeys.LoginPasscode }) store.Remove(key);
         SamsungAppKnowledge.Forget(tv?.Host);
         accountId = null;
         console = null;
@@ -5527,7 +5554,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// Bu bilgisayardaki TV paketinin sürümü altyazı akışının <c>link</c> olayıyla TV'ye gider; TV'deki uygulama daha
     /// eskiyse TV'nin paneli "TV uygulaması eski" der (GitHub #1199). TV seçilmemişse LG paketi (sürümler aynı).
     /// </summary>
-    private void ShareLatestTvAppVersion() => server.LatestTvAppVersion = BundledVersionForTv ?? services.BundledTvAppVersion;
+    private void ShareLatestTvAppVersion()
+    {
+        server.LatestTvAppVersion = BundledVersionForTv ?? services.BundledTvAppVersion;
+        server.KnownTvApp = tv is { Brand: TvBrand.AndroidTv } target && tvAppRecord.Known is { } known ? (target.Host, known) : null;
+    }
 
     private async Task StartServerAsync()
     {

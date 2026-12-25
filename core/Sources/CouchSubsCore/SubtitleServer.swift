@@ -341,6 +341,14 @@ public final class SubtitleServer: @unchecked Sendable {
     }
     private var latestVersion: String?
 
+    /// Kayıtlı Android TV'nin (adresi) uygulaması için bu cihazda bilinenler: mağazadan kurulmuş kopyaya `latest` bildirilmez,
+    /// yoksa TV'nin paneli mağazada olmayan sürüm için "TV uygulaması eski" der (#1809). nil: bilinmiyor. Windows ve Android ile aynı.
+    public var knownTVApp: (host: String, known: TVAppSource.Known)? {
+        get { queue.sync { knownApp } }
+        set { queue.sync { knownApp = newValue } }
+    }
+    private var knownApp: (host: String, known: TVAppSource.Known)?
+
     /// Bağlantı canlı tutma çerçevesi: yorum satırını EventSource görmez; adlı "ping" olayını TV görür ve
     /// bir süre gelmezse yarı açık kalmış bağlantıyı kapatıp yeniden bağlanır (Windows ile aynı).
     static let pingFrame = ": ping\n\nevent: ping\ndata: {}\n\n"
@@ -1277,6 +1285,7 @@ public final class SubtitleServer: @unchecked Sendable {
             }
             if !obs, let port = Self.hdmiPort(request.parameter("hdmi")) { reportedPort = port }
             var unreported = false
+            var latest = ""
             if !obs {
                 let version = Self.tvAppVersion(request.parameter("v"))
                 reportedVersion = version
@@ -1286,6 +1295,9 @@ public final class SubtitleServer: @unchecked Sendable {
                 if case let .hostPort(host, _) = connection.endpoint { peer = SubtitleAccess.tvHost(fromPeer: "\(host)") }
                 // TV uygulamasının sistemi (Tizen/webOS/Android TV): yanlış markayla kaydedilmiş TV'nin onarımı için (#1862).
                 TVAppPlatform.Registry.shared.record(host: peer, userAgent: request.userAgent)
+                latest = TVAppSource.latest(for: TVAppPlatform.of(userAgent: request.userAgent), version: version, reportsPlay: reportedFromPlay,
+                                            bundled: Self.tvAppVersion(latestVersion),
+                                            known: knownApp.flatMap { Self.isFromSavedTV(reporter: peer, saved: $0.host) ? $0.known : nil })
                 if let handler = onTVAppVersion { DispatchQueue.main.async { handler(version, peer) } }
                 if let handler = onTVInputChosen,
                    let port = Self.chosenInput(hdmi: request.parameter("hdmi"), by: request.parameter("hdmiBy")) {
@@ -1293,7 +1305,7 @@ public final class SubtitleServer: @unchecked Sendable {
                 }
             }
             openStream(connection, viewer: obs, legacy: unreported, cors: cors,
-                       viewerKind: ViewerLinkLog.kind(request.parameter("viewer")))
+                       viewerKind: ViewerLinkLog.kind(request.parameter("viewer")), latest: latest)
         } else if method == "GET" && path == "/ack" {
             // TV'nin alındısı (bkz. ackTimeout). Bilinmeyen kimlik: sunucuda bu bağlantı yok, TV yeniden bağlanmalı.
             if let id = linkIds[request.parameter("c") ?? ""], clients[id] != nil {
@@ -1348,7 +1360,7 @@ public final class SubtitleServer: @unchecked Sendable {
     }
 
     private func openStream(_ connection: NWConnection, viewer: Bool = false, legacy: Bool = false, cors: String = "",
-                            viewerKind: String = "viewer") {
+                            viewerKind: String = "viewer", latest: String = "") {
         var head = "HTTP/1.1 200 OK\r\n"
         head += "Content-Type: text/event-stream; charset=utf-8\r\n"
         head += "Cache-Control: no-cache\r\n"
@@ -1366,7 +1378,7 @@ public final class SubtitleServer: @unchecked Sendable {
             let link = Self.makeLinkId()
             linkIds[link] = id
             var json: [String: Any] = ["id": link]
-            if let latest = latestVersion, !Self.tvAppVersion(latest).isEmpty { json["latest"] = latest }
+            if !latest.isEmpty { json["latest"] = latest }
             head += Self.frame(event: "link", json: json)
         }
         head += regionReplay(tv: viewer || tvEnabled)

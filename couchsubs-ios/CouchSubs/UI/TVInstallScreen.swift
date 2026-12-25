@@ -387,6 +387,9 @@ struct AndroidTVInstallSection: View {
     @State private var phase = TVInstallPhase.idle
     @State private var replaceNeeded = false
     @State private var foreignApp = false
+    /// TV'de TV'nin Play Store'undan kurulmuş, çalışan kopyanın sürümü: telefon ona dokunmaz, beklemez de. Kullanıcı ana ekrana
+    /// döner ya da kopyayı kaldırıp bu telefonunkini kurar (#1809; Android'deki AndroidState.StoreCopy ile aynı).
+    @State private var storeCopy: String?
     /// 5555'e bağlanılamadı: "Kablosuz hata ayıklamayla dene" gösterilir (GitHub #478).
     @State private var offerWireless = false
     @State private var started = false
@@ -471,6 +474,8 @@ struct AndroidTVInstallSection: View {
             // Eskiden yalnız genel "TV yanıt vermedi" yazısı vardı; 5555 kapalı TV'de çözüm kablosuz hata ayıklamadır.
             InstallErrorBox(text: TVText.androidErrLegacyClosed)
             Button(TVText.androidTryWireless) { switchToWireless() }.buttonStyle(.mobileSecondary)
+        } else if let storeCopy, !phase.isWorking {
+            MobileNote(text: TVText.androidStoreCopy(storeCopy), tone: Mobile.Palette.secondary)
         } else {
             InstallResult(phase: phase)
         }
@@ -478,7 +483,7 @@ struct AndroidTVInstallSection: View {
             Button(TVText.androidReplace) { install(allowReplace: true) }.buttonStyle(.mobileDestructive)
         }
         Group {
-            if phase.isDone {
+            if phase.isDone || (storeCopy != nil && !phase.isWorking) {
                 Button(TVText.goHome, action: onDone).buttonStyle(.mobilePrimary)
             } else {
                 Button(phase == .idle || phase.isWorking ? TVText.button : TVText.retry) { install() }
@@ -539,6 +544,7 @@ struct AndroidTVInstallSection: View {
         let selectedPairing = pairing
         let usedWireless = wireless
         replaceNeeded = false
+        storeCopy = nil
         offerWireless = false
         phase = .working(pairing != nil ? .pairing : .connecting)
         working = true
@@ -632,9 +638,18 @@ struct AndroidTVInstallSection: View {
                                          replaceForeign: replaceForeign)
                 }, progress: { step in if phase.isWorking { phase = .working(step) } })
                 phase = .done(version: result.version, installed: result.installed)
-                await model.tvAppInstalled(brand: .androidTV, host: target.0, port: target.1 == AdbConnection.defaultPort ? nil : target.1, version: result.version)
+                await model.tvAppInstalled(brand: .androidTV, host: target.0, port: target.1 == AdbConnection.defaultPort ? nil : target.1, version: result.version,
+                                           fromPlay: result.fromPlay)
             } catch let failure as AndroidInstallFailure {
                 replaceNeeded = failure.error == .replaceNeeded
+                if failure.installedFromPlay, let version = failure.installedVersion, !TVAppSource.isPlayCopyTooOld(version) {
+                    // TV uygulaması kurulu ve çalışır: TV kaydedilir, kaynağı bilindiği için güncelleme önerilmez (#1809).
+                    storeCopy = version
+                    phase = .idle
+                    await model.tvAppInstalled(brand: .androidTV, host: target.0, port: target.1 == AdbConnection.defaultPort ? nil : target.1, version: version,
+                                               fromPlay: true)
+                    return
+                }
                 foreignApp = failure.error == .foreignApp
                 offerWireless = AdbMode.offersWireless(wireless: usedWireless, error: failure.error)
                 phase = .failed(text: failureText(failure))

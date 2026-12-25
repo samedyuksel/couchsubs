@@ -58,6 +58,8 @@ struct InstalledTVApp: Codable, Equatable {
     /// Android TV'nin ADB portu (kablosuz hata ayıklamada değişir).
     var port: UInt16?
     var version: String
+    /// Android TV'deki kopya TV'nin Play Store'undan mı kurulmuş (nil: bilinmiyor, eski kayıt; bkz. `TVAppSource`, #1809).
+    var fromPlay: Bool?
 
     /// Bu Android TV'ye en son hangi ADB portundan ulaşıldı (kablosuz hata ayıklamada değişir); bilinmiyorsa 5555.
     static func adbPort(for host: String, defaults: UserDefaults = .standard) -> UInt16 {
@@ -95,14 +97,15 @@ struct TVAppUpdate: Equatable {
 enum TVAppVersionCheck {
     /// Sessiz denetimin sonucu: sürüm, kesin "TV'de CouchSubs yok" (Samsung'da sdb bağlandı, `vd_applist` okundu,
     /// CouchSubs yok) ya da bilinmiyor (TV'ye ulaşılamadı, liste okunamadı).
+    /// `fromPlay`: Android TV'deki kopyanın imzasından okunan kaynağı (true: Google Play, false: bizim anahtarımız, nil: okunamadı).
     enum Outcome: Equatable {
-        case version(String)
+        case version(String, fromPlay: Bool? = nil)
         case missing
         case unknown
     }
 
     static func installedVersion(brand: TVBrand, host: String, port: UInt16?) async -> String? {
-        if case .version(let version) = await check(brand: brand, host: host, port: port) { return version }
+        if case .version(let version, _) = await check(brand: brand, host: host, port: port) { return version }
         return nil
     }
 
@@ -116,10 +119,10 @@ enum TVAppVersionCheck {
             case .androidTV:
                 let port = port ?? AdbConnection.defaultPort
                 guard PosixSocket.isOpen(host: host, port: port),
-                      let version = try? AndroidTvInstaller(host: host, port: port).installedVersion() else { return .unknown }
-                return .version(version)
+                      let copy = try? AndroidTvInstaller(host: host, port: port).installedCopy() else { return .unknown }
+                return .version(copy.version, fromPlay: copy.fromPlay)
             case .lg:
-                return LGPhoneInstall.installedVersion(host: host).map(Outcome.version) ?? .unknown
+                return LGPhoneInstall.installedVersion(host: host).map { Outcome.version($0) } ?? .unknown
             }
         }.value
     }

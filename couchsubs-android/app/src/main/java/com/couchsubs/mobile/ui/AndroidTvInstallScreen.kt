@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
+import com.couchsubs.mobile.core.TvAppSource
 import com.couchsubs.mobile.tv.InstalledTv
 import com.couchsubs.mobile.tv.TvAddress
 import com.couchsubs.mobile.tv.TvAppUpdate
@@ -66,6 +67,11 @@ private sealed interface AndroidState {
     /** [message]: formun kendi uyarısı (port eksik vb.); verilirse olduğu gibi gösterilir. */
     data class Failed(val error: AndroidInstallError?, val detail: String?, val fromPlay: Boolean = false, val notResponding: Boolean = false,
                       val message: String? = null) : AndroidState
+    /**
+     * TV'de TV'nin Play Store'undan kurulmuş, çalışan bir kopya var ([version]); telefon ona dokunmaz, beklemez de. Kullanıcı ana
+     * ekrana döner ya da kopyayı kaldırıp bu telefonunkini kurar (#1809; iPhone ile aynı).
+     */
+    data class StoreCopy(val version: String) : AndroidState
 }
 
 /** Android TV kurulumu: seçilen hata ayıklama türü de sürer (dönülünce adres alanı ve hata metni ona göre). */
@@ -203,6 +209,8 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                 }
             }
             val chosenPairing = installPairing
+            // Son denenen adres (TV yeni adreste bulunduysa değişir).
+            var reached = target.first
             state = try {
                 val (installedAt, result) = withContext(Dispatchers.IO) {
                     val (apk, version) = TvPackages.androidTv(app)
@@ -214,8 +222,8 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                         pairing = chosenPairing,
                         progress = { step -> main.post { if (state is AndroidState.Working) state = AndroidState.Working(step) } },
                         log = InstallLog(logFile),
-                        // İlk kurulum APK ile; Play'den kurulmuş kopyanın güncellemesinde TV'de Play sayfası açılır (installCore).
-                    ).ensureInstalled({ apk.readBytes() }, version, allowReplace)
+                        // İlk kurulum APK ile; Play'den kurulmuş kopyaya kullanıcı istemedikçe dokunulmaz (installCore).
+                    ).also { reached = at }.ensureInstalled({ apk.readBytes() }, version, allowReplace)
                     try {
                         target.first to try {
                             runAt(target.first)
@@ -247,12 +255,18 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
                         }
                     }
                 }
-                TvAppUpdate.installed(InstalledTv(TvBrand.ANDROID_TV, installedAt, target.second, result.version))
+                TvAppUpdate.installed(InstalledTv(TvBrand.ANDROID_TV, installedAt, target.second, result.version, fromPlay = result.fromPlay))
                 AndroidState.Done(result.version, result.installed)
             } catch (error: TvNotRespondingException) {
                 AndroidState.Failed(AndroidInstallError.UNREACHABLE, null, notResponding = true)
             } catch (error: AndroidInstallException) {
-                AndroidState.Failed(error.error, error.detail, error.installedFromPlay)
+                val storeVersion = error.installedVersion?.takeIf { error.installedFromPlay && !TvAppSource.isPlayCopyTooOld(it) }
+                if (storeVersion == null) AndroidState.Failed(error.error, error.detail, error.installedFromPlay)
+                else {
+                    // TV uygulaması kurulu ve çalışır: TV kaydedilir, kaynağı bilindiği için güncelleme önerilmez (#1809).
+                    TvAppUpdate.installed(InstalledTv(TvBrand.ANDROID_TV, reached, target.second, storeVersion, fromPlay = true))
+                    AndroidState.StoreCopy(storeVersion)
+                }
             } catch (error: Exception) {
                 Log.w(TAG, "Android TV kurulumu başarısız", error)
                 AndroidState.Failed(null, error.message ?: error.javaClass.simpleName)
@@ -270,7 +284,7 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
     LaunchedEffect(preset) { if (preset != null && state is AndroidState.Idle && address.isNotBlank()) install() }
 
     ScreenScaffold(top = { TopBar(onBack = onBack) }, ambient = true, bottom = {
-        if (state is AndroidState.Done) PrimaryButton(stringResource(R.string.tvinstall_go_home), onClick = onDone)
+        if (state is AndroidState.Done || state is AndroidState.StoreCopy) PrimaryButton(stringResource(R.string.tvinstall_go_home), onClick = onDone)
         // Play Store yolu: TV uygulamasını kullanıcı TV'de kurar; telefon yalnız altyazıyı TV'ye yollamaya geçer.
         else if (!debugPath) PrimaryButton(stringResource(R.string.tvinstall_android_play_done)) {
             TvAppUpdate.installedFromStore(context)
@@ -334,6 +348,10 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
             AndroidState.Idle -> Unit
             is AndroidState.Working -> InstallWorking(current.step)
             is AndroidState.Done -> InstallDone(stringResource(if (current.installed) R.string.tvinstall_done else R.string.tvinstall_up_to_date, current.version))
+            is AndroidState.StoreCopy -> {
+                NoteTile(stringResource(R.string.tvinstall_android_store_copy, current.version), Tokens.Color.secondary)
+                DestructiveButton(stringResource(R.string.tvinstall_android_replace), Modifier.fillMaxWidth()) { install(allowReplace = true) }
+            }
             is AndroidState.Failed -> {
                 // Eskiden yalnız genel "TV yanıt vermedi" yazısı vardı; 5555 kapalı TV'de çözüm kablosuz hata ayıklamadır.
                 val wirelessFix = !current.notResponding && AdbMode.offersWireless(wireless, current.error)

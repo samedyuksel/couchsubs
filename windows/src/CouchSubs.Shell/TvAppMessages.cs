@@ -73,6 +73,13 @@ public static class TvAppMessages
     public const string PlayUpdateMessage =
         "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and choose Update (a new version can take a few hours to show up on Play). Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.";
 
+    /// <summary>
+    /// Android TV: TV'deki CouchSubs Google Play'den kurulmuş ve çalışıyor (#1809); mağazada güncelleme yoksa yapılacak bir şey
+    /// yok. Mac'teki playCopy metniyle aynı.
+    /// </summary>
+    public const string PlayCopyMessage =
+        "CouchSubs on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working. Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.";
+
     /// <summary>Android TV'ye ulaşılamadı: TV uygulaması Play Store'dan kurulduysa hata ayıklama gerekmez (Mac ile aynı).</summary>
     public const string PlayStoreHint = "If you installed the TV app from the Play Store on the TV, update it from the Play Store too; no debugging is needed.";
 
@@ -86,6 +93,8 @@ public static class TvAppMessages
         if (state.Error is not { } error) return "";
         // Soru penceresinin metni; "Vazgeç"ten sonra kartta da bu kalır ("Yeniden dene" yine sorar).
         if (error == DevModeError.ForeignApp) return text[ForeignAppMessage];
+        // Sorun yok, yapılacak bir şey de yok: günlük isteme satırı eklenmez (Mac ile aynı).
+        if (error == DevModeError.PlayCopy) return text[PlayCopyMessage];
         var samsung = brand == TvBrand.Samsung;
         if (error == DevModeError.HostPcMismatch)
             // Adres modemde her seferinde değişiyorsa (X, 3 kişi) kalıcı çözüm: sabit IP (Mac kartıyla aynı).
@@ -180,6 +189,7 @@ public static class TvAppMessages
             "The connection to the TV dropped during the install. Keep the TV on and on the same network as this computer, then try again.",
         DevModeError.ForeignApp => ForeignAppMessage,
         DevModeError.PlayUpdate => PlayUpdateMessage,
+        DevModeError.PlayCopy => PlayCopyMessage,
         _ => "The TV app could not be installed. Try again; if it fails again, send us the reason below.",
     };
 }

@@ -263,6 +263,7 @@ enum TVHelper {
         case "NotPaired": .notPaired
         case "PairingFailed": .pairingFailed
         case "PlayUpdate": .playUpdate
+        case "PlayCopy": .playCopy
         default: .installFailed
         }
     }

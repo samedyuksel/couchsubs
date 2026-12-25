@@ -24,28 +24,29 @@ public static partial class AndroidTvApp
     [GeneratedRegex(@"^\s*User (\d+):.*?\binstalled=(true|false)\b", RegexOptions.Multiline)]
     private static partial Regex UserInstalled();
 
-    /// <summary>pm install-existing komutu: başka profilde kurulu APK'yı ana kullanıcıya geri getirir (#528).</summary>
-    public const string InstallExistingCommand = $"shell:pm install-existing --user 0 {Package}";
+    /// <summary>pm install-existing komutu: başka profilde kurulu APK'yı TV'de açık olan profile (yoksa ana kullanıcıya) geri getirir (#528).</summary>
+    public static string InstallExistingCommand(string user = AndroidTvProfile.Main) => $"shell:pm install-existing --user {user} {Package}";
 
     private static Dictionary<string, bool> Users(string dumpsys) =>
         UserInstalled().Matches(dumpsys).GroupBy(match => match.Groups[1].Value)
             .ToDictionary(group => group.Key, group => group.First().Groups[2].Value == "true");
 
     /// <summary>
-    /// dumpsys sürüm söylüyor ama uygulama TV'nin ana kullanıcısında (User 0) kurulu değil: kaydı kalmış (#352, #389) ya da
+    /// dumpsys sürüm söylüyor ama uygulama TV'nin ana kullanıcısında (<paramref name="user"/>, User 0) kurulu değil: kaydı kalmış (#352, #389) ya da
     /// TV uygulamayı yalnız ana kullanıcıdan kaldırmış, çocuk/ikincil profilde kurulu kalmış (#528).
     /// Kullanıcı satırı yoksa (eski Android) kalıntı sayılmaz. Telefondaki AndroidTvInstaller.isLeftover ile aynıdır.
     /// </summary>
-    public static bool IsLeftover(string dumpsys)
+    public static bool IsLeftover(string dumpsys, string user = AndroidTvProfile.Main)
     {
         if (AndroidTvInstaller.VersionFromDumpsys(dumpsys) is null) return false;
         var users = Users(dumpsys);
         if (users.Count == 0) return false;
-        return (users.TryGetValue("0", out var main) && !main) || !users.Values.Any(installed => installed);
+        return (users.TryGetValue(user, out var main) && !main) || !users.Values.Any(installed => installed);
     }
 
     /// <summary>Kalıntı ama APK başka bir profilde kurulu: pm install-existing ile APK göndermeden geri getirilir (#528).</summary>
-    public static bool CanInstallExisting(string dumpsys) => IsLeftover(dumpsys) && Users(dumpsys).Values.Any(installed => installed);
+    public static bool CanInstallExisting(string dumpsys, string user = AndroidTvProfile.Main) =>
+        IsLeftover(dumpsys, user) && Users(dumpsys).Values.Any(installed => installed);
 
     /// <summary>pm install-existing başarılı mı ("Package com.couchsubs.tv installed for user: 0")?</summary>
     public static bool InstallExistingSucceeded(string output) => output.Contains("installed for user", StringComparison.Ordinal);
@@ -76,6 +77,8 @@ public static partial class AndroidTvApp
         {
             installer.Installed = false;
             installer.Log = log;
+            // Kullanıcı kurulum istemedi (kendiliğinden denetim): mağazadan kurulmuş çalışan kopya kurulu sayılır (#1809).
+            installer.AcceptPlayCopy = !openIfInstalled;
             if (installer.Pairing is { } code)
             {
                 // Kablosuz hata ayıklama: önce eşleme kodu ile eşlenir (kod tek kullanımlık, yeniden denemede tekrarlanmaz).
@@ -169,7 +172,9 @@ public static partial class AndroidTvApp
         stall.OnStall(() => _ = adb.DisposeAsync().AsTask().ContinueWith(t => _ = t.Exception, TaskScheduler.Default));
         stall.Enter("reading");
         var dumpsys = await adb.RunAsync($"shell:dumpsys package {Package}", cancellationToken: cancellationToken);
-        if (!IsLeftover(dumpsys)) return;
+        // Birden çok profilli TV'de kopya, TV'de açık olan profilde aranır (kurulum da oraya yapılır; #1809).
+        var user = Users(dumpsys).Count > 1 ? await AndroidTvProfile.CurrentAsync(adb, cancellationToken) ?? AndroidTvProfile.Main : AndroidTvProfile.Main;
+        if (!IsLeftover(dumpsys, user)) return;
         // Kalıntı başka imzalı bir uygulamanınsa (bizim kimliğimizle) geri getirilmez ve sessizce silinmez: kurulum adımı
         // kullanıcıya sorar (AndroidInstallError.ForeignApp).
         if (AndroidTvInstaller.IsForeign(dumpsys))
@@ -177,10 +182,10 @@ public static partial class AndroidTvApp
             log?.Invoke("Android TV: paket kaydı başka bir imzayla kalmış; kullanıcı onayı olmadan dokunulmuyor.");
             return;
         }
-        if (CanInstallExisting(dumpsys))
+        if (CanInstallExisting(dumpsys, user))
         {
-            var existing = await adb.RunAsync(InstallExistingCommand, cancellationToken: cancellationToken);
-            log?.Invoke($"Android TV: uygulama başka bir profilde kurulu; ana kullanıcıya geri getiriliyor: {existing.Trim()}");
+            var existing = await adb.RunAsync(InstallExistingCommand(user), cancellationToken: cancellationToken);
+            log?.Invoke($"Android TV: uygulama başka bir profilde kurulu; açık profile ({user}) geri getiriliyor: {existing.Trim()}");
             if (InstallExistingSucceeded(existing)) return;
         }
         var removed = await adb.RunAsync($"shell:pm uninstall {Package}", cancellationToken: cancellationToken);

@@ -462,7 +462,7 @@ public sealed class LiveServices : IAppServices
             OnApprovalNeeded = Approve,
             LaunchParams = launchParams,
             ReplaceForeign = replaceForeign,
-            // İlk kurulum APK ile (PlayListed verilmez); Play'den kurulmuş kopyanın güncellemesinde TV'de Play sayfası açılır.
+            // İlk kurulum APK ile (PlayListed verilmez); Play'den kurulmuş kopyaya dokunulmaz (AndroidTvInstaller).
             OnPlayOpened = () => onEvent(new TvInstallEvent(TvInstallEventKind.Progress, Step: "play")),
         };
         try
@@ -484,6 +484,7 @@ public sealed class LiveServices : IAppServices
                 AndroidInstallError.NotPaired => DevModeError.NotPaired,
                 AndroidInstallError.PairingFailed => DevModeError.PairingFailed,
                 AndroidInstallError.PlayUpdate => DevModeError.PlayUpdate,
+                AndroidInstallError.PlayCopy => DevModeError.PlayCopy,
                 _ => DevModeError.InstallFailed,
             }, error.Message);
         }

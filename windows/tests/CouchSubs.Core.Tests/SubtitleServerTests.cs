@@ -771,6 +771,31 @@ public class SubtitleServerTests
         Assert.Equal("0.9.95", JsonDocument.Parse(data!["data: ".Length..]).RootElement.GetProperty("latest").GetString());
     }
 
+    /// <summary>Android TV'de mağazadan kurulmuş (ya da kurulmuş olabilecek) kopyaya <c>latest</c> gitmez: mağazada yenisi
+    /// olmayabilir, TV'nin paneli "eski" demesin (#1809).</summary>
+    [Fact]
+    public async Task LinkLeavesOutTheVersionForStoreCopies()
+    {
+        using var server = new SubtitleServer(0) { LatestTvAppVersion = "0.9.149" };
+        var port = await server.StartAsync();
+        async Task<string?> Latest(string query, CouchSubs.Core.LgTv.KnownTvApp? known)
+        {
+            server.KnownTvApp = known is null ? null : ("192.168.1.40", known);
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{port}/events?{query}");
+            request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36");
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+            await ReadLines(reader, "event: link");
+            var data = await reader.ReadLineAsync();
+            return JsonDocument.Parse(data!["data: ".Length..]).RootElement.TryGetProperty("latest", out var latest) ? latest.GetString() : null;
+        }
+        Assert.Null(await Latest("v=0.9.140", null));
+        Assert.Null(await Latest("v=0.9.140", new(true, "0.9.140")));
+        Assert.Null(await Latest("v=0.9.148&store=play", null));
+        Assert.Equal("0.9.149", await Latest("v=0.9.140", new(false, "0.9.140")));
+        Assert.Equal("0.9.149", await Latest("v=0.9.144", null));
+    }
+
     /// <summary>Alındı gönderip susan TV (LG'de uygulama arka planda askıya alındı) kopmuş sayılır ve kapatılır; hiç alındı
     /// göndermeyen eski TV uygulamasına dokunulmaz.</summary>
     /// <para>Ping turları elle sürülür (<see cref="SubtitleServer.DropSilentTvs"/>; zamanlayıcı bir saatte bir): 100 ms'lik

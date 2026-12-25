@@ -25,6 +25,11 @@ class SubtitlePairing(private val now: () -> Long = { System.nanoTime() / 1_000_
      * ister, reddedileni istemez (Tamam bekler); yoksa reddedilen TV için pencere art arda açılırdı (GitHub #737).
      */
     private var rejected: String? = null
+    /**
+     * Son onaylanan istek. Telefonda "Onayla" hem pencerede hem üstteki şeritte var; şerit onaydan sonra kapanırken hâlâ
+     * basılabildiği için aynı istek iki kez onaylanabiliyor, ikincisi süresi dolmuş istek sanılıyordu (#1809; [wasApproved]).
+     */
+    private var lastApproved: String? = null
     /** Çeviri sürüyor mu ([setSession]); `/hello`'daki `live` alanı. */
     val inSession: Boolean @Synchronized get() = session
     @Synchronized fun setSession(active: Boolean) { session = active; if (!active) clear() }
@@ -62,9 +67,11 @@ class SubtitlePairing(private val now: () -> Long = { System.nanoTime() / 1_000_
     @Synchronized fun resolve(id: String, accept: Boolean): Boolean {
         expire()
         if (ticket?.id != id || approved) return false
-        if (accept) approved = true else { ticket = null; rejected = id; cooldown = now() + 10000 }
+        if (accept) { approved = true; lastApproved = id } else { ticket = null; rejected = id; cooldown = now() + 10000 }
         return true
     }
+    /** Bu istek zaten onaylanmış mı: ikinci onay hata değildir, eşleşme tamamdır. */
+    @Synchronized fun wasApproved(id: String): Boolean = id == lastApproved
     /**
      * İsteğin durumu: `pending`, `approved`, `rejected` (reddedildi) ya da `expired` (süresi doldu, yerini yenisi aldı,
      * çeviri durdu). Sunucu `rejected`'ı eski TV uygulamaları için `expired` olarak, yanında `rejected: true` ile gönderir.

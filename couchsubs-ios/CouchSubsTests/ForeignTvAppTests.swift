@@ -42,6 +42,25 @@ final class ForeignTvAppTests: XCTestCase {
         XCTAssertFalse(AndroidTvInstaller.isPlaySigned(dumpsys(nil)))
     }
 
+    /// Sessiz denetim kopyanın kaynağını imzadan okur; mağaza kopyası için güncelleme önerilmez (#1809).
+    func testInstalledCopyKnowsWhereItCameFrom() {
+        XCTAssertEqual(AndroidTvInstaller.installedCopyFromDumpsys(dumpsys("PackageSignatures{a1b2c3 version:2, signatures:[186474d9], past signatures:[]}"))?.fromPlay, true)
+        XCTAssertEqual(AndroidTvInstaller.installedCopyFromDumpsys(dumpsys("PackageSignatures{41ab21 [32d37cf9]}"))?.fromPlay, false)
+        XCTAssertNotNil(AndroidTvInstaller.installedCopyFromDumpsys(dumpsys(nil)))
+        XCTAssertNil(AndroidTvInstaller.installedCopyFromDumpsys(dumpsys(nil))?.fromPlay)
+        XCTAssertNil(AndroidTvInstaller.installedCopyFromDumpsys(dumpsys("PackageSignatures{41ab21 [deadbeef]}")))
+    }
+
+    /// Kopya TV'de açık olan profilde aranır; başka profilde duran kopya o profile geri getirilir (#1809, #528).
+    func testActiveProfileDecidesWhetherTheAppIsThere() {
+        let users = "  versionName=0.9.149\n    User 0: ceDataInode=1 installed=true hidden=false\n    User 10: ceDataInode=0 installed=false hidden=false\n"
+        XCTAssertFalse(AndroidTvInstaller.isLeftover(users))
+        XCTAssertTrue(AndroidTvInstaller.isLeftover(users, user: "10"))
+        XCTAssertTrue(AndroidTvInstaller.canInstallExisting(users, user: "10"))
+        XCTAssertNil(AndroidTvInstaller.installedVersionFromDumpsys(users, user: "10"))
+        XCTAssertEqual(AndroidTvInstaller.installExistingCommand(user: "10"), "shell:pm install-existing --user 10 com.couchsubs.tv")
+    }
+
     func testUnknownSignatureOrMissingAppIsNotForeign() {
         XCTAssertFalse(AndroidTvInstaller.isForeign(dumpsys(nil)))
         XCTAssertFalse(AndroidTvInstaller.isForeign(dumpsys("PackageSignatures{a1b2c3 version:0, signatures:[], past signatures:[]}")))

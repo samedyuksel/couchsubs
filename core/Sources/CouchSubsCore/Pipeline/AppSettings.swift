@@ -12,6 +12,8 @@ public enum StoreKey {
     public static let tvDevKey = "tvDevKey"
     /// Samsung ve Android TV'ye CouchSubs'ın kurduğu sürüm (LG'de sürüm TV'den okunur).
     public static let tvAppVersion = "tvAppVersion"
+    /// `tvAppVersion`'daki Android TV kopyası TV'nin Play Store'undan mı (Mac; bkz. `TVAppRecord`, #1809).
+    public static let tvAppFromPlay = "tvAppFromPlay"
     /// LG geliştirici modu süresinin son uzatıldığı an.
     public static let devSessionRenewed = "devSessionRenewed"
     /// Aynı süre TV adresine göre tutulur; ikinci TV birincinin kaydıyla atlanmaz.

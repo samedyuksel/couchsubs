@@ -494,8 +494,10 @@ internal sealed class FakeServices : IAppServices
         Events.ForEach(onEvent);
         if (InstallError is { } error) throw new DevModeException(error);
         BrandInstalls.Add((TvBrand.AndroidTv, host));
-        return Task.FromResult(app.Version);
+        return Task.FromResult(AndroidVersionKept ?? app.Version);
     }
+    /// <summary>TV'deki mağaza kopyası: denetim ona dokunmaz, sürümünü döndürür (#1809).</summary>
+    public string? AndroidVersionKept { get; set; }
     public ITextReader? MakeReader(string language)
     {
         ReaderLanguages.Add(language);
@@ -3722,6 +3724,77 @@ public class TvAppInstallTests
         controller.TvAppReported("0.6.0", "192.168.1.40");
         Assert.Equal(new TvAppOutdated("0.6.0", "0.7.0"), controller.TvAppOutdated);
         Assert.True(controller.ShowTvAppUpdate);
+    }
+
+    /// <summary>
+    /// #1809 (CS-XDRMVH): TV'nin Play Store'undan kurulan 0.9.140, bu bilgisayardaki paketten eski ama mağazada yenisi yok:
+    /// öneri çıkmaz. Kaynağı bilinmiyorsa sessiz denetim imzaya bakar ve kaynağı kaydeder; bu bilgisayarın kurduğu eski kopya
+    /// için öneri eskisi gibi çıkar. Mac, iPhone ve Android ile aynı.
+    /// </summary>
+    [Fact]
+    public async Task StoreCopyOfTheTvAppIsNotCalledOutdated()
+    {
+        const string host = "192.168.1.40";
+        var services = new FakeServices { AndroidVersionKept = "0.9.140" };
+        services.Bundled[TvBrand.AndroidTv] = new BundledTvApp("couchsubs-androidtv_0.9.149.apk", "0.9.149");
+        var store = new MemoryStore();
+        var controller = Make(services, store);
+        // TV'de hata ayıklama kapalı: kaynak bilinmiyor, denetim yapılamaz; yine de öneri çıkmaz.
+        await controller.PairAsync(new LgTv("Android TV", host, TvBrand.AndroidTv));
+        controller.TvAppReported("0.9.140", host);
+        await Task.Yield();
+        Assert.Null(controller.TvAppOutdated);
+        Assert.False(controller.ShowTvAppUpdate);
+        Assert.Empty(services.BrandInstalls);
+        Assert.Null(store.Load<string>(StoreKeys.TvAppVersion));
+
+        // Hata ayıklama açık: sessiz denetim mağaza kopyasına dokunmadan kaynağını öğrenir.
+        services.AndroidHosts.Add(host);
+        controller.TvAppReported("0.9.140", host);
+        for (var i = 0; i < 100 && store.Load<string>(StoreKeys.TvAppVersion) is null; i++) await Task.Delay(10);
+        Assert.Equal("0.9.140", store.Load<string>(StoreKeys.TvAppVersion));
+        Assert.True(store.Load<bool>(StoreKeys.TvAppFromPlay));
+        Assert.Equal(TvAppKind.UpToDate, controller.TvApp.Kind);
+        controller.TvAppReported("0.9.140", host);
+        Assert.Null(controller.TvAppOutdated);
+        Assert.Single(services.BrandInstalls);
+
+        // Mağaza kopyasının yerine telefondan eski bir APK kurulmuş (mağazada hiç olmayan sürüm): öneri çıkar.
+        controller.TvAppReported("0.9.144", host);
+        Assert.Equal(new TvAppOutdated("0.9.144", "0.9.149"), controller.TvAppOutdated);
+        Assert.False(store.Load<bool>(StoreKeys.TvAppFromPlay));
+
+        // Kullanıcı kaldırıp yeniden mağazadan kurdu: bilinen sürüm daha yeniydi, bildirilen mağaza sürümü.
+        controller.TvAppReported("0.9.140", host);
+        Assert.Null(controller.TvAppOutdated);
+        Assert.True(store.Load<bool>(StoreKeys.TvAppFromPlay));
+    }
+
+    /// <summary>Kaynağı kaydedilmeden önce bu bilgisayarın kurduğu 0.9.140 (kayıtta yalnız sürüm var): öneri eskisi gibi çıkar.</summary>
+    [Fact]
+    public async Task OwnOldCopyOfTheTvAppStillGetsTheUpdate()
+    {
+        const string host = "192.168.1.40";
+        var services = new FakeServices { InstallError = DevModeError.InstallFailed };
+        services.Bundled[TvBrand.AndroidTv] = new BundledTvApp("couchsubs-androidtv_0.9.149.apk", "0.9.149");
+        var store = new MemoryStore();
+        store.Save(StoreKeys.Tv, new LgTv("Android TV", host, TvBrand.AndroidTv));
+        store.Save(StoreKeys.TvAppVersion, "0.9.140");
+        var controller = Make(services, store);
+        await controller.PairAsync(new LgTv("Android TV", host, TvBrand.AndroidTv));
+        controller.TvAppReported("0.9.140", host);
+        await Task.Yield();
+        Assert.Equal(new TvAppOutdated("0.9.140", "0.9.149"), controller.TvAppOutdated);
+        Assert.True(controller.ShowTvAppUpdate);
+    }
+
+    /// <summary>Kullanıcı mağaza kopyasının üstüne kurmak isterse: hata değil, "bir şey yapmanız gerekmez" metni.</summary>
+    [Fact]
+    public void StoreCopyMessageSaysNothingIsNeeded()
+    {
+        var text = Localizer.ForLanguage("tr");
+        var message = TvAppMessages.Problem(new TvAppState(TvAppKind.Failed, Error: DevModeError.PlayCopy), TvBrand.AndroidTv, text, "tvinstall.log");
+        Assert.Contains("Mağazada güncelleme görünmüyorsa bir şey yapmanız gerekmez", message);
     }
 
     /// <summary>İki TV'li ev (X, beta.105): seçili TV LG, altyazı aynı ağdaki Android TV'nin eski uygulamasına gidiyor.

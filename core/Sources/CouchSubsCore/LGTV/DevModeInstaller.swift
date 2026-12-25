@@ -60,6 +60,9 @@ public enum DevModeError: Error, Equatable {
     /// Android TV: TV'deki CouchSubs Google Play'den kurulmuş ve eski; kaldırılmaz, güncellemesi TV'deki Play Store'dan yapılır
     /// (22 Ara). Windows PlayUpdate, telefonlardaki replaceNeeded + Play kopyası.
     case playUpdate
+    /// Android TV: TV'deki CouchSubs Google Play'den kurulmuş ve çalışıyor; kullanıcı yeniden kurmak istedi ama kopyaya
+    /// dokunulmaz, güncellemesi mağazadan kendiliğinden gelir (#1809). Windows PlayCopy, telefonlardaki mağaza kopyası durumu.
+    case playCopy
 }
 
 /// Kurulum hatası ve TV'nin verdiği sebep (luna yanıtındaki errorText/reason ya da komut çıktısı).

@@ -2050,7 +2050,8 @@ final class AppModel: ObservableObject {
     /// kurulum önerisi kalkmıyordu (X, beta.105). Öneriler yalnız seçili TV'yi ilgilendirir; bir TV uygulaması bağlanınca
     /// "uygulama yok" bilgisi kalkar (yeniden kurma istendiyse kalır). iPhone, Windows ve Android ile aynı.
     /// `fromPlay`: TV uygulaması Google Play'den kurulmuş (TV 0.9.149+ akışta bildirir); güncellemesi TV'deki Play Store'dan yapılır,
-    /// Mac kurmayı denemez (22 Ara; Windows, iPhone ve Android ile aynı).
+    /// Mac kurmayı denemez (22 Ara; Windows, iPhone ve Android ile aynı). Android TV'de mağazadan kurulmuş (ya da kurulmuş
+    /// olabilecek) kopya paketten eski olsa da öneri çıkmaz: mağazada yenisi olmayabilir (#1809; `TVAppSource`, `TVAppRecord`).
     func tvAppReported(_ version: String, from host: String = "", fromPlay: Bool = false) {
         runningTVAppVersion = version
         shareLatestTVAppVersion()
@@ -2061,25 +2062,31 @@ final class AppModel: ObservableObject {
             }
             lastOtherTVReport = host
             // Android TV yeni adres almış olabilir: aynı TV ise kayıt taşınır, bildirim yeniden işlenir (#1757).
-            followAndroidTV(from: host, version: version)
+            followAndroidTV(from: host, version: version, fromPlay: fromPlay)
             // Samsung TV yeni adres almış olabilir (#1862, CS-KR3ECF): aynı TV ise kayıt taşınır, bildirim yeniden işlenir.
             followSamsungTV(from: host, version: version)
             return
         }
         if tv?.brand == .lg, lgRunningReported(version) { return }
+        var play = false
+        if tv?.brand == .androidTV {
+            let source = tvAppRecord.report(version, fromPlay: fromPlay, bundled: bundledVersionForTV ?? "")
+            shareLatestTVAppVersion()
+            play = source == .play
+            guard source.suggestsUpdate(version: version, bundled: bundledVersionForTV ?? "") else {
+                tvAppOutdated = nil
+                if source == .unknown { Task { await checkTVAppSource() } }
+                return
+            }
+        }
         guard let bundled = bundledVersionForTV, SubtitleServer.isTVAppOutdated(reported: version, bundled: bundled) else {
             tvAppOutdated = nil
             return
         }
         let installed = version.isEmpty ? TVAppOutdated.unreported : version
         let first = tvAppOutdated == nil
-        let play = fromPlay && tv?.brand == .androidTV
         tvAppOutdated = TVAppOutdated(installed: installed, bundled: bundled, fromPlay: play)
-        guard first else { return }
-        if play {
-            SubtitleLog.write("TV uygulaması eski: TV \(installed) (Google Play'den), bu Mac'teki paket \(bundled); TV'deki Play Store'dan güncellenmesi bekleniyor.")
-            return
-        }
+        guard first, !play else { return }
         // Sessiz güncelleme en çok saatte bir denenir: bağlantı her kopup geldiğinde (uyarı bağlantı kalkınca düşer)
         // başarısız kurulum yeniden denenmesin.
         if let last = lastTVAppAutoUpdate, Date().timeIntervalSince(last) < Self.tvAppAutoUpdateInterval {
@@ -2089,6 +2096,18 @@ final class AppModel: ObservableObject {
         lastTVAppAutoUpdate = Date()
         SubtitleLog.write("TV uygulaması eski: TV \(installed), bu Mac'teki paket \(bundled); güncelleme deneniyor.")
         Task { await refreshTVApp() }
+    }
+
+    private lazy var tvAppRecord = TVAppRecord(store: store)
+
+    /// TV'deki kopyanın mağazadan mı bu Mac'ten mi kurulduğu bilinmiyor: kullanıcıya bir şey söylenmez. TV'de hata ayıklama
+    /// açıksa (en çok saatte bir) sessiz denetim kopyanın imzasına bakar; bizim kopyamızsa günceller, mağaza kopyasına dokunmaz.
+    private func checkTVAppSource() async {
+        guard let tv, tv.brand == .androidTV, !tv.host.isEmpty else { return }
+        if let last = lastTVAppAutoUpdate, Date().timeIntervalSince(last) < Self.tvAppAutoUpdateInterval { return }
+        guard await services.isAndroidDebugOn(host: tv.host) else { return }
+        lastTVAppAutoUpdate = Date()
+        await refreshTVApp()
     }
 
     /// LG, kurulumdan ya da kapat-aç'tan sonraki ilk sürüm bildirimi (`runningCheck`): çalışan uygulama kurulan sürümdeyse
@@ -2206,6 +2225,7 @@ final class AppModel: ObservableObject {
     }
 
     private func needsInstall(_ bundled: BundledTVApp) -> Bool {
+        if tv?.brand == .androidTV { return tvAppRecord.needsInstall(bundled.version) }
         guard let installed = installedAppVersion else { return true }
         return DevModeInstaller.isNewer(bundled.version, than: installed)
     }
@@ -2427,7 +2447,8 @@ final class AppModel: ObservableObject {
             if addressChanged, let old = self.tv?.host, !old.isEmpty { TVInstallLog.write(TVReach.movedLine(from: old, to: host)) }
             self.tv = located
             store.save(located, for: StoreKey.tv)
-            store.save(version, for: StoreKey.tvAppVersion)
+            tvAppRecord.saveInstalled(version, bundled: bundled.version)
+            shareLatestTVAppVersion()
             tvApp = .upToDate(version)
             if addressChanged {
                 // Çeviri sürerken ADB bekçisi eski adresi tutar; yeni TV kaydıyla yeniden oluştur.
@@ -2909,7 +2930,7 @@ final class AppModel: ObservableObject {
     func resetSetup() {
         stop()
         [StoreKey.accountId, StoreKey.console, StoreKey.tv, StoreKey.tvKey, StoreKey.tvDevKey, StoreKey.tvAppVersion,
-         StoreKey.setupComplete, StoreKey.loginPasscode].forEach(store.remove)
+         StoreKey.tvAppFromPlay, StoreKey.setupComplete, StoreKey.loginPasscode].forEach(store.remove)
         hasLoginPasscode = false
         accountId = nil
         console = nil
@@ -3794,7 +3815,7 @@ final class AppModel: ObservableObject {
     /// almıştı; kayıtlı adreste ADB reddedildiği için TV ağda hiç aranmıyordu). Son dakikalarda kayıtsız tek adresten
     /// bağlantı geldiyse ve aynı Android TV olduğu doğrulanırsa kayıt o adrese taşınır, bekçi yeni adresle yeniden kurulur.
     /// iPhone, Windows ve Android ile aynı kural (`AndroidTVFollow`).
-    func followAndroidTV(from host: String, version: String) {
+    func followAndroidTV(from host: String, version: String, fromPlay: Bool = false) {
         let reporter = host.trimmingCharacters(in: .whitespaces)
         guard AndroidTVFollow.worthChecking(saved: tv, reporter: reporter, recentOthers: androidTVFollow.note(reporter)),
               androidTVFollow.due(reporter), let saved = tv else { return }
@@ -3810,7 +3831,7 @@ final class AppModel: ObservableObject {
             self.keeper?.stop()
             self.keeper = nil
             if self.isRunning && self.settings.output.showsOnTV { self.startKeeper(refreshApp: false) }
-            self.tvAppReported(version, from: reporter)
+            self.tvAppReported(version, from: reporter, fromPlay: fromPlay)
         }
     }
 
@@ -5008,6 +5029,11 @@ final class AppModel: ObservableObject {
     /// Android ile aynı.
     private func shareLatestTVAppVersion() {
         server.latestTVAppVersion = bundledVersionForTV ?? services.bundledTVAppVersion
+        if let tv, tv.brand == .androidTV, let known = tvAppRecord.known {
+            server.knownTVApp = (tv.host, known)
+        } else {
+            server.knownTVApp = nil
+        }
     }
 
     /// Süren sunucu açılışı: açılıştaki OBS açılışı (`startServerForViewers`) ile "Başlat" üst üste gelirse ikincisi

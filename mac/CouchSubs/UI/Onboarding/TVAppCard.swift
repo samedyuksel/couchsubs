@@ -278,7 +278,8 @@ struct TVAppCard: View {
     /// `address`: TV'nin göreceği bu Mac'in adresi; Samsung "TV kabul etmedi" hatasındaki adım satırına yazılır.
     static func message(for error: DevModeError, brand: TVBrand, reason: String?, address: String? = nil) -> String {
         // Soru penceresinin metni; "Vazgeç"ten sonra kartta da bu kalır ("Yeniden dene" yine sorar).
-        if error == .foreignApp { return message(for: error, brand: brand) }
+        // Mağaza kopyası: sorun yok, yapılacak bir şey de yok; günlük isteme satırı eklenmez (Windows ile aynı).
+        if error == .foreignApp || error == .playCopy { return message(for: error, brand: brand) }
         var text = message(for: error, brand: brand, hasReason: reason != nil)
         let samsung = brand == .samsung
         // LG "ipk verified failed" (-5): saat yerindeyse de ne yapılacağı söylenir (iPhone, Windows, Android aynı).
@@ -372,6 +373,9 @@ struct TVAppCard: View {
         // 22 Ara: Play'den kurulmuş eski kopya kaldırılmaz; güncellemesi TV'deki Play Store'dan (Windows PlayUpdateMessage ile aynı).
         case .playUpdate:
             String(localized: "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and choose Update (a new version can take a few hours to show up on Play). Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.")
+        // #1809: mağaza kopyası çalışıyor; mağazada yenisi yoksa yapılacak bir şey yok (Windows PlayCopyMessage ile aynı).
+        case .playCopy:
+            String(localized: "CouchSubs on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working. Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.")
         }
     }
 }

@@ -17,6 +17,21 @@ class SubtitlePairingTest {
         assertFalse(server.tvConnectedOrPairing)
     }
 
+    /** #1809: aynı isteğin ikinci onayı (pencere ve üst şerit) süresi dolmuş istek sayılmaz; TV anahtarı aldıktan sonra da. */
+    @Test fun secondApprovalOfTheSameRequestIsNotAnExpiredRequest() {
+        val pairing = SubtitlePairing()
+        pairing.setSession(true)
+        val ticket = pairing.begin("192.168.1.101")!!
+        assertFalse(pairing.wasApproved(ticket.id))
+        assertTrue(pairing.resolve(ticket.id, true))
+        assertFalse(pairing.resolve(ticket.id, true))
+        assertTrue(pairing.wasApproved(ticket.id))
+        assertEquals("approved", pairing.poll(ticket.id))
+        val next = pairing.begin("192.168.1.101")!!
+        assertTrue(pairing.wasApproved(ticket.id))
+        assertFalse(pairing.wasApproved(next.id))
+    }
+
     @Test fun sharedLifecycleVectors() {
         val scenarios = JSONArray(Fixtures.text("subtitle-pairing.json"))
         for (i in 0 until scenarios.length()) {
