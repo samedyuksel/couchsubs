@@ -165,6 +165,8 @@
     "When you turn on the controller to play, choose your **main** account on the PS5. Don't play with the second account CouchSubs signs in with, or the controller will turn off by itself or won't work in the game.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "When you turn on the controller to play, choose your **main** account on the PS5. Don't play with the second account CouchSubs signs in with, or the controller will turn off by itself or won't work in the game."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oynarken kolu açınca PS5'te **ana** hesabınızı seçin. CouchSubs'ın giriş yaptığı ikinci hesapla oynamayın, yoksa kol kendiliğinden kapanır ya da oyunda çalışmaz."}}}},
     "Log copied; you can paste it into GitHub or an email.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Log copied; you can paste it into GitHub or an email."}}, "tr": {"stringUnit": {"state": "translated", "value": "Günlük kopyalandı; GitHub ya da e-postaya yapıştırabilirsiniz."}}}},
     "Show in Finder": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Show in Finder"}}, "tr": {"stringUnit": {"state": "translated", "value": "Finder'da Göster"}}}},
+    "This computer's processor can't run the natural voices. Choose Fast under Voice.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "This computer's processor can't run the natural voices. Choose Fast under Voice."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu bilgisayarın işlemcisi doğal sesleri çalıştıramıyor. Ses bölümünden Hızlı'yı seçin."}}}},
+    "This computer's processor can't run the natural voices. Add the Turkish voice in Windows settings (Time & language › Speech) and restart CouchSubs; the Fast option will appear here.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "This computer's processor can't run the natural voices. Add the Turkish voice in Windows settings (Time & language › Speech) and restart CouchSubs; the Fast option will appear here."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu bilgisayarın işlemcisi doğal sesleri çalıştıramıyor. Windows ayarlarında Zaman ve dil › Konuşma bölümünden Türkçe sesi ekleyip CouchSubs'ı yeniden açın; Hızlı seçeneği burada çıkar."}}}},
     "This PC": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "This PC"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu PC"}}}},
     "Subtitles are shown in a window on this PC's screen.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Subtitles are shown in a window on this PC's screen."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazılar bu PC'nin ekranında bir pencerede gösterilir."}}}},
     "Subtitles are shown on the TV and on this PC's screen.": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Subtitles are shown on the TV and on this PC's screen."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazılar hem TV'de hem bu PC'nin ekranında gösterilir."}}}},
@@ -899,18 +901,18 @@
         }
       }
     },
-    "PlayStation 5": {
+    "PS5 / PS4": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PlayStation 5"
+            "value": "PS5 / PS4"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PlayStation 5"
+            "value": "PS5 / PS4"
           }
         }
       }

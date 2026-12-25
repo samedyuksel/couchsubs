@@ -486,7 +486,7 @@ private struct DevicesPage: View {
             .padding(.vertical, Mobile.Space.gap)
             RowDivider()
             NavigationLink(value: Route.platform) {
-                ListRow(symbol: "gamecontroller.fill", title: "Console", detail: model.isXbox ? "Xbox (Beta)" : "PlayStation 5")
+                ListRow(symbol: "gamecontroller.fill", title: "Console", detail: model.isXbox ? "Xbox (Beta)" : "PS5 / PS4")
             }
             RowDivider()
             NavigationLink(value: Route.ps5) {

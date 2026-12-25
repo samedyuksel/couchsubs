@@ -384,14 +384,14 @@ private struct StepBody: View {
     }
 }
 
-/// 01 · Konsol: üç seçenek kartı (PlayStation 5, Xbox Series, Oyun Penceresi).
+/// 01 · Konsol: üç seçenek kartı (PS5 / PS4, Xbox Series, Oyun Penceresi).
 private struct ConsoleChoiceStep: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var choice = WelcomeChoice.shared
 
     var body: some View {
         HStack(spacing: DS.space("l")) {
-            option(symbol: "playstation.logo", tone: .sky, title: "PlayStation 5", sub: "With Remote Play", selected: !model.isXbox && !choice.window) {
+            option(symbol: "playstation.logo", tone: .sky, title: "PS5 / PS4", sub: "With Remote Play", selected: !model.isXbox && !choice.window) {
                 choice.window = false
                 model.choosePlatform(.playstation)
             }

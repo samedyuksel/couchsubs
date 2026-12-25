@@ -229,6 +229,15 @@ public class PocketTtsExitTests
     {
         Assert.Equal("pocket-tts kapandı (çıkış kodu 3)", PocketTtsServer.ExitMessage(3, new Queue<string>()));
     }
+
+    /// <summary>YouTube'dan gelen bildirim: "pocket-tts kapandı (çıkış kodu -1073741795)", yani 0xC000001D.</summary>
+    [Theory]
+    [InlineData(-1073741795, true)]
+    [InlineData(-1073741819, false)] // 0xC0000005: bellek hatası, işlemciyle ilgisi yok
+    [InlineData(1, false)]
+    [InlineData(0, false)]
+    public void IllegalInstructionMeansTheProcessorIsUnsupported(int exitCode, bool unsupported) =>
+        Assert.Equal(unsupported, PocketTtsServer.IsUnsupportedProcessor(exitCode));
 }
 
 public class NativeToolPathTests

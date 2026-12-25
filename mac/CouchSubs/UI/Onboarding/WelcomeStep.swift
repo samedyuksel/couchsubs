@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// Karşılama ve konsol seçimi (PlayStation 5 varsayılan, Xbox Beta); gerekenler seçilen konsola göre yazılır.
+/// Karşılama ve konsol seçimi (PS5 / PS4 varsayılan, Xbox Beta); gerekenler seçilen konsola göre yazılır.
 struct WelcomeStep: View {
     @EnvironmentObject private var model: AppModel
 

@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
-/** "Konsolunuz": PlayStation 5 (varsayılan) ya da Xbox (Beta). */
+/** "Konsolunuz": PS5 / PS4 (varsayılan) ya da Xbox (Beta). */
 @Composable
 fun PlatformScreen(onBack: (() -> Unit)? = null, onDone: () -> Unit) {
     val settings = Services.settings
@@ -82,7 +82,7 @@ internal fun choosePlatform(context: Context, chosen: ConsolePlatform) {
     val changed = chosen != settings.platform
     settings.platformChoice = chosen
     if (!changed) return
-    Backend.breadcrumb("Konsol türü: ${if (chosen == ConsolePlatform.XBOX) "Xbox (Beta)" else "PlayStation 5"}")
+    Backend.breadcrumb("Konsol türü: ${if (chosen == ConsolePlatform.XBOX) "Xbox (Beta)" else "PS5 / PS4"}")
     val live = LiveState.status.value
     if (!live.running || live.demo) return
     if (Services.consoleReady()) TranslationService.restart(context) else TranslationService.stop(context)

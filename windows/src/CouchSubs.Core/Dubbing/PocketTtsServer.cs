@@ -6,7 +6,13 @@ using System.Net.Sockets;
 
 namespace CouchSubs.Core.Dubbing;
 
-public sealed class PocketTtsException(string message) : Exception(message);
+public class PocketTtsException(string message) : Exception(message);
+
+/// <summary>
+/// İşlemci, pocket-tts'in kullandığı komutları tanımıyor (Windows'ta çıkış kodu 0xC000001D, geçersiz komut). Yeniden
+/// başlatmak sonucu değiştirmez; doğal sesler bu bilgisayarda çalışmaz.
+/// </summary>
+public sealed class PocketTtsUnsupportedProcessorException(string message) : PocketTtsException(message);
 
 /// <summary>
 /// Kyutai'nin pocket-tts programını (MIT) yerel sunucu olarak çalıştırır: model bir kez yüklenir, her cümle
@@ -18,6 +24,8 @@ public sealed class PocketTtsServer(string executable, string config, string def
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private Process? _process;
     private int _port;
+    /// <summary>İşlemci desteklemiyorsa ilk denemenin hatası: her cümlede yeniden başlatılıp yeniden çökmesin.</summary>
+    private PocketTtsUnsupportedProcessorException? _unsupported;
 
     /// <summary>Sunucu çalışmıyorsa başlatır ve modelin yüklenmesini bekler (ilk açılış birkaç saniye sürer).</summary>
     public async Task StartAsync(CancellationToken cancellationToken = default)
@@ -26,6 +34,7 @@ public sealed class PocketTtsServer(string executable, string config, string def
         try
         {
             if (_process is { HasExited: false }) return;
+            if (_unsupported is { } known) throw known;
             await LaunchAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -80,7 +89,9 @@ public sealed class PocketTtsServer(string executable, string config, string def
             if (process.HasExited)
             {
                 process.WaitForExit(); // stderr'in kalanı da okunsun
-                throw new PocketTtsException(ExitMessage(process.ExitCode, errors));
+                var message = ExitMessage(process.ExitCode, errors);
+                if (IsUnsupportedProcessor(process.ExitCode)) throw _unsupported = new PocketTtsUnsupportedProcessorException(message);
+                throw new PocketTtsException(message);
             }
             try
             {
@@ -93,6 +104,9 @@ public sealed class PocketTtsServer(string executable, string config, string def
         Stop();
         throw new PocketTtsException("pocket-tts 90 saniyede açılmadı");
     }
+
+    /// <summary>Çıkış kodu STATUS_ILLEGAL_INSTRUCTION mı: program, işlemcide olmayan bir komut çalıştırdı.</summary>
+    public static bool IsUnsupportedProcessor(int exitCode) => exitCode == unchecked((int)0xC000001D);
 
     /// <summary>Kapanma iletisi: çıkış kodu ve pocket-tts'in yazdığı son anlamlı hata satırı.</summary>
     public static string ExitMessage(int exitCode, IEnumerable<string> errorLines)

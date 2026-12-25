@@ -53,6 +53,18 @@ public class DubberTests
         }
     }
 
+    /// <summary>İşlemci desteklemiyorsa çıkış kodu değil, ne yapılacağı yazılır; başka hatanın kendi metni kalır.</summary>
+    [Fact]
+    public void UnsupportedProcessorErrorTellsWhatToDo()
+    {
+        var text = Localizer.ForLanguage("tr");
+        var unsupported = new PocketTtsUnsupportedProcessorException("pocket-tts kapandı (çıkış kodu -1073741795)");
+        Assert.Equal("Bu bilgisayarın işlemcisi doğal sesleri çalıştıramıyor. Ses bölümünden Hızlı'yı seçin.",
+            AppController.DubbingErrorText(unsupported, text, fastAvailable: true));
+        Assert.Contains("Zaman ve dil › Konuşma", AppController.DubbingErrorText(unsupported, text, fastAvailable: false));
+        Assert.Equal("disk dolu", AppController.DubbingErrorText(new IOException("disk dolu"), text, fastAvailable: true));
+    }
+
     [Fact]
     public async Task LinesAreVoicedInOrderWithEmotionAndTheCharactersVoice()
     {

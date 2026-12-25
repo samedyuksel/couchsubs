@@ -1778,7 +1778,7 @@ final class AppModel: ObservableObject {
         if wasRunning { stop(closingTVApp: false) }
         platform = value
         defaults.set(value.rawValue, forKey: XboxStoreKey.platform)
-        RemotePlayLog.write("Konsol türü: \(value == .xbox ? "Xbox (Beta)" : "PlayStation 5")")
+        RemotePlayLog.write("Konsol türü: \(value == .xbox ? "Xbox (Beta)" : "PS5 / PS4")")
         if wasRunning { Task { await start() } }
     }
 

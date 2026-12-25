@@ -81,7 +81,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
     public DubbingOutput Output { get; set; } = DubbingOutput.Tv;
     /// <summary>Yeni bir karaktere ses verildi; ayarlara kaydedilir (arayüz iş parçacığında).</summary>
     public event Action<VoiceCast>? CastChanged;
-    public event Action<string>? Failed;
+    public event Action<Exception>? Failed;
 
     /// <summary>Model yüklenir, ilk cümle beklemesin.</summary>
     public void Prepare()
@@ -91,7 +91,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         _ = Task.Run(async () =>
         {
             try { await engine.StartAsync(); }
-            catch (Exception error) { post(() => Failed?.Invoke(error.Message)); }
+            catch (Exception error) { post(() => Failed?.Invoke(error)); }
         });
     }
 
@@ -224,7 +224,7 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
             // Motor ne olursa olsun (pocket-tts, Windows sesi) bir cümlenin hatası dublajı durdurmaz.
             catch (Exception error)
             {
-                post(() => Failed?.Invoke(error.Message));
+                post(() => Failed?.Invoke(error));
                 return null;
             }
         });

@@ -867,7 +867,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (wasRunning) StopForRestart();
         consoleKind = kind;
         store.Save(StoreKeys.ConsoleKind, kind);
-        RemotePlayLog.Note($"Konsol türü: {(kind == GameConsoleKind.Xbox ? "Xbox (Beta)" : "PlayStation 5")}");
+        RemotePlayLog.Note($"Konsol türü: {(kind == GameConsoleKind.Xbox ? "Xbox (Beta)" : "PS5 / PS4")}");
         Changed(nameof(ConsoleKind), nameof(IsXbox), nameof(ConsoleTitle), nameof(StepCount), nameof(StepNumber), nameof(CanStart),
             nameof(CanAdvance), nameof(Ps5StatusText), nameof(PictureSourceTitle), nameof(XboxReadsWindow), nameof(NeedsXboxLink), nameof(XboxLinkTitle));
         if (wasRunning && CanStart)
@@ -6081,10 +6081,17 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             Output = settings.Dubbing.Output,
         };
         made.CastChanged += cast => Settings = settings with { Dubbing = settings.Dubbing with { Cast = cast } };
-        made.Failed += message => DubbingError = message;
+        made.Failed += error => DubbingError = DubbingErrorText(error, text, FastDubbingAvailable);
         dubber = made;
         return made;
     }
+
+    /// <summary>Dublaj hatasının kullanıcıya görünen hâli: işlemci desteklemiyorsa çıkış kodu yerine ne yapılacağı yazılır.</summary>
+    public static string DubbingErrorText(Exception error, Localizer text, bool fastAvailable) => error is PocketTtsUnsupportedProcessorException
+        ? text[fastAvailable
+            ? "This computer's processor can't run the natural voices. Choose Fast under Voice."
+            : "This computer's processor can't run the natural voices. Add the Turkish voice in Windows settings (Time & language › Speech) and restart CouchSubs; the Fast option will appear here."]
+        : error.Message;
 
     private void Speak(IReadOnlyList<SpokenLine> lines)
     {

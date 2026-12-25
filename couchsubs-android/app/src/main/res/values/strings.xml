@@ -696,7 +696,7 @@
     <string name="beta">Beta</string>
     <string name="platform_title">Konsolunuz</string>
     <string name="platform_body">Altyazısını çevireceğiniz konsolu seçin. Sonra Ayarlar\'dan değiştirebilirsiniz.</string>
-    <string name="platform_ps">PlayStation 5</string>
+    <string name="platform_ps">PS5 / PS4</string>
     <string name="platform_ps_body">Remote Play ile, ikinci bir PSN hesabıyla.</string>
     <string name="platform_xbox">Xbox</string>
     <string name="platform_xbox_body">Ev yayınıyla, kendi Microsoft hesabınızla. İkinci hesap gerekmez.</string>

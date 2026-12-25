@@ -529,7 +529,7 @@ final class PhoneModel: ObservableObject {
         platform = value
         platformChosen = true
         defaults.set(value.rawValue, forKey: XboxStoreKey.platform)
-        if changed { RemotePlayLog.write("Konsol türü: \(value == .xbox ? "Xbox (Beta)" : "PlayStation 5")") }
+        if changed { RemotePlayLog.write("Konsol türü: \(value == .xbox ? "Xbox (Beta)" : "PS5 / PS4")") }
         if wasRunning { Task { await start() } }
     }
 

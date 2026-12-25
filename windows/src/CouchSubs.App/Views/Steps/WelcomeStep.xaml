@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-<!-- 01 · Konsol (Mac ConsoleChoiceStep): üç seçenek kartı (PlayStation 5, Xbox Series, Oyun Penceresi). "Oyun Penceresi" seçiliyken
+<!-- 01 · Konsol (Mac ConsoleChoiceStep): üç seçenek kartı (PS5 / PS4, Xbox Series, Oyun Penceresi). "Oyun Penceresi" seçiliyken
      Devam, görüntüyü seçilen pencereden okur ve kurulumu bitirir (pencere Ayarlar'dan seçilir). -->
 <UserControl x:Class="CouchSubs.App.Views.Steps.WelcomeStep"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -15,7 +15,7 @@
                     <RadioButton.Tag>
                         <c:IconSquare Glyph="&#xE7FC;" Tone="Sky" Size="64" />
                     </RadioButton.Tag>
-                    <c:SectionTitle Title="PlayStation 5" Text="{t:T 'With Remote Play'}" />
+                    <c:SectionTitle Title="PS5 / PS4" Text="{t:T 'With Remote Play'}" />
                 </RadioButton>
                 <RadioButton x:Name="Xbox" Style="{StaticResource ConsoleCard}" GroupName="consoleKind" Margin="{t:Sp 'xs,0,xs,0'}" Checked="OnSelected">
                     <RadioButton.Tag>

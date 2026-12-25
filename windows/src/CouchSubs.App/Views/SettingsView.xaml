@@ -473,7 +473,7 @@
                                 <StackPanel>
                                     <Border x:Name="ConsoleTabs" Style="{StaticResource SegmentGroup}">
                                         <UniformGrid Rows="1">
-                                            <RadioButton x:Name="ConsolePlayStation" Content="PlayStation 5" GroupName="console" Style="{StaticResource SegmentButton}" Checked="OnConsoleKind" Tag="PlayStation" />
+                                            <RadioButton x:Name="ConsolePlayStation" Content="PS5 / PS4" GroupName="console" Style="{StaticResource SegmentButton}" Checked="OnConsoleKind" Tag="PlayStation" />
                                             <RadioButton x:Name="ConsoleXbox" Content="Xbox" GroupName="console" Style="{StaticResource SegmentButton}" Checked="OnConsoleKind" Tag="Xbox" />
                                         </UniformGrid>
                                     </Border>
